@@ -129,7 +129,7 @@ router.post('/',
       const postId = insertRes.rows[0].id;
 
       for (const file of files) {
-        const mediaType = getMediaType(file.mimetype);
+        const mediaType = getMediaType(file.mimetype, file.originalname);
         const savedPath = await saveMedia('posts', file.originalname, file.buffer);
         
         await db.query(
@@ -138,7 +138,7 @@ router.post('/',
         );
       }
 
-      const mediaTypes = files.map(f => getMediaType(f.mimetype));
+      const mediaTypes = files.map(f => getMediaType(f.mimetype, f.originalname));
       const description = files.length > 0
         ? `${req.user.username} created a post with ${files.length} media file(s)`
         : `${req.user.username} created a text post`;

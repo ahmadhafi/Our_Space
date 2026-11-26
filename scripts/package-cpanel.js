@@ -65,7 +65,7 @@ try {
     'cpanel-deploy.zip'
   ].map(p => `-x "${p}"`).join(' ');
 
-  const zipCmd = `zip -r cpanel-deploy.zip app.js package.json package-lock.json .env.example .htaccess server/ client/dist/ uploads/ ${excludePatterns}`;
+  const zipCmd = `zip -r cpanel-deploy.zip app.js package.json package-lock.json .env.example .htaccess .cpanel.yml server/ client/dist/ uploads/ ${excludePatterns}`;
   execSync(zipCmd, { cwd: rootDir, stdio: 'pipe' });
 
   const stats = fs.statSync(zipFile);

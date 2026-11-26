@@ -95,31 +95,55 @@ export default function ProfilePage() {
       .finally(() => setPostsLoading(false));
   }, [targetUsername]);
 
+  const fileToBase64 = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
+  const uploadAvatarWithFallback = async (file) => {
+    try {
+      const formData = new FormData();
+      formData.append('avatar', file, file.name || 'avatar.jpg');
+      return await apiPut('/api/profile', formData);
+    } catch (err) {
+      // Fallback to base64 JSON payload if multipart/form-data was stripped by proxy/serverless
+      const base64 = await fileToBase64(file);
+      return await apiPut('/api/profile', { avatar_base64: base64 });
+    }
+  };
+
   const handleAvatarSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const compressed = await compressImage(file);
+    // Reset input value so selecting the same file again still triggers onChange
+    if (e.target) {
+      e.target.value = '';
+    }
+
+    setError('');
+    setSuccess('');
+
+    const compressed = await compressImage(file, 0.8, 1024);
     
     if (editing) {
       setAvatarFile(compressed);
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview);
       setAvatarPreview(URL.createObjectURL(compressed));
     } else {
       try {
         setSaving(true);
-        const formData = new FormData();
-        formData.append('avatar', compressed);
-        
-        const data = await apiPut('/api/profile', formData);
+        const data = await uploadAvatarWithFallback(compressed);
         setProfile(data.profile);
         setSuccess('Profile picture updated!');
         updateUser({
-          ...user,
           avatar: data.profile.avatar
         });
         setTimeout(() => setSuccess(''), 3000);
       } catch (err) {
-        setError(err.message);
+        setError(err.message || 'Failed to update profile picture');
       } finally {
         setSaving(false);
       }
@@ -161,10 +185,26 @@ export default function ProfilePage() {
         formData.append('split_ratio_percent', editSplitRatio);
       }
       if (avatarFile) {
-        formData.append('avatar', avatarFile);
+        formData.append('avatar', avatarFile, avatarFile.name || 'avatar.jpg');
       }
 
-      const data = await apiPut('/api/profile', formData);
+      let data;
+      try {
+        data = await apiPut('/api/profile', formData);
+      } catch (putErr) {
+        if (avatarFile) {
+          const payload = {};
+          if (editDisplayName !== profile.display_name) payload.display_name = editDisplayName;
+          if (editUsername !== profile.username) payload.username = editUsername;
+          if (editBio !== (profile.bio || '')) payload.bio = editBio;
+          if (editLink !== (profile.link || '')) payload.link = editLink;
+          if (Number(editSplitRatio) !== (profile.split_ratio_percent ?? 50)) payload.split_ratio_percent = editSplitRatio;
+          payload.avatar_base64 = await fileToBase64(avatarFile);
+          data = await apiPut('/api/profile', payload);
+        } else {
+          throw putErr;
+        }
+      }
       setProfile(data.profile);
       setEditing(false);
       setSuccess('Profile updated!');
@@ -271,6 +311,13 @@ export default function ProfilePage() {
         </div>
       )}
 
+      {/* Error message (outside editing mode, e.g. avatar upload error) */}
+      {error && !editing && (
+        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm animate-fade-in">
+          ⚠️ {error}
+        </div>
+      )}
+
       {/* Profile card */}
       <div className="bg-[#1A1A1A] rounded-[2rem] p-6 border border-white/5">
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
@@ -295,14 +342,20 @@ export default function ProfilePage() {
               <>
                 <input ref={fileInputRef} type="file" accept="image/*" onChange={handleAvatarSelect} className="hidden" />
                 <button
+                  type="button"
+                  disabled={saving}
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#FFFC00] border-2 border-black flex items-center justify-center text-black shadow-lg hover:scale-110 transition-transform"
+                  className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#FFFC00] border-2 border-black flex items-center justify-center text-black shadow-lg hover:scale-110 transition-transform disabled:opacity-50"
                   title="Change Profile Picture"
                 >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
-                  </svg>
+                  {saving && !editing ? (
+                    <span className="spinner !w-3.5 !h-3.5 !border-black/30 !border-t-black" />
+                  ) : (
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+                    </svg>
+                  )}
                 </button>
               </>
             )}

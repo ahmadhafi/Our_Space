@@ -8,9 +8,11 @@ const ACTION_LABELS = {
   POST_DELETED: { emoji: '🗑️', label: 'Post Deleted' },
   COMMENT_ADDED: { emoji: '💬', label: 'Comment Added' },
   FINANCE_ENTRY_ADDED: { emoji: '💰', label: 'Finance Entry Added' },
+  FINANCE_ENTRY_EDITED: { emoji: '✏️', label: 'Finance Entry Edited' },
   FINANCE_ENTRY_DELETED: { emoji: '❌', label: 'Finance Entry Deleted' },
   PROFILE_UPDATED: { emoji: '👤', label: 'Profile Updated' },
   THEME_CHANGED: { emoji: '🎨', label: 'Theme Changed' },
+  STORY_CREATED: { emoji: '🌟', label: 'Story Created' },
   USER_LOGIN: { emoji: '🔓', label: 'Login' },
   USER_LOGOUT: { emoji: '🔒', label: 'Logout' }
 };

@@ -91,7 +91,8 @@ async function initializeSchema(sql) {
         deadline TEXT,
         type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared')),
         user_id INTEGER,
-        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
       );
 
       CREATE TABLE IF NOT EXISTS finance_goal_contributions (
@@ -198,6 +199,7 @@ async function initializeSchema(sql) {
       "ALTER TABLE finance_budgets ADD COLUMN IF NOT EXISTS user_id INTEGER",
       "ALTER TABLE finance_goals ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared'))",
       "ALTER TABLE finance_goals ADD COLUMN IF NOT EXISTS user_id INTEGER",
+      "ALTER TABLE finance_goals ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()",
       "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_story_url TEXT",
       "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_story_type TEXT",
       "ALTER TABLE activity_logs DROP CONSTRAINT IF EXISTS activity_logs_action_type_check"

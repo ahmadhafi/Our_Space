@@ -19,33 +19,52 @@ const SIZE_LIMITS = {
 // MIME type to media type mapping
 const MIME_MAP = {
   'image/jpeg': 'image',
+  'image/jpg': 'image',
   'image/png': 'image',
   'image/webp': 'image',
+  'image/gif': 'image',
+  'image/heic': 'image',
+  'image/heif': 'image',
+  'image/avif': 'image',
   'video/mp4': 'video',
+  'video/webm': 'video',
+  'video/quicktime': 'video',
+  'video/3gpp': 'video',
   'audio/mp4': 'audio',
+  'audio/x-m4a': 'audio',
+  'audio/m4a': 'audio',
+  'audio/aac': 'audio',
   'audio/mpeg': 'audio',
   'audio/mp3': 'audio',
   'audio/wav': 'audio',
   'audio/wave': 'audio',
   'audio/x-wav': 'audio',
   'audio/webm': 'audio',
-  'video/webm': 'video',
   'audio/ogg': 'audio',
   'application/ogg': 'audio'
 };
 
-function getMediaType(mimetype) {
-  if (!mimetype) return null;
-  const baseType = mimetype.split(';')[0].trim();
-  return MIME_MAP[baseType] || null;
+function getMediaType(mimetype, originalname = '') {
+  if (mimetype) {
+    const baseType = mimetype.split(';')[0].trim().toLowerCase();
+    if (MIME_MAP[baseType]) return MIME_MAP[baseType];
+    if (baseType.startsWith('image/')) return 'image';
+    if (baseType.startsWith('video/')) return 'video';
+    if (baseType.startsWith('audio/')) return 'audio';
+  }
+  const ext = path.extname(originalname || '').toLowerCase();
+  if (['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.avif'].includes(ext)) return 'image';
+  if (['.mp4', '.webm', '.mov', '.3gp'].includes(ext)) return 'video';
+  if (['.mp3', '.wav', '.m4a', '.aac', '.ogg'].includes(ext)) return 'audio';
+  return null;
 }
 
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
-  const mediaType = getMediaType(file.mimetype);
+  const mediaType = getMediaType(file.mimetype, file.originalname);
   if (!mediaType) {
-    cb(new Error(`File type ${file.mimetype} is not allowed`), false);
+    cb(new Error(`File type ${file.mimetype || path.extname(file.originalname)} is not allowed`), false);
     return;
   }
   // Store media type on the file object for later use
@@ -71,7 +90,7 @@ function validateFileSizes(req, res, next) {
   }
 
   for (const file of files) {
-    const mediaType = getMediaType(file.mimetype);
+    const mediaType = getMediaType(file.mimetype, file.originalname);
     const limit = SIZE_LIMITS[mediaType];
     
     if (file.size > limit) {

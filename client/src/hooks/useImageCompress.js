@@ -1,22 +1,27 @@
 import imageCompression from 'browser-image-compression';
 
 export async function compressImage(file, maxSizeMB = 1, maxWidthOrHeight = 1920) {
-  if (!file.type.startsWith('image/')) {
+  const isImage = file?.type?.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|heic|heif|avif)$/i.test(file?.name || '');
+  if (!isImage) {
     return file;
   }
 
+  const targetType = file.type === 'image/png' ? 'image/png' : file.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
   const options = {
     maxSizeMB,
     maxWidthOrHeight,
     useWebWorker: true,
+    fileType: targetType,
   };
 
   try {
     const compressedBlob = await imageCompression(file, options);
-    // Convert Blob to File object to maintain original file name
-    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-    const name = file.name.replace(/\.[^.]+$/, `.${ext}`);
-    return new File([compressedBlob], name, { type: file.type });
+    // Convert Blob to File object with normalized MIME type and matching extension
+    const finalType = compressedBlob.type && compressedBlob.type.startsWith('image/') ? compressedBlob.type : targetType;
+    const ext = finalType === 'image/png' ? 'png' : finalType === 'image/webp' ? 'webp' : 'jpg';
+    const baseName = (file.name || 'photo').replace(/\.[^.]+$/, '');
+    const name = `${baseName}.${ext}`;
+    return new File([compressedBlob], name, { type: finalType });
   } catch (error) {
     console.error('Compression failed:', error);
     return file;

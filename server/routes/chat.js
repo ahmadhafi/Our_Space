@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { getDb } = require('../db/connection');
 const { requireAuth } = require('../middleware/auth');
-const { upload } = require('../middleware/upload');
+const { upload, validateFileSizes } = require('../middleware/upload');
 const { sendPushToUser } = require('../services/pushService');
 const { saveMedia } = require('../services/storage');
 const fs = require('fs');
@@ -69,7 +69,7 @@ router.get('/:userId', requireAuth, async (req, res, next) => {
 });
 
 // Send a message to a specific user
-router.post('/:userId', requireAuth, upload.single('media'), async (req, res, next) => {
+router.post('/:userId', requireAuth, upload.single('media'), validateFileSizes, async (req, res, next) => {
   try {
     const db = await getDb();
     const myId = req.user.id;

@@ -1,0 +1,526 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Set environment variables before requiring the app
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_key_for_our_space_app_1234567890';
+process.env.PGUSER = process.env.PGUSER || 'postgres';
+process.env.PGPASSWORD = process.env.PGPASSWORD || 'postgres';
+process.env.PGHOST = process.env.PGHOST || 'localhost';
+process.env.PGDATABASE = process.env.PGDATABASE || 'ourspace';
+process.env.PGPORT = process.env.PGPORT || '5432';
+
+const app = require('../index');
+const { getDb, ensureInitialized } = require('../db/connection');
+const { uploadsDir } = require('../services/storage');
+
+let server;
+let baseUrl;
+let cookies = {};
+
+function updateCookies(resHeaders) {
+  const setCookie = resHeaders.getSetCookie ? resHeaders.getSetCookie() : (resHeaders['set-cookie'] || []);
+  for (const cookieStr of setCookie) {
+    const [pair] = cookieStr.split(';');
+    const [key, val] = pair.split('=');
+    if (key) {
+      if (val) cookies[key.trim()] = val.trim();
+      else delete cookies[key.trim()];
+    }
+  }
+}
+
+function getCookieHeader() {
+  return Object.entries(cookies)
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+}
+
+async function request(method, urlPath, { body, headers = {}, isFormData = false } = {}) {
+  const reqHeaders = {
+    ...headers
+  };
+  const cookieHeader = getCookieHeader();
+  if (cookieHeader) {
+    reqHeaders['Cookie'] = cookieHeader;
+  }
+
+  let reqBody = body;
+  if (body && !isFormData && typeof body === 'object' && !(body instanceof Buffer)) {
+    reqHeaders['Content-Type'] = 'application/json';
+    reqBody = JSON.stringify(body);
+  }
+
+  const res = await fetch(`${baseUrl}${urlPath}`, {
+    method,
+    headers: reqHeaders,
+    body: reqBody
+  });
+
+  updateCookies(res.headers);
+
+  let data = null;
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    data = await res.json();
+  } else {
+    data = await res.text();
+  }
+
+  return { status: res.status, data, headers: res.headers };
+}
+
+// 1x1 transparent PNG buffer for upload tests
+const SAMPLE_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const SAMPLE_PNG_BUFFER = Buffer.from(SAMPLE_PNG_BASE64, 'base64');
+
+test('Our Space Full Application Test Suite', async (t) => {
+  t.before(async () => {
+    await ensureInitialized();
+    server = http.createServer(app);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+  });
+
+  t.after(async () => {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    const db = getDb();
+    await db.end();
+  });
+
+  await t.test('1. Health Check & Static Assets', async () => {
+    const res = await request('GET', '/api/health');
+    assert.equal(res.status, 200);
+    assert.equal(res.data.status, 'ok');
+
+    const notFound = await request('GET', '/api/nonexistent-endpoint');
+    assert.equal(notFound.status, 404);
+  });
+
+  await t.test('2. Authentication (Login, Me, Refresh, Invalid Login)', async () => {
+    // Invalid login
+    const badLogin = await request('POST', '/api/auth/login', {
+      body: { username: 'hafi', password: 'wrongpassword' }
+    });
+    assert.equal(badLogin.status, 401);
+
+    // Valid login as hafi
+    const loginRes = await request('POST', '/api/auth/login', {
+      body: { username: 'hafi', password: 'sayanglila' }
+    });
+    assert.equal(loginRes.status, 200);
+    assert.equal(loginRes.data.user.username, 'hafi');
+    assert.ok(cookies.access_token, 'access_token cookie should be set');
+    assert.ok(cookies.refresh_token, 'refresh_token cookie should be set');
+
+    // Get current user (/api/auth/me)
+    const meRes = await request('GET', '/api/auth/me');
+    assert.equal(meRes.status, 200);
+    assert.equal(meRes.data.user.username, 'hafi');
+
+    // Refresh token rotation
+    const refreshRes = await request('POST', '/api/auth/refresh');
+    assert.equal(refreshRes.status, 200);
+    assert.equal(refreshRes.data.user.username, 'hafi');
+  });
+
+  await t.test('3. Profile & Avatar Upload (Multipart, HEIC/PNG/JPEG, Base64 fallback, Theme, Password)', async () => {
+    // Get all profiles
+    const allRes = await request('GET', '/api/profile');
+    assert.equal(allRes.status, 200);
+    assert.ok(Array.isArray(allRes.data.users));
+    assert.ok(allRes.data.users.length >= 2);
+
+    // Get specific profile
+    const profRes = await request('GET', '/api/profile/hafi');
+    assert.equal(profRes.status, 200);
+    assert.equal(profRes.data.profile.username, 'hafi');
+    assert.equal(profRes.data.profile.is_owner, true);
+
+    // Update profile fields (display_name, bio, link, split_ratio_percent)
+    const updateTextRes = await request('PUT', '/api/profile', {
+      body: {
+        display_name: 'Hafi Updated',
+        bio: 'Testing bio update',
+        link: 'https://ourverse.my.id',
+        split_ratio_percent: 60
+      }
+    });
+    assert.equal(updateTextRes.status, 200);
+    assert.equal(updateTextRes.data.profile.display_name, 'Hafi Updated');
+    assert.equal(updateTextRes.data.profile.bio, 'Testing bio update');
+    assert.equal(updateTextRes.data.profile.split_ratio_percent, 60);
+
+    // Update profile picture via Multipart FormData (standard JPEG/PNG)
+    const formData1 = new FormData();
+    formData1.append('avatar', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'avatar1.png');
+    const avatarRes1 = await request('PUT', '/api/profile', {
+      body: formData1,
+      isFormData: true
+    });
+    assert.equal(avatarRes1.status, 200, `Avatar multipart upload failed: ${JSON.stringify(avatarRes1.data)}`);
+    assert.ok(avatarRes1.data.profile.avatar, 'Profile should have avatar path');
+    assert.ok(avatarRes1.data.profile.avatar.startsWith('avatars/'), `Expected avatars/... got ${avatarRes1.data.profile.avatar}`);
+
+    // Verify uploaded avatar file is accessible via /uploads/<avatarPath>
+    const serveAvatar1 = await request('GET', `/uploads/${avatarRes1.data.profile.avatar}`);
+    assert.equal(serveAvatar1.status, 200, 'Uploaded avatar should be served by /uploads');
+
+    // Update profile picture via Multipart FormData with mobile HEIC MIME type (compressed to JPEG in browser)
+    const formDataHeic = new FormData();
+    formDataHeic.append('avatar', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/heic' }), 'iphone_photo.jpg');
+    const avatarResHeic = await request('PUT', '/api/profile', {
+      body: formDataHeic,
+      isFormData: true
+    });
+    assert.equal(avatarResHeic.status, 200, `HEIC avatar upload failed: ${JSON.stringify(avatarResHeic.data)}`);
+    assert.ok(avatarResHeic.data.profile.avatar.startsWith('avatars/'));
+
+    // Update profile picture via Base64 fallback
+    const avatarResBase64 = await request('PUT', '/api/profile', {
+      body: {
+        avatar_base64: `data:image/png;base64,${SAMPLE_PNG_BASE64}`
+      }
+    });
+    assert.equal(avatarResBase64.status, 200, `Base64 avatar upload failed: ${JSON.stringify(avatarResBase64.data)}`);
+    assert.ok(avatarResBase64.data.profile.avatar.startsWith('avatars/'));
+
+    // Clean up test avatar file & reset profile fields
+    const { deleteMedia } = require('../services/storage');
+    await deleteMedia(avatarResBase64.data.profile.avatar);
+    await getDb().query("UPDATE users SET avatar = NULL, display_name = 'Hafi', bio = '', link = '', split_ratio_percent = 50 WHERE username = 'hafi'");
+
+    // Update Theme (including 'cute' and 'sakura')
+    for (const preset of ['sakura', 'lavender', 'mint', 'twilight', 'cute', 'custom']) {
+      const themeRes = await request('PUT', '/api/profile/theme', {
+        body: {
+          theme_preset: preset,
+          accent_color: '#f9a8d4',
+          bg_color: '#fff0f5'
+        }
+      });
+      assert.equal(themeRes.status, 200, `Theme preset ${preset} failed: ${JSON.stringify(themeRes.data)}`);
+      assert.equal(themeRes.data.theme.theme_preset, preset);
+    }
+
+    // Change Password & change back
+    const pwRes1 = await request('PUT', '/api/auth/password', {
+      body: { currentPassword: 'sayanglila', newPassword: 'newpassword123' }
+    });
+    assert.equal(pwRes1.status, 200);
+
+    const pwRes2 = await request('PUT', '/api/profile/password', {
+      body: { currentPassword: 'newpassword123', newPassword: 'sayanglila' }
+    });
+    assert.equal(pwRes2.status, 200);
+  });
+
+  await t.test('4. Posts Feed (Create text/media post, Get posts, Like/Unlike, Comment, Delete)', async () => {
+    // Create post with text and image
+    const postForm = new FormData();
+    postForm.append('text', 'Hello from automated test! ❤️');
+    postForm.append('media', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'post_image.png');
+
+    const createRes = await request('POST', '/api/posts', {
+      body: postForm,
+      isFormData: true
+    });
+    assert.equal(createRes.status, 201, `Create post failed: ${JSON.stringify(createRes.data)}`);
+    const post = createRes.data.post;
+    assert.equal(post.text, 'Hello from automated test! ❤️');
+    assert.equal(post.media.length, 1);
+
+    // Get posts feed
+    const feedRes = await request('GET', '/api/posts?page=1');
+    assert.equal(feedRes.status, 200);
+    assert.ok(feedRes.data.posts.some(p => p.id === post.id));
+
+    // Toggle Like ON
+    const likeRes1 = await request('POST', `/api/posts/${post.id}/like`);
+    assert.equal(likeRes1.status, 200);
+    assert.equal(likeRes1.data.liked, true);
+    assert.equal(likeRes1.data.like_count, 1);
+
+    // Toggle Like OFF
+    const likeRes2 = await request('POST', `/api/posts/${post.id}/like`);
+    assert.equal(likeRes2.status, 200);
+    assert.equal(likeRes2.data.liked, false);
+    assert.equal(likeRes2.data.like_count, 0);
+
+    // Add comment
+    const commentRes = await request('POST', `/api/posts/${post.id}/comments`, {
+      body: { text: 'Sweet post!' }
+    });
+    assert.equal(commentRes.status, 201);
+    const commentId = commentRes.data.comment.id;
+
+    // Get comments
+    const getCommentsRes = await request('GET', `/api/posts/${post.id}/comments`);
+    assert.equal(getCommentsRes.status, 200);
+    assert.equal(getCommentsRes.data.comments.length, 1);
+
+    // Delete comment
+    const delCommentRes = await request('DELETE', `/api/posts/${post.id}/comments/${commentId}`);
+    assert.equal(delCommentRes.status, 200);
+
+    // Delete post
+    const delPostRes = await request('DELETE', `/api/posts/${post.id}`);
+    assert.equal(delPostRes.status, 200);
+  });
+
+  await t.test('5. Stories (Create text & media story, Fetch active stories, Delete story)', async () => {
+    // Create text story
+    const textStoryForm = new FormData();
+    textStoryForm.append('media_type', 'text');
+    textStoryForm.append('text_content', 'Feeling happy!');
+    textStoryForm.append('bg_color', '#FF3366');
+
+    const createTextStory = await request('POST', '/api/stories', {
+      body: textStoryForm,
+      isFormData: true
+    });
+    assert.equal(createTextStory.status, 201, `Create text story failed: ${JSON.stringify(createTextStory.data)}`);
+
+    // Create image story
+    const imgStoryForm = new FormData();
+    imgStoryForm.append('media_type', 'image');
+    imgStoryForm.append('text_content', 'Photo story caption');
+    imgStoryForm.append('media', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'story.png');
+
+    const createImgStory = await request('POST', '/api/stories', {
+      body: imgStoryForm,
+      isFormData: true
+    });
+    assert.equal(createImgStory.status, 201, `Create image story failed: ${JSON.stringify(createImgStory.data)}`);
+
+    // Fetch stories
+    const getStories = await request('GET', '/api/stories');
+    assert.equal(getStories.status, 200);
+    assert.ok(getStories.data.users.length >= 1);
+
+    // Delete stories
+    const delStory1 = await request('DELETE', `/api/stories/${createTextStory.data.story.id}`);
+    assert.equal(delStory1.status, 200);
+
+    const delStory2 = await request('DELETE', `/api/stories/${createImgStory.data.story.id}`);
+    assert.equal(delStory2.status, 200);
+  });
+
+  await t.test('6. Chat (List chats, Send text & media message, Read receipts, Fetch history)', async () => {
+    const listRes = await request('GET', '/api/chat');
+    assert.equal(listRes.status, 200);
+    assert.ok(listRes.data.chats.length >= 1);
+    const partner = listRes.data.chats[0];
+
+    // Send text message
+    const msgRes = await request('POST', `/api/chat/${partner.id}`, {
+      body: { text: 'Hi sayang!' }
+    });
+    assert.equal(msgRes.status, 201);
+    assert.equal(msgRes.data.message.text, 'Hi sayang!');
+
+    // Send image message
+    const mediaForm = new FormData();
+    mediaForm.append('media_type', 'image');
+    mediaForm.append('media', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'chat.png');
+    const mediaMsgRes = await request('POST', `/api/chat/${partner.id}`, {
+      body: mediaForm,
+      isFormData: true
+    });
+    assert.equal(mediaMsgRes.status, 201);
+    assert.ok(mediaMsgRes.data.message.file_path.startsWith('chat/'));
+
+    // Get chat history
+    const historyRes = await request('GET', `/api/chat/${partner.id}`);
+    assert.equal(historyRes.status, 200);
+    assert.ok(historyRes.data.messages.length >= 2);
+
+    // Mark messages as read
+    const readRes = await request('PUT', `/api/chat/${partner.id}/read`);
+    assert.equal(readRes.status, 200);
+
+    // Clean up test chat media file
+    const { deleteMedia } = require('../services/storage');
+    await deleteMedia(mediaMsgRes.data.message.file_path);
+  });
+
+  await t.test('7. Finance (Entries CRUD, Zero-Based Budgets, Goals & Contributions, Trends)', async () => {
+    const month = '2026-11';
+
+    // 1. Add shared income entry so we can set budgets
+    const incomeRes = await request('POST', '/api/finance', {
+      body: {
+        amount: 10000000,
+        type: 'income',
+        category: 'Salary',
+        note: 'Monthly Salary',
+        date: `${month}-01`,
+        split_type: 'shared'
+      }
+    });
+    assert.equal(incomeRes.status, 201, `Create income failed: ${JSON.stringify(incomeRes.data)}`);
+    const incomeId = incomeRes.data.entry.id;
+
+    // 2. Add shared expense entry
+    const expenseRes = await request('POST', '/api/finance', {
+      body: {
+        amount: 250000,
+        type: 'expense',
+        category: 'Food',
+        note: 'Dinner together',
+        date: `${month}-02`,
+        split_type: 'shared'
+      }
+    });
+    assert.equal(expenseRes.status, 201);
+    const expenseId = expenseRes.data.entry.id;
+
+    // 3. Edit expense entry
+    const editExpenseRes = await request('PUT', `/api/finance/${expenseId}`, {
+      body: {
+        amount: 300000,
+        type: 'expense',
+        category: 'Food',
+        note: 'Dinner & Dessert',
+        date: `${month}-02`
+      }
+    });
+    assert.equal(editExpenseRes.status, 200);
+    assert.equal(editExpenseRes.data.entry.amount, 300000);
+
+    // 4. Set category budget bounded by income
+    const budgetRes = await request('POST', '/api/finance/budget', {
+      body: {
+        month,
+        amount: 2000000,
+        category: 'Food',
+        type: 'shared'
+      }
+    });
+    assert.equal(budgetRes.status, 200, `Set budget failed: ${JSON.stringify(budgetRes.data)}`);
+
+    // 5. Fetch finance summary & ZBB
+    const getFinRes = await request('GET', `/api/finance?month=${month}&view=shared`);
+    assert.equal(getFinRes.status, 200);
+    assert.ok(getFinRes.data.summary.totalIncome >= 10000000);
+    assert.ok(getFinRes.data.summary.totalExpense >= 300000);
+    assert.ok(getFinRes.data.zeroBasedBudget);
+
+    // 6. Create Savings Goal
+    const goalRes = await request('POST', '/api/finance/goals', {
+      body: {
+        title: 'Holiday Trip',
+        target_amount: 5000000,
+        deadline: '2026-12-31',
+        type: 'shared'
+      }
+    });
+    assert.equal(goalRes.status, 201, `Create goal failed: ${JSON.stringify(goalRes.data)}`);
+    const goalId = goalRes.data.id;
+
+    // 7. Edit Savings Goal (verifies updated_at column works!)
+    const editGoalRes = await request('PUT', `/api/finance/goals/${goalId}`, {
+      body: {
+        title: 'Bali Holiday Trip',
+        target_amount: 6000000
+      }
+    });
+    assert.equal(editGoalRes.status, 200, `Edit goal failed: ${JSON.stringify(editGoalRes.data)}`);
+    assert.equal(editGoalRes.data.title, 'Bali Holiday Trip');
+
+    // 8. Contribute to Goal
+    const contribRes = await request('PUT', `/api/finance/goals/${goalId}/contribute`, {
+      body: { amount: 1000000, instrument: 'Bank Transfer' }
+    });
+    assert.equal(contribRes.status, 200);
+    assert.equal(contribRes.data.new_amount, 1000000);
+
+    // 9. Get Goals with contribution history
+    const getGoalsRes = await request('GET', '/api/finance/goals?view=shared');
+    assert.equal(getGoalsRes.status, 200);
+    const createdGoal = getGoalsRes.data.goals.find(g => g.id === goalId);
+    assert.ok(createdGoal);
+    assert.equal(createdGoal.history.length, 1);
+    const contribId = createdGoal.history[0].id;
+
+    // 10. Edit & Delete Contribution
+    const editContribRes = await request('PUT', `/api/finance/goals/contributions/${contribId}`, {
+      body: { amount: 1500000, instrument: 'Gold' }
+    });
+    assert.equal(editContribRes.status, 200);
+
+    const delContribRes = await request('DELETE', `/api/finance/goals/contributions/${contribId}`);
+    assert.equal(delContribRes.status, 200);
+
+    // 11. Delete Goal
+    const delGoalRes = await request('DELETE', `/api/finance/goals/${goalId}`);
+    assert.equal(delGoalRes.status, 200);
+
+    // 12. Get Trends
+    const trendsRes = await request('GET', '/api/finance/trends?view=shared');
+    assert.equal(trendsRes.status, 200);
+    assert.ok(Array.isArray(trendsRes.data.trends));
+
+    // 13. Clean up budget and entries
+    const budgetToDel = getFinRes.data.budgetList.find(b => b.category === 'Food');
+    if (budgetToDel) {
+      const delBudgetRes = await request('DELETE', `/api/finance/budget/${budgetToDel.id}`);
+      assert.equal(delBudgetRes.status, 200);
+    }
+    const delExpRes = await request('DELETE', `/api/finance/${expenseId}`);
+    assert.equal(delExpRes.status, 200);
+    const delIncRes = await request('DELETE', `/api/finance/${incomeId}`);
+    assert.equal(delIncRes.status, 200);
+  });
+
+  await t.test('8. Activity Logs & Filtering', async () => {
+    const actRes = await request('GET', '/api/activity?page=1');
+    assert.equal(actRes.status, 200);
+    assert.ok(Array.isArray(actRes.data.logs));
+    assert.ok(actRes.data.logs.length > 0);
+
+    // Filter by action_type including newly added FINANCE_ENTRY_EDITED and STORY_CREATED
+    for (const actionType of ['PROFILE_UPDATED', 'FINANCE_ENTRY_EDITED', 'STORY_CREATED']) {
+      const filterRes = await request('GET', `/api/activity?action_type=${actionType}`);
+      assert.equal(filterRes.status, 200, `Filtering by ${actionType} failed`);
+    }
+  });
+
+  await t.test('9. Push Notifications (VAPID Key, Subscribe, Status, Unsubscribe)', async () => {
+    const vapidRes = await request('GET', '/api/push/vapid-public-key');
+    assert.equal(vapidRes.status, 200);
+    assert.ok(vapidRes.data.publicKey);
+
+    const dummyEndpoint = 'https://fcm.googleapis.com/fcm/send/test-device-endpoint-123';
+    const subRes = await request('POST', '/api/push/subscribe', {
+      body: {
+        endpoint: dummyEndpoint,
+        keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' }
+      }
+    });
+    assert.equal(subRes.status, 201);
+
+    const statusRes = await request('GET', `/api/push/status?endpoint=${encodeURIComponent(dummyEndpoint)}`);
+    assert.equal(statusRes.status, 200);
+    assert.equal(statusRes.data.isCurrentDeviceRegistered, true);
+
+    const unsubRes = await request('POST', '/api/push/unsubscribe', {
+      body: { endpoint: dummyEndpoint }
+    });
+    assert.equal(unsubRes.status, 200);
+  });
+
+  await t.test('10. Logout', async () => {
+    const logoutRes = await request('POST', '/api/auth/logout');
+    assert.equal(logoutRes.status, 200);
+
+    const meAfterLogout = await request('GET', '/api/auth/me');
+    assert.equal(meAfterLogout.status, 401);
+  });
+});

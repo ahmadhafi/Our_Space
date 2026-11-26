@@ -170,7 +170,7 @@ export default function CreatePost({ onPostCreated }) {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp,video/mp4,audio/mpeg,audio/mp3,audio/wav"
+              accept="image/*,video/*,audio/*"
               multiple
               onChange={handleFileSelect}
               className="hidden"

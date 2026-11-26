@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcrypt');
 
-const VALID_PRESETS = ['sakura', 'lavender', 'mint', 'twilight', 'custom'];
+const VALID_PRESETS = ['sakura', 'lavender', 'mint', 'twilight', 'cute', 'custom'];
 const USERNAME_CHANGE_COOLDOWN_DAYS = 30;
 
 router.use(authenticateToken);
@@ -66,6 +66,7 @@ router.get('/', async (req, res) => {
 // PUT /api/profile
 router.put('/',
   upload.single('avatar'),
+  validateFileSizes,
   [
     body('display_name').optional().trim().isLength({ min: 1, max: 50 }).withMessage('Display name must be 1-50 characters'),
     body('username').optional().trim().isLength({ min: 3, max: 30 }).withMessage('Username must be 3-30 characters')
@@ -77,7 +78,6 @@ router.put('/',
   async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      if (req.file) { try { fs.unlinkSync(req.file.path); } catch (e) { /* ignore */ } }
       return res.status(400).json({ error: errors.array()[0].msg });
     }
 
@@ -120,7 +120,6 @@ router.put('/',
 
         if (daysSinceChange < USERNAME_CHANGE_COOLDOWN_DAYS) {
           const daysLeft = Math.ceil(USERNAME_CHANGE_COOLDOWN_DAYS - daysSinceChange);
-          if (req.file) { try { fs.unlinkSync(req.file.path); } catch (e) { /* ignore */ } }
           return res.status(400).json({
             error: `Username can only be changed once every 30 days. ${daysLeft} day(s) remaining.`
           });
@@ -128,7 +127,6 @@ router.put('/',
 
         const { rows: existing } = await db.query('SELECT id FROM users WHERE username = $1 AND id != $2', [req.body.username, req.user.id]);
         if (existing.length > 0) {
-          if (req.file) { try { fs.unlinkSync(req.file.path); } catch (e) { /* ignore */ } }
           return res.status(400).json({ error: 'Username is already taken' });
         }
 
@@ -142,6 +140,23 @@ router.put('/',
           await deleteMedia(currentUser.avatar);
         }
         const avatarPath = await saveMedia('avatars', req.file.originalname, req.file.buffer);
+        updates.avatar = avatarPath;
+        changes.push('avatar');
+      } else if (req.body.avatar_base64 && typeof req.body.avatar_base64 === 'string') {
+        const matches = req.body.avatar_base64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (!matches) {
+          return res.status(400).json({ error: 'Invalid avatar image format' });
+        }
+        const mimeType = matches[1].toLowerCase();
+        const buffer = Buffer.from(matches[2], 'base64');
+        if (buffer.length > 10 * 1024 * 1024) {
+          return res.status(413).json({ error: 'Avatar image exceeds 10MB limit' });
+        }
+        if (currentUser.avatar) {
+          await deleteMedia(currentUser.avatar);
+        }
+        const ext = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
+        const avatarPath = await saveMedia('avatars', `avatar.${ext}`, buffer);
         updates.avatar = avatarPath;
         changes.push('avatar');
       }

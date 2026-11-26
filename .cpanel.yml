@@ -1,0 +1,5 @@
+---
+deployment:
+  tasks:
+    - mkdir -p ./uploads ./tmp
+    - touch ./tmp/restart.txt

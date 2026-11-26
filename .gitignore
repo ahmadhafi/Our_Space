@@ -15,3 +15,5 @@ yarn-error.log*
 scratch/
 uploads/*
 !uploads/.gitkeep
+tmp/
+

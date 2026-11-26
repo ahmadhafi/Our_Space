@@ -2,9 +2,9 @@ const express = require('express');
 const router = express.Router();
 const { getDb } = require('../db/connection');
 const { requireAuth } = require('../middleware/auth');
-const { upload } = require('../middleware/upload');
+const { upload, validateFileSizes } = require('../middleware/upload');
 const { sendPushToPartner } = require('../services/pushService');
-const { saveMedia } = require('../services/storage');
+const { saveMedia, deleteMedia } = require('../services/storage');
 const fs = require('fs');
 
 // Fetch all active stories
@@ -55,7 +55,7 @@ router.get('/', requireAuth, async (req, res, next) => {
 });
 
 // Create a new story
-router.post('/', requireAuth, upload.single('media'), async (req, res, next) => {
+router.post('/', requireAuth, upload.single('media'), validateFileSizes, async (req, res, next) => {
   try {
     const db = await getDb();
     const { media_type, text_content, bg_color } = req.body;
@@ -98,7 +98,7 @@ router.delete('/:id', requireAuth, async (req, res, next) => {
     const { id } = req.params;
     
     // Check ownership or admin
-    const check = await db.query('SELECT user_id FROM stories WHERE id = $1', [id]);
+    const check = await db.query('SELECT user_id, file_path FROM stories WHERE id = $1', [id]);
     if (check.rows.length === 0) return res.status(404).json({ error: 'Story not found' });
     
     if (check.rows[0].user_id !== req.user.id && !req.user.is_admin) {
@@ -106,6 +106,9 @@ router.delete('/:id', requireAuth, async (req, res, next) => {
     }
 
     await db.query('DELETE FROM stories WHERE id = $1', [id]);
+    if (check.rows[0].file_path) {
+      await deleteMedia(check.rows[0].file_path);
+    }
     res.json({ success: true });
   } catch (err) {
     next(err);
