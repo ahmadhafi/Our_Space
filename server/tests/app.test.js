@@ -209,7 +209,7 @@ test('Our Space Full Application Test Suite', async (t) => {
       assert.equal(themeRes.data.theme.theme_preset, preset);
     }
 
-    // Change Password & change back
+    //Change Password & change back
     const pwRes1 = await request('PUT', '/api/auth/password', {
       body: { currentPassword: 'sayanglila', newPassword: 'newpassword123' }
     });
@@ -219,6 +219,63 @@ test('Our Space Full Application Test Suite', async (t) => {
       body: { currentPassword: 'newpassword123', newPassword: 'sayanglila' }
     });
     assert.equal(pwRes2.status, 200);
+
+    // Update user email & test Forgot Password + 6-digit Reset Code + Partner Recovery
+    const emailRes = await request('PUT', '/api/profile', {
+      body: { email: 'hafi@ourverse.my.id' }
+    });
+    assert.equal(emailRes.status, 200);
+    assert.equal(emailRes.data.profile.email, 'hafi@ourverse.my.id');
+
+    // Request forgot-password OTP code
+    const forgotRes = await request('POST', '/api/auth/forgot-password', {
+      body: { identifier: 'hafi' }
+    });
+    assert.equal(forgotRes.status, 200, `Forgot password failed: ${JSON.stringify(forgotRes.data)}`);
+
+    // Read generated 6-digit code from password_resets table
+    const { rows: resetRows } = await getDb().query(
+      'SELECT code FROM password_resets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
+      [emailRes.data.profile.id]
+    );
+    assert.equal(resetRows.length, 1);
+    const otpCode = resetRows[0].code;
+    assert.equal(otpCode.length, 6);
+
+    // Reset password using 6-digit code
+    const resetPwRes = await request('POST', '/api/auth/reset-password', {
+      body: {
+        identifier: 'hafi@ourverse.my.id',
+        code: otpCode,
+        newPassword: 'recoveredpassword'
+      }
+    });
+    assert.equal(resetPwRes.status, 200);
+
+    // Login using email & new recovered password
+    const loginByEmailRes = await request('POST', '/api/auth/login', {
+      body: { username: 'hafi@ourverse.my.id', password: 'recoveredpassword' }
+    });
+    assert.equal(loginByEmailRes.status, 200);
+    assert.equal(loginByEmailRes.data.user.username, 'hafi');
+
+    // Restore original password 'sayanglila'
+    const restorePwRes = await request('PUT', '/api/auth/password', {
+      body: { currentPassword: 'recoveredpassword', newPassword: 'sayanglila' }
+    });
+    assert.equal(restorePwRes.status, 200);
+
+    // Partner Recovery test (set email for lila)
+    const partnerRecRes = await request('PUT', '/api/auth/partner-recovery', {
+      body: {
+        partnerUsername: 'lila',
+        email: 'lila@ourverse.my.id'
+      }
+    });
+    assert.equal(partnerRecRes.status, 200);
+
+    // Clean up test emails
+    await getDb().query("UPDATE users SET email = NULL WHERE username IN ('hafi', 'lila')");
   });
 
   await t.test('4. Posts Feed (Create text/media post, Get posts, Like/Unlike, Comment, Delete)', async () => {

@@ -31,6 +31,7 @@ export default function ProfilePage() {
   // Edit form state
   const [editDisplayName, setEditDisplayName] = useState('');
   const [editUsername, setEditUsername] = useState('');
+  const [editEmail, setEditEmail] = useState('');
   const [editBio, setEditBio] = useState('');
   const [editLink, setEditLink] = useState('');
   const [editSplitRatio, setEditSplitRatio] = useState(50);
@@ -76,6 +77,7 @@ export default function ProfilePage() {
         setProfile(data.profile);
         setEditDisplayName(data.profile.display_name || '');
         setEditUsername(data.profile.username);
+        setEditEmail(data.profile.email || '');
         setEditBio(data.profile.bio || '');
         setEditLink(data.profile.link || '');
         setEditSplitRatio(data.profile.split_ratio_percent ?? 50);
@@ -175,6 +177,9 @@ export default function ProfilePage() {
       if (editUsername !== profile.username) {
         formData.append('username', editUsername);
       }
+      if (editEmail !== (profile.email || '')) {
+        formData.append('email', editEmail);
+      }
       if (editBio !== (profile.bio || '')) {
         formData.append('bio', editBio);
       }
@@ -196,6 +201,7 @@ export default function ProfilePage() {
           const payload = {};
           if (editDisplayName !== profile.display_name) payload.display_name = editDisplayName;
           if (editUsername !== profile.username) payload.username = editUsername;
+          if (editEmail !== (profile.email || '')) payload.email = editEmail;
           if (editBio !== (profile.bio || '')) payload.bio = editBio;
           if (editLink !== (profile.link || '')) payload.link = editLink;
           if (Number(editSplitRatio) !== (profile.split_ratio_percent ?? 50)) payload.split_ratio_percent = editSplitRatio;
@@ -216,6 +222,7 @@ export default function ProfilePage() {
       updateUser({
         display_name: data.profile.display_name,
         username: data.profile.username,
+        email: data.profile.email,
         avatar: data.profile.avatar
       });
 
@@ -235,6 +242,7 @@ export default function ProfilePage() {
     setEditing(false);
     setEditDisplayName(profile.display_name || '');
     setEditUsername(profile.username);
+    setEditEmail(profile.email || '');
     setEditBio(profile.bio || '');
     setEditLink(profile.link || '');
     setEditSplitRatio(profile.split_ratio_percent ?? 50);
@@ -392,6 +400,18 @@ export default function ProfilePage() {
                   />
                 </div>
                 <div>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">
+                    Email (for Forgot Password recovery)
+                  </label>
+                  <input
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    className="input-field"
+                    placeholder="yourname@email.com"
+                  />
+                </div>
+                <div>
                   <label className="text-xs font-medium text-gray-500 mb-1 block">Bio ({editBio.length}/160)</label>
                   <textarea
                     value={editBio}
@@ -446,7 +466,17 @@ export default function ProfilePage() {
             ) : (
               <>
                 <h2 className="text-2xl font-bold text-white">{profile.display_name || profile.username}</h2>
-                <p className="text-sm text-[#FFFC00] font-medium mb-3">@{profile.username}</p>
+                <p className="text-sm text-[#FFFC00] font-medium mb-1">@{profile.username}</p>
+                {profile.email ? (
+                  <p className="text-xs text-gray-400 mb-3 flex items-center justify-center sm:justify-start gap-1.5">
+                    <span>📧</span>
+                    <span>{profile.email}</span>
+                  </p>
+                ) : isOwner ? (
+                  <p className="text-xs text-amber-400/90 mb-3">
+                    ⚠️ Belum ada email recovery — klik <strong>Edit Profile</strong> untuk menambahkan email.
+                  </p>
+                ) : <div className="mb-2" />}
                 {profile.bio && <p className="text-[15px] mb-2 text-gray-200">{profile.bio}</p>}
                 {profile.link && (
                   <a href={profile.link} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-400 hover:underline mb-4 flex items-center gap-1">
@@ -671,36 +701,120 @@ export default function ProfilePage() {
 
 function PartnerLink({ currentUsername }) {
   const [partner, setPartner] = useState(null);
+  const [showRecovery, setShowRecovery] = useState(false);
+  const [partnerEmail, setPartnerEmail] = useState('');
+  const [partnerNewPassword, setPartnerNewPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
 
   useEffect(() => {
     apiGet('/api/profile')
       .then(data => {
         const p = data.users.find(u => u.username !== currentUsername);
-        if (p) setPartner(p);
+        if (p) {
+          setPartner(p);
+          setPartnerEmail(p.email || '');
+        }
       })
       .catch(() => {});
   }, [currentUsername]);
 
   if (!partner) return null;
 
+  const handlePartnerRecovery = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setMsg('');
+    setErr('');
+    try {
+      const res = await apiPut('/api/auth/partner-recovery', {
+        partnerUsername: partner.username,
+        email: partnerEmail,
+        newPassword: partnerNewPassword
+      });
+      setMsg(res.message || 'Partner account updated!');
+      setPartnerNewPassword('');
+      setPartner(prev => ({ ...prev, email: partnerEmail }));
+    } catch (error) {
+      setErr(error.message || 'Failed to update partner account');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
-    <div className="bg-[#1A1A1A] rounded-[2rem] p-4 border border-white/5">
-      <a
-        href={`/profile/${partner.username}`}
-        className="flex items-center gap-3 hover:opacity-80 transition-opacity"
-      >
-        {partner.avatar ? (
-          <img src={getMediaUrl(partner.avatar)} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-[#FFFC00]" />
-        ) : (
-          <div className="w-12 h-12 rounded-full flex items-center justify-center text-black font-bold bg-[#FFFC00]">
-            {partner.username?.charAt(0).toUpperCase()}
+    <div className="bg-[#1A1A1A] rounded-[2rem] p-4 border border-white/5 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <a
+          href={`/profile/${partner.username}`}
+          className="flex items-center gap-3 hover:opacity-80 transition-opacity flex-1"
+        >
+          {partner.avatar ? (
+            <img src={getMediaUrl(partner.avatar)} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-[#FFFC00]" />
+          ) : (
+            <div className="w-12 h-12 rounded-full flex items-center justify-center text-black font-bold bg-[#FFFC00]">
+              {partner.username?.charAt(0).toUpperCase()}
+            </div>
+          )}
+          <div>
+            <p className="font-bold text-white">{partner.display_name || partner.username}</p>
+            <p className="text-xs text-[#FFFC00]">View partner's profile →</p>
           </div>
-        )}
-        <div>
-          <p className="font-bold text-white">{partner.display_name || partner.username}</p>
-          <p className="text-xs text-[#FFFC00]">View partner's profile →</p>
-        </div>
-      </a>
+        </a>
+
+        <button
+          type="button"
+          onClick={() => { setShowRecovery(!showRecovery); setMsg(''); setErr(''); }}
+          className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-medium border border-white/10 transition-colors"
+        >
+          {showRecovery ? 'Close' : '🔑 Recover Partner Account'}
+        </button>
+      </div>
+
+      {showRecovery && (
+        <form onSubmit={handlePartnerRecovery} className="p-4 rounded-2xl bg-[#242424] border border-white/10 space-y-3 animate-fade-in">
+          <div className="text-xs text-gray-300">
+            <strong className="text-white">Bantu Pemulihan Akun @{partner.username}</strong>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              Atur email recovery atau buat password baru jika pasangan Anda lupa password.
+            </p>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-gray-400 mb-1 block">Email @{partner.username}</label>
+            <input
+              type="email"
+              value={partnerEmail}
+              onChange={(e) => setPartnerEmail(e.target.value)}
+              placeholder="email.pasangan@gmail.com"
+              className="input-field text-xs py-2"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-gray-400 mb-1 block">Password Baru untuk @{partner.username} (opsional)</label>
+            <input
+              type="password"
+              value={partnerNewPassword}
+              onChange={(e) => setPartnerNewPassword(e.target.value)}
+              placeholder="Kosongkan jika tidak ingin ganti password (min. 6 karakter)"
+              className="input-field text-xs py-2"
+            />
+          </div>
+
+          {msg && <p className="text-xs text-emerald-400">{msg}</p>}
+          {err && <p className="text-xs text-red-400">{err}</p>}
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="btn-primary text-xs py-2 px-4 w-full disabled:opacity-50"
+          >
+            {saving ? 'Menyimpan...' : `Simpan untuk @${partner.username}`}
+          </button>
+        </form>
+      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@ async function initializeSchema(sql) {
       CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
         username TEXT NOT NULL UNIQUE,
+        email TEXT DEFAULT NULL,
         password_hash TEXT NOT NULL,
         display_name TEXT NOT NULL DEFAULT '',
         avatar TEXT DEFAULT NULL,
@@ -133,6 +134,16 @@ async function initializeSchema(sql) {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
 
+      CREATE TABLE IF NOT EXISTS password_resets (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        code TEXT NOT NULL,
+        expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        used BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
       CREATE TABLE IF NOT EXISTS stories (
         id SERIAL PRIMARY KEY,
         user_id INTEGER NOT NULL,
@@ -195,6 +206,7 @@ async function initializeSchema(sql) {
 
     // 3. Safe Column & Table Migrations
     const migrations = [
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT DEFAULT NULL",
       "ALTER TABLE finance_budgets ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared'))",
       "ALTER TABLE finance_budgets ADD COLUMN IF NOT EXISTS user_id INTEGER",
       "ALTER TABLE finance_goals ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared'))",

@@ -54,6 +54,15 @@ function clearCookies(res) {
   res.clearCookie('refresh_token', { httpOnly: true, secure: isProduction, sameSite: 'lax', path: '/api/auth' });
 }
 
+const { sendPasswordResetEmail } = require('../services/emailService');
+
+function maskEmail(email) {
+  if (!email || !email.includes('@')) return '';
+  const [local, domain] = email.split('@');
+  if (local.length <= 2) return `${local[0] || '*'}***@${domain}`;
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
 // POST /api/auth/login
 router.post('/login',
   loginLimiter,
@@ -71,7 +80,11 @@ router.post('/login',
       const db = getDb();
       const { username, password } = req.body;
 
-      const { rows: users } = await db.query('SELECT id, username, password_hash, display_name, avatar FROM users WHERE username = $1', [username]);
+      // Allow login by username OR email
+      const { rows: users } = await db.query(
+        'SELECT id, username, email, password_hash, display_name, avatar, is_admin FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
+        [username]
+      );
       const user = users[0];
       
       if (!user) {
@@ -105,6 +118,7 @@ router.post('/login',
         user: {
           id: user.id,
           username: user.username,
+          email: user.email,
           display_name: user.display_name,
           avatar: user.avatar,
           is_admin: Boolean(user.is_admin)
@@ -140,7 +154,7 @@ router.post('/refresh', async (req, res) => {
       return res.status(401).json({ error: 'Refresh token expired' });
     }
 
-    const { rows: users } = await db.query('SELECT id, username, display_name, avatar FROM users WHERE id = $1', [stored.user_id]);
+    const { rows: users } = await db.query('SELECT id, username, email, display_name, avatar, is_admin FROM users WHERE id = $1', [stored.user_id]);
     const user = users[0];
     
     if (!user) {
@@ -162,6 +176,7 @@ router.post('/refresh', async (req, res) => {
       user: {
         id: user.id,
         username: user.username,
+        email: user.email,
         display_name: user.display_name,
         avatar: user.avatar,
         is_admin: Boolean(user.is_admin)
@@ -202,7 +217,7 @@ router.get('/me', authenticateToken, async (req, res) => {
   try {
     const db = getDb();
     const { rows } = await db.query(
-      'SELECT id, username, display_name, avatar, bio, join_date, theme_preset, accent_color, bg_color, split_ratio_percent, is_admin FROM users WHERE id = $1',
+      'SELECT id, username, email, display_name, avatar, bio, join_date, theme_preset, accent_color, bg_color, split_ratio_percent, is_admin FROM users WHERE id = $1',
       [req.user.id]
     );
     const user = rows[0];
@@ -258,6 +273,195 @@ router.put('/password',
       res.json({ message: 'Password updated successfully' });
     } catch (err) {
       console.error('Change password error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+// POST /api/auth/forgot-password — Request 6-digit password reset code sent to user's email
+router.post('/forgot-password',
+  [
+    body('identifier').trim().notEmpty().withMessage('Masukkan username atau email Anda')
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+
+    try {
+      const db = getDb();
+      const identifier = req.body.identifier.trim();
+
+      const { rows } = await db.query(
+        'SELECT id, username, display_name, email FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
+        [identifier]
+      );
+      const user = rows[0];
+
+      if (!user) {
+        return res.status(404).json({ error: 'Akun dengan username atau email tersebut tidak ditemukan.' });
+      }
+
+      if (!user.email) {
+        return res.status(400).json({
+          error: `Akun @${user.username} belum memiliki email terdaftar. Mintalah pasangan Anda untuk login dan mengatur email/password Anda di halaman Profile, atau gunakan perintah CLI di terminal cPanel.`
+        });
+      }
+
+      // Generate 6-digit OTP code
+      const code = String(crypto.randomInt(100000, 999999));
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 minutes
+
+      // Invalidate old codes for this user
+      await db.query('DELETE FROM password_resets WHERE user_id = $1', [user.id]);
+
+      // Save new reset code
+      await db.query(
+        'INSERT INTO password_resets (user_id, code, expires_at) VALUES ($1, $2, $3)',
+        [user.id, code, expiresAt]
+      );
+
+      await sendPasswordResetEmail({
+        to: user.email,
+        username: user.username,
+        displayName: user.display_name,
+        code
+      });
+
+      res.json({
+        message: `Kode verifikasi 6 digit telah dikirim ke email ${maskEmail(user.email)}`,
+        maskedEmail: maskEmail(user.email),
+        username: user.username
+      });
+    } catch (err) {
+      console.error('Forgot password error:', err);
+      res.status(500).json({
+        error: 'Gagal mengirim email reset password. Pastikan konfigurasi SMTP di .env sudah benar atau minta pasangan me-reset dari halaman Profile.'
+      });
+    }
+  }
+);
+
+// POST /api/auth/reset-password — Verify 6-digit code and set new password
+router.post('/reset-password',
+  [
+    body('identifier').trim().notEmpty().withMessage('Username atau email diperlukan'),
+    body('code').trim().isLength({ min: 6, max: 6 }).withMessage('Kode verifikasi harus 6 digit'),
+    body('newPassword').isLength({ min: 6 }).withMessage('Password baru minimal 6 karakter')
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+
+    try {
+      const db = getDb();
+      const { identifier, code, newPassword } = req.body;
+
+      const { rows: users } = await db.query(
+        'SELECT id, username FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
+        [identifier.trim()]
+      );
+      const user = users[0];
+
+      if (!user) {
+        return res.status(404).json({ error: 'Akun tidak ditemukan.' });
+      }
+
+      const { rows: resets } = await db.query(
+        'SELECT * FROM password_resets WHERE user_id = $1 AND code = $2 AND used = FALSE ORDER BY created_at DESC LIMIT 1',
+        [user.id, code.trim()]
+      );
+      const resetRecord = resets[0];
+
+      if (!resetRecord) {
+        return res.status(400).json({ error: 'Kode verifikasi salah atau sudah tidak berlaku.' });
+      }
+
+      if (new Date(resetRecord.expires_at) < new Date()) {
+        await db.query('DELETE FROM password_resets WHERE id = $1', [resetRecord.id]);
+        return res.status(400).json({ error: 'Kode verifikasi sudah kedaluwarsa (lebih dari 15 menit). Silakan minta kode baru.' });
+      }
+
+      const newPasswordHash = await bcrypt.hash(newPassword, 10);
+      await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [newPasswordHash, user.id]);
+      await db.query('DELETE FROM password_resets WHERE user_id = $1', [user.id]);
+      await db.query('DELETE FROM refresh_tokens WHERE user_id = $1', [user.id]);
+
+      await db.query(
+        'INSERT INTO activity_logs (user_id, action_type, description, metadata, created_at) VALUES ($1, $2, $3, $4, $5)',
+        [user.id, 'PROFILE_UPDATED', `${user.username} reset their password via email verification`, '{}', new Date().toISOString()]
+      );
+
+      res.json({ message: 'Password berhasil diubah! Silakan login dengan password baru Anda.' });
+    } catch (err) {
+      console.error('Reset password error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+// PUT /api/auth/partner-recovery — Allow logged-in partner to help set partner's email & reset partner's password
+router.put('/partner-recovery',
+  authenticateToken,
+  [
+    body('partnerUsername').trim().notEmpty().withMessage('Partner username is required'),
+    body('email').optional({ checkFalsy: true }).trim().isEmail().withMessage('Please enter a valid email address'),
+    body('newPassword').optional({ checkFalsy: true }).isLength({ min: 6 }).withMessage('New password must be at least 6 characters')
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+
+    try {
+      const db = getDb();
+      const { partnerUsername, email, newPassword } = req.body;
+
+      const { rows } = await db.query('SELECT id, username FROM users WHERE username = $1 AND id != $2', [partnerUsername, req.user.id]);
+      const partner = rows[0];
+
+      if (!partner) {
+        return res.status(404).json({ error: 'Partner account not found' });
+      }
+
+      const changes = [];
+      if (email !== undefined) {
+        const cleanEmail = email.trim().toLowerCase() || null;
+        if (cleanEmail) {
+          const { rows: emailTaken } = await db.query(
+            'SELECT id FROM users WHERE LOWER(email) = $1 AND id != $2',
+            [cleanEmail, partner.id]
+          );
+          if (emailTaken.length > 0) {
+            return res.status(400).json({ error: 'Email is already used by another account' });
+          }
+        }
+        await db.query('UPDATE users SET email = $1 WHERE id = $2', [cleanEmail, partner.id]);
+        changes.push('email');
+      }
+
+      if (newPassword) {
+        const newHash = await bcrypt.hash(newPassword, 10);
+        await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, partner.id]);
+        changes.push('password');
+      }
+
+      if (changes.length === 0) {
+        return res.status(400).json({ error: 'Provide email or new password to update' });
+      }
+
+      await db.query(
+        'INSERT INTO activity_logs (user_id, action_type, description, metadata, created_at) VALUES ($1, $2, $3, $4, $5)',
+        [req.user.id, 'PROFILE_UPDATED', `${req.user.username} helped recover @${partner.username} (${changes.join(' & ')})`, '{}', new Date().toISOString()]
+      );
+
+      res.json({ message: `Berhasil memperbarui ${changes.join(' & ')} untuk @${partner.username}!` });
+    } catch (err) {
+      console.error('Partner recovery error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
   }

@@ -26,7 +26,7 @@ router.get('/:username',
     try {
       const db = getDb();
       const { rows } = await db.query(
-        'SELECT id, username, display_name, avatar, bio, link, join_date, last_username_change, theme_preset, accent_color, bg_color, split_ratio_percent FROM users WHERE username = $1',
+        'SELECT id, username, email, display_name, avatar, bio, link, join_date, last_username_change, theme_preset, accent_color, bg_color, split_ratio_percent FROM users WHERE username = $1',
         [req.params.username]
       );
       const user = rows[0];
@@ -53,7 +53,7 @@ router.get('/', async (req, res) => {
   try {
     const db = getDb();
     const { rows: users } = await db.query(
-      'SELECT id, username, display_name, avatar, bio, link, join_date FROM users'
+      'SELECT id, username, email, display_name, avatar, bio, link, join_date FROM users'
     );
 
     res.json({ users });
@@ -71,6 +71,7 @@ router.put('/',
     body('display_name').optional().trim().isLength({ min: 1, max: 50 }).withMessage('Display name must be 1-50 characters'),
     body('username').optional().trim().isLength({ min: 3, max: 30 }).withMessage('Username must be 3-30 characters')
       .matches(/^[a-zA-Z0-9_]+$/).withMessage('Username can only contain letters, numbers, and underscores'),
+    body('email').optional({ checkFalsy: true }).trim().isEmail().withMessage('Please enter a valid email address'),
     body('bio').optional().trim().isLength({ max: 160 }).withMessage('Bio must be under 160 characters'),
     body('link').optional().trim().isLength({ max: 255 }).withMessage('Link must be under 255 characters'),
     body('split_ratio_percent').optional().isInt({ min: 0, max: 100 }).withMessage('Split ratio must be between 0 and 100')
@@ -96,6 +97,21 @@ router.put('/',
       if (req.body.display_name !== undefined) {
         updates.display_name = req.body.display_name;
         changes.push('display name');
+      }
+
+      if (req.body.email !== undefined) {
+        const cleanEmail = req.body.email.trim().toLowerCase() || null;
+        if (cleanEmail) {
+          const { rows: emailTaken } = await db.query(
+            'SELECT id FROM users WHERE LOWER(email) = $1 AND id != $2',
+            [cleanEmail, req.user.id]
+          );
+          if (emailTaken.length > 0) {
+            return res.status(400).json({ error: 'Email is already used by another account' });
+          }
+        }
+        updates.email = cleanEmail;
+        changes.push('email');
       }
 
       if (req.body.bio !== undefined) {
@@ -184,7 +200,7 @@ router.put('/',
       );
 
       const { rows: updatedRows } = await db.query(
-        'SELECT id, username, display_name, avatar, bio, link, join_date, last_username_change, theme_preset, accent_color, bg_color, split_ratio_percent FROM users WHERE id = $1',
+        'SELECT id, username, email, display_name, avatar, bio, link, join_date, last_username_change, theme_preset, accent_color, bg_color, split_ratio_percent FROM users WHERE id = $1',
         [req.user.id]
       );
       const updatedUser = updatedRows[0];
