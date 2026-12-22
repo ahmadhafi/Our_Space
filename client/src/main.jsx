@@ -14,6 +14,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const ActivityPage = lazy(() => import('./pages/ActivityPage'));
 const ChatList = lazy(() => import('./pages/ChatList'));
 const ChatRoom = lazy(() => import('./pages/ChatRoom'));
+const WeddingPage = lazy(() => import('./pages/WeddingPage'));
 
 function PageLoader() {
   return (
@@ -85,6 +86,7 @@ function App() {
           }
         >
           <Route index element={<FeedPage />} />
+          <Route path="wedding" element={<WeddingPage />} />
           <Route path="finance" element={<FinancePage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="profile/:username" element={<ProfilePage />} />

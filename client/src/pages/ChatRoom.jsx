@@ -207,9 +207,10 @@ export default function ChatRoom() {
                 <div 
                   className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-3.5 py-2 shadow-sm ${
                     isMe 
-                      ? 'bg-[#FFFC00] text-black rounded-tr-xs' 
-                      : 'bg-[#1c1f26] text-white rounded-tl-xs border border-white/10'
+                      ? 'text-[#09090b] rounded-tr-sm' 
+                      : 'bg-[#1c1c22] text-zinc-100 rounded-tl-sm border border-white/[0.08]'
                   }`}
+                  style={isMe ? { background: 'var(--color-accent)' } : undefined}
                 >
                   {/* Story Reply Context */}
                   {msg.reply_to_story_url && (
@@ -308,14 +309,15 @@ export default function ChatRoom() {
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               placeholder="Type a message..."
-              className="flex-1 bg-[#0A0A0A] text-white text-base sm:text-sm border border-white/10 rounded-full px-4 py-2.5 sm:py-3 focus:outline-none focus:border-[#FFFC00]"
+              className="flex-1 bg-[#1c1c22] text-zinc-100 text-base sm:text-sm border border-white/[0.08] rounded-full px-4 py-2.5 sm:py-3 focus:outline-none"
             />
 
             {inputText.trim() ? (
               <button 
                 type="submit"
                 disabled={sending}
-                className="p-3 bg-[#FFFC00] text-black rounded-full hover:bg-[#E6E300] active:scale-95 transition-all flex-shrink-0 disabled:opacity-50"
+                className="p-3 text-[#09090b] rounded-full active:scale-95 transition-all flex-shrink-0 disabled:opacity-50"
+                style={{ background: 'var(--color-accent)' }}
               >
                 <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
@@ -325,7 +327,8 @@ export default function ChatRoom() {
               <button
                 type="button"
                 onClick={() => setIsRecording(true)}
-                className="p-3 text-[#FFFC00] hover:bg-[#FFFC00]/10 active:scale-95 transition-all rounded-full flex-shrink-0"
+                className="p-3 rounded-full hover:bg-white/[0.08] active:scale-95 transition-all flex-shrink-0"
+                style={{ color: 'var(--color-accent)' }}
               >
                 <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />

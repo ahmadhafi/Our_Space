@@ -105,7 +105,7 @@ export default function CreatePost({ onPostCreated }) {
   };
 
   return (
-    <div className="bg-[#1A1A1A] rounded-[2rem] p-5 border border-white/5 relative z-10 mb-4">
+    <div className="app-card p-4 sm:p-5 relative z-10 mb-4">
       <form onSubmit={handleSubmit}>
         <textarea
           value={text}

@@ -1,0 +1,1046 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import useSWR from 'swr';
+import { apiGet, apiPost, apiPut, apiDelete, apiFetch } from '../hooks/useApi';
+
+const formatRp = (amount) => `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
+
+const STAGE_LABELS = {
+  '12-6m': '12–6 Months',
+  '6-3m': '6–3 Months',
+  '3-1m': '3–1 Month',
+  'final-month': 'Final Month'
+};
+
+const TASK_CATEGORIES = ['Admin/KUA', 'Vendor', 'Family', 'Seserahan', 'Attire', 'Invitation', 'Other'];
+const VENDOR_CATEGORIES = ['Venue', 'Catering', 'MUA', 'Photo/Video', 'Decoration', 'Attire', 'Mahar/Seserahan', 'Ring', 'Entertainment', 'Other'];
+const VENDOR_STATUS_LABELS = {
+  shortlist: { label: 'Shortlist', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' },
+  booked: { label: 'Booked', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+  dp_paid: { label: 'DP Paid', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  paid_off: { label: 'Paid Off', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+  cancelled: { label: 'Cancelled', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' }
+};
+const SIDE_LABELS = {
+  groom: 'Hafi',
+  bride: 'Lila',
+  mutual: 'Mutual',
+  family: 'Family',
+  work: 'Work'
+};
+const INVITE_STATUS_LABELS = {
+  planned: { label: 'Planned', cls: 'bg-zinc-500/20 text-zinc-300' },
+  invited: { label: 'Invited', cls: 'bg-sky-500/15 text-sky-300' },
+  confirmed: { label: 'Confirmed', cls: 'bg-emerald-500/15 text-emerald-300' },
+  declined: { label: 'Declined', cls: 'bg-rose-500/15 text-rose-300' }
+};
+
+async function apiPatch(url, body = {}) {
+  const res = await apiFetch(url, {
+    method: 'PATCH',
+    body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({ error: 'Request failed' }));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+export default function WeddingPage() {
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'checklist' | 'vendors' | 'guests'
+  const [showSettings, setShowSettings] = useState(false);
+
+  const { data: overview, mutate: mutateOverview, isLoading: overviewLoading } = useSWR('/api/wedding/overview', apiGet);
+  const { data: tasksData, mutate: mutateTasks } = useSWR('/api/wedding/tasks', apiGet);
+  const { data: vendorsData, mutate: mutateVendors } = useSWR('/api/wedding/vendors', apiGet);
+  const { data: guestsData, mutate: mutateGuests } = useSWR('/api/wedding/guests', apiGet);
+
+  const refreshAll = async () => {
+    await Promise.all([mutateOverview(), mutateTasks(), mutateVendors(), mutateGuests()]);
+  };
+
+  if (overviewLoading && !overview) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24">
+        <div className="spinner !w-8 !h-8 mb-3" />
+        <p className="text-xs text-zinc-500">Loading your wedding hub...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-fade-in px-3 sm:px-4 pb-6 space-y-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-2">
+            <span>{overview?.settings?.title || 'Our Wedding'}</span>
+            <span className="text-lg">💍</span>
+          </h1>
+          <p className="text-xs text-zinc-500">Road to marriage — savings, checklist, vendors & guests</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowSettings(true)}
+          className="btn-secondary text-xs py-2 px-3.5"
+        >
+          ⚙ Plan Settings
+        </button>
+      </div>
+
+      {/* Segmented Tabs */}
+      <div className="grid grid-cols-4 bg-[#131316] p-1 rounded-2xl border border-white/[0.08] gap-1">
+        {[
+          { id: 'overview', label: 'Overview' },
+          { id: 'checklist', label: 'Checklist' },
+          { id: 'vendors', label: 'Vendors' },
+          { id: 'guests', label: 'Guests' }
+        ].map(tab => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`py-2 px-1 rounded-xl text-xs font-medium transition-all ${
+                active ? 'text-[#09090b] font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+              style={active ? { background: 'var(--color-accent)' } : undefined}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'overview' && (
+        <OverviewTab
+          overview={overview}
+          onOpenSettings={() => setShowSettings(true)}
+          onSwitchTab={setActiveTab}
+        />
+      )}
+
+      {activeTab === 'checklist' && (
+        <ChecklistTab
+          tasks={tasksData?.tasks || []}
+          users={overview?.users || []}
+          onRefresh={refreshAll}
+        />
+      )}
+
+      {activeTab === 'vendors' && (
+        <VendorsTab
+          vendors={vendorsData?.vendors || []}
+          targetBudget={overview?.savings?.target || 0}
+          onRefresh={refreshAll}
+        />
+      )}
+
+      {activeTab === 'guests' && (
+        <GuestsTab
+          guests={guestsData?.guests || []}
+          cateringCostPerPax={overview?.guestsSummary?.cateringCostPerPax || 0}
+          onOpenSettings={() => setShowSettings(true)}
+          onRefresh={refreshAll}
+        />
+      )}
+
+      {showSettings && (
+        <SettingsModal
+          settings={overview?.settings}
+          goals={overview?.availableGoals || []}
+          onClose={() => setShowSettings(false)}
+          onSaved={async () => {
+            setShowSettings(false);
+            await refreshAll();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────────────── OVERVIEW TAB ─────────────────────────── */
+function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
+  if (!overview) return null;
+  const { countdown, savings, tasksSummary, vendorsSummary, guestsSummary, readinessPct, upcomingDeadlines, linkedGoal } = overview;
+
+  const formattedDate = countdown?.weddingDate
+    ? new Date(`${countdown.weddingDate}T00:00:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
+    : null;
+
+  const paceBadge = {
+    completed: { text: 'Target Reached', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+    on_track: { text: 'On Track', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+    tight: { text: 'Pick Up Pace', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+    overdue: { text: 'Date Passed', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+    no_date: { text: 'Set Wedding Date', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' },
+    no_target: { text: 'Set Target Budget', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' }
+  }[savings.paceStatus] || { text: 'Planning', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' };
+
+  return (
+    <div className="space-y-4">
+      {/* Hero Countdown Card */}
+      <div
+        className="rounded-3xl p-5 sm:p-6 border relative overflow-hidden"
+        style={{
+          background: 'linear-gradient(145deg, var(--color-accent-light), #131316 58%)',
+          borderColor: 'var(--color-accent-border)'
+        }}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1.5">
+            <span className="badge text-[11px]">
+              {formattedDate ? `Target: ${formattedDate}` : 'Date not set yet'}
+            </span>
+            {countdown?.daysRemaining !== null && countdown?.daysRemaining !== undefined ? (
+              <div className="pt-1">
+                <div className="text-4xl sm:text-5xl font-extrabold tracking-tight text-zinc-50 leading-none">
+                  {countdown.daysRemaining > 0 ? countdown.daysRemaining : countdown.daysRemaining === 0 ? 'TODAY' : '✓'}
+                </div>
+                <p className="text-xs sm:text-sm text-zinc-400 mt-1.5">
+                  {countdown.daysRemaining > 0
+                    ? `days remaining (${countdown.monthsRemaining} months)`
+                    : countdown.daysRemaining === 0
+                    ? 'Happy Wedding Day!'
+                    : 'Married life has begun!'}
+                </p>
+              </div>
+            ) : (
+              <div className="pt-2">
+                <p className="text-lg font-bold text-zinc-100">Set your target wedding date</p>
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="btn-primary text-xs py-2 px-4 mt-3"
+                >
+                  Configure Wedding Plan
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Readiness Ring */}
+          <div className="flex flex-col items-center shrink-0">
+            <div
+              className="w-20 h-20 rounded-full flex items-center justify-center p-1.5"
+              style={{
+                background: `conic-gradient(var(--color-accent) ${readinessPct * 3.6}deg, rgba(255,255,255,0.08) 0deg)`
+              }}
+            >
+              <div className="w-full h-full rounded-full bg-[#131316] flex flex-col items-center justify-center">
+                <span className="text-lg font-bold text-zinc-100 leading-none">{readinessPct}%</span>
+                <span className="text-[9px] text-zinc-500 mt-0.5 uppercase tracking-wider">Ready</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Wedding Fund & Savings Pace */}
+      <div className="app-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
+          <div>
+            <h3 className="text-sm font-bold text-zinc-100">Wedding Fund & Monthly Pace</h3>
+            <p className="text-[11px] text-zinc-500">
+              {linkedGoal ? `Linked to Finance goal: "${linkedGoal.title}"` : 'Link a Finance savings goal in Settings to auto-track savings'}
+            </p>
+          </div>
+          <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold border ${paceBadge.cls}`}>
+            {paceBadge.text}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5 text-xs">
+          <div className="app-card-elevated p-3">
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Saved</span>
+            <span className="text-sm sm:text-base font-bold text-emerald-400">{formatRp(savings.saved)}</span>
+          </div>
+          <div className="app-card-elevated p-3">
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Target</span>
+            <span className="text-sm sm:text-base font-bold text-zinc-100">{formatRp(savings.target)}</span>
+          </div>
+          <div className="app-card-elevated p-3">
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Remaining</span>
+            <span className="text-sm sm:text-base font-bold text-zinc-300">{formatRp(savings.remaining)}</span>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs">
+            <span className="text-zinc-400">Funding Progress</span>
+            <span className="font-semibold text-zinc-100">{savings.progressPct}%</span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-white/[0.07] overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{ width: `${savings.progressPct}%`, background: 'var(--color-accent)' }}
+            />
+          </div>
+        </div>
+
+        {savings.monthlyRequired > 0 && (
+          <div className="rounded-xl p-3.5 bg-white/[0.03] border border-white/[0.07] space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-zinc-400">Monthly Target Needed</span>
+              <span className="text-sm font-bold" style={{ color: 'var(--color-accent)' }}>
+                {formatRp(savings.monthlyRequired)} / mo
+              </span>
+            </div>
+            {savings.perPersonMonthly?.length > 0 && (
+              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/[0.06]">
+                {savings.perPersonMonthly.map(p => (
+                  <div key={p.id} className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400 truncate">{p.display_name} ({p.ratio_percent}%)</span>
+                    <span className="font-semibold text-zinc-200 ml-1 shrink-0">{formatRp(p.monthly_amount)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <Link to="/finance" className="text-xs font-semibold hover:underline" style={{ color: 'var(--color-accent)' }}>
+            Open Finance Goals to Deposit →
+          </Link>
+        </div>
+      </div>
+
+      {/* Snapshot Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button
+          type="button"
+          onClick={() => onSwitchTab('checklist')}
+          className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
+        >
+          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Checklist</span>
+          <p className="text-2xl font-bold text-zinc-100 mt-1">
+            {tasksSummary.completed}/{tasksSummary.total}
+          </p>
+          <p className="text-xs text-zinc-400 mt-0.5">{tasksSummary.progressPct}% completed</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSwitchTab('vendors')}
+          className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
+        >
+          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Vendors Paid</span>
+          <p className="text-lg font-bold text-zinc-100 mt-1.5 truncate">{formatRp(vendorsSummary.paid)}</p>
+          <p className="text-xs text-zinc-400 mt-0.5 truncate">
+            of {formatRp(vendorsSummary.committed)} committed
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSwitchTab('guests')}
+          className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
+        >
+          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Guests (Pax)</span>
+          <p className="text-2xl font-bold text-zinc-100 mt-1">{guestsSummary.totalPax}</p>
+          <p className="text-xs text-zinc-400 mt-0.5 truncate">
+            {guestsSummary.estimatedCateringCost > 0
+              ? `Est. ${formatRp(guestsSummary.estimatedCateringCost)}`
+              : `${guestsSummary.confirmedPax} confirmed`}
+          </p>
+        </button>
+      </div>
+
+      {/* Upcoming Deadlines */}
+      <div className="app-card p-5 space-y-3">
+        <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
+          <h3 className="text-sm font-bold text-zinc-100">Upcoming Deadlines</h3>
+          <span className="text-[11px] text-zinc-500">{upcomingDeadlines.length} items</span>
+        </div>
+
+        {upcomingDeadlines.length === 0 ? (
+          <p className="text-xs text-zinc-500 py-4 text-center">
+            No upcoming due dates yet. Add due dates to your checklist tasks or vendor payments.
+          </p>
+        ) : (
+          <div className="divide-y divide-white/[0.06]">
+            {upcomingDeadlines.map(item => (
+              <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="text-base shrink-0">{item.type === 'vendor' ? '💳' : '✅'}</span>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-zinc-100 truncate">{item.title}</p>
+                    <p className="text-[11px] text-zinc-500 truncate">{item.meta}</p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/[0.05] text-zinc-300 shrink-0">
+                  {item.due_date}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────── CHECKLIST TAB ─────────────────────────── */
+function ChecklistTab({ tasks, users, onRefresh }) {
+  const [stageFilter, setStageFilter] = useState('all');
+  const [showAdd, setShowAdd] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [form, setForm] = useState({
+    title: '', stage: '6-3m', category: 'Vendor', assigned_to: 'together', due_date: '', notes: ''
+  });
+
+  const filtered = tasks.filter(t => stageFilter === 'all' || t.stage === stageFilter);
+
+  const handleSeed = async () => {
+    setSeeding(true);
+    try {
+      await apiPost('/api/wedding/tasks/seed-defaults', {});
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) return;
+    try {
+      await apiPost('/api/wedding/tasks', form);
+      setForm({ title: '', stage: '6-3m', category: 'Vendor', assigned_to: 'together', due_date: '', notes: '' });
+      setShowAdd(false);
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleToggle = async (id) => {
+    try {
+      await apiPatch(`/api/wedding/tasks/${id}/toggle`);
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!confirm('Delete this checklist task?')) return;
+    try {
+      await apiDelete(`/api/wedding/tasks/${id}`);
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1">
+          {['all', '12-6m', '6-3m', '3-1m', 'final-month'].map(st => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStageFilter(st)}
+              className={`chip ${stageFilter === st ? 'chip-active' : ''}`}
+            >
+              {st === 'all' ? 'All Stages' : STAGE_LABELS[st]}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAdd(!showAdd)}
+          className="btn-primary text-xs py-2 px-3.5 shrink-0"
+        >
+          {showAdd ? 'Close' : '+ Add Task'}
+        </button>
+      </div>
+
+      {showAdd && (
+        <form onSubmit={handleAdd} className="app-card p-4 space-y-3 animate-fade-in">
+          <input
+            type="text"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            placeholder="Task title (e.g. Booking Gedung / Urus N1–N4)"
+            className="input-field text-sm"
+            required
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })} className="input-field text-xs">
+              {Object.entries(STAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-field text-xs">
+              {TASK_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <select value={form.assigned_to} onChange={(e) => setForm({ ...form, assigned_to: e.target.value })} className="input-field text-xs">
+              <option value="together">Together</option>
+              {users.map(u => <option key={u.id} value={u.username}>{u.display_name || u.username}</option>)}
+            </select>
+            <input
+              type="date"
+              value={form.due_date}
+              onChange={(e) => setForm({ ...form, due_date: e.target.value })}
+              className="input-field text-xs"
+            />
+          </div>
+          <button type="submit" className="btn-primary w-full text-xs">Save Task</button>
+        </form>
+      )}
+
+      {tasks.length === 0 ? (
+        <div className="app-card p-8 text-center space-y-3">
+          <div className="text-3xl">📋</div>
+          <h3 className="font-bold text-zinc-100">Your wedding checklist is empty</h3>
+          <p className="text-xs text-zinc-400 max-w-sm mx-auto">
+            Start quickly with a practical Indonesian wedding template (KUA, Mahar, Seserahan, Vendor, Undangan) or add your own tasks.
+          </p>
+          <button type="button" onClick={handleSeed} disabled={seeding} className="btn-primary text-xs">
+            {seeding ? 'Loading...' : '✨ Load Starter Checklist (15 Tasks)'}
+          </button>
+        </div>
+      ) : (
+        <div className="app-card divide-y divide-white/[0.06]">
+          {filtered.map(task => (
+            <div key={task.id} className="p-3.5 sm:p-4 flex items-start gap-3 hover:bg-white/[0.02] transition-colors">
+              <button
+                type="button"
+                onClick={() => handleToggle(task.id)}
+                className="mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-all border active:scale-90"
+                style={task.is_completed
+                  ? { background: 'var(--color-accent)', borderColor: 'var(--color-accent)', color: '#09090b' }
+                  : { borderColor: 'rgba(255,255,255,0.2)', background: 'transparent' }
+                }
+                aria-label="Toggle task"
+              >
+                {task.is_completed && <span className="text-xs font-black">✓</span>}
+              </button>
+
+              <div className="flex-1 min-w-0">
+                <p className={`text-sm font-medium ${task.is_completed ? 'line-through text-zinc-500' : 'text-zinc-100'}`}>
+                  {task.title}
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px]">
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-400">{STAGE_LABELS[task.stage]}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-400">{task.category}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-300 capitalize">{task.assigned_to}</span>
+                  {task.due_date && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300">Due {task.due_date}</span>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleDelete(task.id)}
+                className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors text-xs"
+                aria-label="Delete task"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          {filtered.length === 0 && (
+            <p className="p-6 text-center text-xs text-zinc-500">No tasks in this stage yet.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────────────── VENDORS TAB ─────────────────────────── */
+function VendorsTab({ vendors, targetBudget, onRefresh }) {
+  const [showAdd, setShowAdd] = useState(false);
+  const [payingVendorId, setPayingVendorId] = useState(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [form, setForm] = useState({
+    name: '', category: 'Venue', status: 'shortlist', total_price: '', paid_amount: '', due_date: '', contact_info: '', link: '', notes: ''
+  });
+
+  const activeVendors = vendors.filter(v => v.status !== 'cancelled');
+  const booked = activeVendors.filter(v => ['booked', 'dp_paid', 'paid_off'].includes(v.status));
+  const totalCommitted = booked.reduce((s, v) => s + Number(v.total_price || 0), 0);
+  const totalPaid = booked.reduce((s, v) => s + Number(v.paid_amount || 0), 0);
+  const totalRemaining = Math.max(0, totalCommitted - totalPaid);
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    try {
+      await apiPost('/api/wedding/vendors', {
+        ...form,
+        total_price: parseInt(form.total_price || '0', 10) || 0,
+        paid_amount: parseInt(form.paid_amount || '0', 10) || 0
+      });
+      setForm({ name: '', category: 'Venue', status: 'shortlist', total_price: '', paid_amount: '', due_date: '', contact_info: '', link: '', notes: '' });
+      setShowAdd(false);
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleRecordPayment = async (e, vendorId) => {
+    e.preventDefault();
+    const amt = parseInt(payAmount, 10);
+    if (!amt || amt <= 0) return;
+    try {
+      await apiPost(`/api/wedding/vendors/${vendorId}/pay`, { amount: amt });
+      setPayingVendorId(null);
+      setPayAmount('');
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!confirm('Remove this vendor?')) return;
+    try {
+      await apiDelete(`/api/wedding/vendors/${id}`);
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="app-card p-4 grid grid-cols-3 gap-2.5 text-xs">
+        <div>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Committed</span>
+          <span className="text-sm sm:text-base font-bold text-zinc-100">{formatRp(totalCommitted)}</span>
+          {targetBudget > 0 && (
+            <span className={`text-[10px] block ${totalCommitted > targetBudget ? 'text-rose-400' : 'text-zinc-500'}`}>
+              of {formatRp(targetBudget)}
+            </span>
+          )}
+        </div>
+        <div>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Paid (DP/Full)</span>
+          <span className="text-sm sm:text-base font-bold text-emerald-400">{formatRp(totalPaid)}</span>
+        </div>
+        <div>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Remaining</span>
+          <span className="text-sm sm:text-base font-bold text-amber-300">{formatRp(totalRemaining)}</span>
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <button type="button" onClick={() => setShowAdd(!showAdd)} className="btn-primary text-xs py-2 px-3.5">
+          {showAdd ? 'Close' : '+ Add Vendor'}
+        </button>
+      </div>
+
+      {showAdd && (
+        <form onSubmit={handleAdd} className="app-card p-4 space-y-3 animate-fade-in">
+          <input
+            type="text"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            placeholder="Vendor name (e.g. Gedung Serbaguna / Studio Foto)"
+            className="input-field text-sm"
+            required
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-field text-xs">
+              {VENDOR_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="input-field text-xs">
+              {Object.entries(VENDOR_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            </select>
+            <input
+              type="number"
+              value={form.total_price}
+              onChange={(e) => setForm({ ...form, total_price: e.target.value })}
+              placeholder="Total price (IDR)"
+              className="input-field text-xs"
+              min="0"
+            />
+            <input
+              type="number"
+              value={form.paid_amount}
+              onChange={(e) => setForm({ ...form, paid_amount: e.target.value })}
+              placeholder="DP / Paid so far (IDR)"
+              className="input-field text-xs"
+              min="0"
+            />
+            <input
+              type="date"
+              value={form.due_date}
+              onChange={(e) => setForm({ ...form, due_date: e.target.value })}
+              className="input-field text-xs"
+            />
+            <input
+              type="text"
+              value={form.contact_info}
+              onChange={(e) => setForm({ ...form, contact_info: e.target.value })}
+              placeholder="WhatsApp / Contact"
+              className="input-field text-xs"
+            />
+          </div>
+          <input
+            type="url"
+            value={form.link}
+            onChange={(e) => setForm({ ...form, link: e.target.value })}
+            placeholder="Instagram / Website link (optional)"
+            className="input-field text-xs"
+          />
+          <button type="submit" className="btn-primary w-full text-xs">Save Vendor</button>
+        </form>
+      )}
+
+      {vendors.length === 0 ? (
+        <div className="app-card p-8 text-center space-y-2">
+          <div className="text-3xl">🏛️</div>
+          <p className="text-sm font-semibold text-zinc-200">No vendors added yet</p>
+          <p className="text-xs text-zinc-500">Shortlist venues, catering, MUA, or photographers and track DP & pelunasan.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {vendors.map(v => {
+            const st = VENDOR_STATUS_LABELS[v.status] || VENDOR_STATUS_LABELS.shortlist;
+            const total = Number(v.total_price || 0);
+            const paid = Number(v.paid_amount || 0);
+            const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+            const left = Math.max(0, total - paid);
+
+            return (
+              <div key={v.id} className="app-card p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="font-bold text-sm text-zinc-100 truncate">{v.name}</h4>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${st.cls}`}>
+                        {st.label}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      {v.category}{v.contact_info ? ` · ${v.contact_info}` : ''}{v.due_date ? ` · Due ${v.due_date}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(v.id)}
+                    className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 text-xs"
+                    aria-label="Delete vendor"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {total > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-zinc-400">Paid {formatRp(paid)} / {formatRp(total)}</span>
+                      <span className="font-semibold text-zinc-200">{pct}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{ width: `${pct}%`, background: pct >= 100 ? '#10b981' : 'var(--color-accent)' }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-3 text-xs">
+                    {left > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPayingVendorId(payingVendorId === v.id ? null : v.id)}
+                        className="font-semibold hover:underline"
+                        style={{ color: 'var(--color-accent)' }}
+                      >
+                        + Record Payment
+                      </button>
+                    )}
+                    {v.link && (
+                      <a href={v.link} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">
+                        Open Link ↗
+                      </a>
+                    )}
+                  </div>
+                  {left > 0 && <span className="text-[11px] text-amber-300 font-medium">{formatRp(left)} remaining</span>}
+                </div>
+
+                {payingVendorId === v.id && (
+                  <form onSubmit={(e) => handleRecordPayment(e, v.id)} className="flex gap-2 pt-2 border-t border-white/[0.07]">
+                    <input
+                      type="number"
+                      value={payAmount}
+                      onChange={(e) => setPayAmount(e.target.value)}
+                      placeholder="Amount (IDR)"
+                      className="input-field text-xs py-2 flex-1"
+                      min="1"
+                      required
+                    />
+                    <button type="submit" className="btn-primary text-xs py-2 px-4 shrink-0">Save</button>
+                  </form>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────────────── GUESTS TAB ─────────────────────────── */
+function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
+  const [sideFilter, setSideFilter] = useState('all');
+  const [name, setName] = useState('');
+  const [side, setSide] = useState('mutual');
+  const [pax, setPax] = useState(2);
+
+  const activeGuests = guests.filter(g => g.invitation_status !== 'declined');
+  const totalPax = activeGuests.reduce((s, g) => s + Number(g.pax || 1), 0);
+  const confirmedPax = guests.filter(g => g.invitation_status === 'confirmed').reduce((s, g) => s + Number(g.pax || 1), 0);
+  const estCost = totalPax * Number(cateringCostPerPax || 0);
+
+  const filtered = guests.filter(g => sideFilter === 'all' || g.side === sideFilter);
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    try {
+      await apiPost('/api/wedding/guests', { name: name.trim(), side, pax: Number(pax) || 1 });
+      setName('');
+      setPax(2);
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleStatusCycle = async (guest) => {
+    const order = ['planned', 'invited', 'confirmed', 'declined'];
+    const next = order[(order.indexOf(guest.invitation_status) + 1) % order.length];
+    try {
+      await apiPut(`/api/wedding/guests/${guest.id}`, { invitation_status: next });
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await apiDelete(`/api/wedding/guests/${id}`);
+      await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="app-card p-4 grid grid-cols-3 gap-2.5 text-xs">
+        <div>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Total Pax</span>
+          <span className="text-xl font-bold text-zinc-100">{totalPax}</span>
+          <span className="text-[10px] text-zinc-500 block">{guests.length} invites</span>
+        </div>
+        <div>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Confirmed</span>
+          <span className="text-xl font-bold text-emerald-400">{confirmedPax}</span>
+        </div>
+        <div>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Est. Catering</span>
+          {cateringCostPerPax > 0 ? (
+            <span className="text-sm font-bold text-zinc-100 block mt-1">{formatRp(estCost)}</span>
+          ) : (
+            <button type="button" onClick={onOpenSettings} className="text-[11px] font-semibold mt-1 hover:underline" style={{ color: 'var(--color-accent)' }}>
+              Set cost/pax →
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Quick Add Guest */}
+      <form onSubmit={handleAdd} className="app-card p-4 flex flex-col sm:flex-row gap-2.5">
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Guest or family name"
+          className="input-field text-xs flex-1"
+          required
+        />
+        <div className="flex gap-2">
+          <select value={side} onChange={(e) => setSide(e.target.value)} className="input-field text-xs w-28">
+            {Object.entries(SIDE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <input
+            type="number"
+            value={pax}
+            onChange={(e) => setPax(e.target.value)}
+            min="1"
+            max="50"
+            className="input-field text-xs w-16 text-center"
+            title="Number of pax"
+          />
+          <button type="submit" className="btn-primary text-xs px-4 shrink-0">Add</button>
+        </div>
+      </form>
+
+      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+        {['all', 'groom', 'bride', 'mutual', 'family', 'work'].map(s => (
+          <button key={s} type="button" onClick={() => setSideFilter(s)} className={`chip ${sideFilter === s ? 'chip-active' : ''}`}>
+            {s === 'all' ? 'All Sides' : SIDE_LABELS[s]}
+          </button>
+        ))}
+      </div>
+
+      <div className="app-card divide-y divide-white/[0.06]">
+        {filtered.length === 0 ? (
+          <p className="p-6 text-center text-xs text-zinc-500">No guests in this list yet.</p>
+        ) : (
+          filtered.map(g => {
+            const st = INVITE_STATUS_LABELS[g.invitation_status] || INVITE_STATUS_LABELS.planned;
+            return (
+              <div key={g.id} className="p-3.5 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <p className="font-semibold text-zinc-100 truncate">{g.name}</p>
+                  <p className="text-[11px] text-zinc-500">{SIDE_LABELS[g.side]} · {g.pax} pax</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleStatusCycle(g)}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-all active:scale-95 ${st.cls}`}
+                    title="Tap to change RSVP status"
+                  >
+                    {st.label}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(g.id)}
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10"
+                    aria-label="Delete guest"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────── SETTINGS MODAL ─────────────────────────── */
+function SettingsModal({ settings, goals, onClose, onSaved }) {
+  const [title, setTitle] = useState(settings?.title || 'Our Wedding');
+  const [weddingDate, setWeddingDate] = useState(settings?.wedding_date || '');
+  const [engagementDate, setEngagementDate] = useState(settings?.engagement_date || '');
+  const [targetBudget, setTargetBudget] = useState(settings?.target_budget ? String(settings.target_budget) : '');
+  const [linkedGoalId, setLinkedGoalId] = useState(settings?.linked_goal_id ? String(settings.linked_goal_id) : '');
+  const [cateringCost, setCateringCost] = useState(settings?.catering_cost_per_pax ? String(settings.catering_cost_per_pax) : '');
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await apiPut('/api/wedding/settings', {
+        title: title.trim() || 'Our Wedding',
+        wedding_date: weddingDate || null,
+        engagement_date: engagementDate || null,
+        target_budget: parseInt(targetBudget || '0', 10) || 0,
+        linked_goal_id: linkedGoalId ? Number(linkedGoalId) : null,
+        catering_cost_per_pax: parseInt(cateringCost || '0', 10) || 0
+      });
+      await onSaved();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+      <div className="w-full max-w-md app-card rounded-b-none sm:rounded-3xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+          <h3 className="font-bold text-base text-zinc-100">Wedding Plan Settings</h3>
+          <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 text-xs">
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-3.5">
+          <div>
+            <label className="text-xs font-medium text-zinc-400 block mb-1">Plan Title</label>
+            <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="input-field text-sm" required />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">Target Wedding Date</label>
+              <input type="date" value={weddingDate} onChange={(e) => setWeddingDate(e.target.value)} className="input-field text-xs" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">Engagement / Lamaran Date</label>
+              <input type="date" value={engagementDate} onChange={(e) => setEngagementDate(e.target.value)} className="input-field text-xs" />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-medium text-zinc-400 block mb-1">Target Wedding Budget (IDR)</label>
+            <input
+              type="number"
+              value={targetBudget}
+              onChange={(e) => setTargetBudget(e.target.value)}
+              placeholder="e.g. 150000000"
+              className="input-field text-sm"
+              min="0"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-medium text-zinc-400 block mb-1">Link Finance Savings Goal</label>
+            <select value={linkedGoalId} onChange={(e) => setLinkedGoalId(e.target.value)} className="input-field text-xs">
+              <option value="">— None (set up in Finance → Planning) —</option>
+              {goals.map(g => (
+                <option key={g.id} value={g.id}>
+                  {g.title} ({formatRp(g.current_amount)} / {formatRp(g.target_amount)})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-medium text-zinc-400 block mb-1">Catering Cost per Pax (IDR)</label>
+            <input
+              type="number"
+              value={cateringCost}
+              onChange={(e) => setCateringCost(e.target.value)}
+              placeholder="e.g. 120000"
+              className="input-field text-sm"
+              min="0"
+            />
+          </div>
+
+          <div className="flex gap-2.5 pt-2">
+            <button type="button" onClick={onClose} className="btn-secondary flex-1 text-xs">Cancel</button>
+            <button type="submit" disabled={saving} className="btn-primary flex-1 text-xs disabled:opacity-50">
+              {saving ? 'Saving...' : 'Save Settings'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

@@ -62,7 +62,7 @@ export default function PostCard({ post, onDelete, onLikeToggle }) {
 
 
   return (
-    <div className="bg-[#1A1A1A] rounded-[2rem] overflow-hidden animate-fade-in mb-6 border border-white/5">
+    <div className="app-card overflow-hidden animate-fade-in mb-5">
       {/* Header */}
       <div className="flex items-start gap-3 p-4 pb-2">
         {post.avatar ? (

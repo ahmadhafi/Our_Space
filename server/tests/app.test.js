@@ -573,7 +573,96 @@ test('Our Space Full Application Test Suite', async (t) => {
     assert.equal(unsubRes.status, 200);
   });
 
-  await t.test('10. Logout', async () => {
+  await t.test('10. Wedding Hub (Settings, Savings Pace, Starter Checklist, Vendors & Payments, Guests Estimator)', async () => {
+    // 1. Create a shared finance goal to link to Wedding Fund
+    const goalRes = await request('POST', '/api/finance/goals', {
+      body: { title: 'Wedding Fund Test', target_amount: 100000000, type: 'shared' }
+    });
+    assert.equal(goalRes.status, 201);
+    const goalId = goalRes.data.id;
+
+    await request('PUT', `/api/finance/goals/${goalId}/contribute`, {
+      body: { amount: 25000000, instrument: 'Savings' }
+    });
+
+    // 2. Update wedding settings linked to goal
+    const setRes = await request('PUT', '/api/wedding/settings', {
+      body: {
+        title: 'Hafi & Lila Wedding',
+        wedding_date: '2027-12-22',
+        target_budget: 100000000,
+        linked_goal_id: goalId,
+        catering_cost_per_pax: 100000
+      }
+    });
+    assert.equal(setRes.status, 200);
+    assert.equal(setRes.data.settings.title, 'Hafi & Lila Wedding');
+
+    // 3. Seed starter Indonesian wedding checklist
+    const seedRes = await request('POST', '/api/wedding/tasks/seed-defaults');
+    assert.equal(seedRes.status, 201);
+    assert.equal(seedRes.data.count, 15);
+    const firstTaskId = seedRes.data.tasks[0].id;
+
+    // 4. Toggle task completed
+    const toggleRes = await request('PATCH', `/api/wedding/tasks/${firstTaskId}/toggle`);
+    assert.equal(toggleRes.status, 200);
+    assert.equal(toggleRes.data.task.is_completed, true);
+
+    // 5. Add vendor & record DP payment
+    const vendorRes = await request('POST', '/api/wedding/vendors', {
+      body: {
+        name: 'Grand Ballroom',
+        category: 'Venue',
+        status: 'booked',
+        total_price: 40000000,
+        paid_amount: 0,
+        due_date: '2027-06-01'
+      }
+    });
+    assert.equal(vendorRes.status, 201);
+    const vendorId = vendorRes.data.vendor.id;
+
+    const payRes = await request('POST', `/api/wedding/vendors/${vendorId}/pay`, {
+      body: { amount: 10000000 }
+    });
+    assert.equal(payRes.status, 200);
+    assert.equal(payRes.data.vendor.paid_amount, 10000000);
+    assert.equal(payRes.data.vendor.status, 'dp_paid');
+
+    // 6. Add guests & verify catering cost estimate
+    const guestRes = await request('POST', '/api/wedding/guests', {
+      body: { name: 'Budi & Family', side: 'mutual', pax: 4, invitation_status: 'confirmed' }
+    });
+    assert.equal(guestRes.status, 201);
+    const guestId = guestRes.data.guest.id;
+
+    // 7. Verify overview analytics
+    const ovRes = await request('GET', '/api/wedding/overview');
+    assert.equal(ovRes.status, 200);
+    assert.equal(ovRes.data.savings.saved, 25000000);
+    assert.equal(ovRes.data.savings.progressPct, 25);
+    assert.ok(ovRes.data.savings.monthlyRequired > 0);
+    assert.equal(ovRes.data.savings.perPersonMonthly.length, 2);
+    assert.equal(ovRes.data.tasksSummary.completed, 1);
+    assert.equal(ovRes.data.vendorsSummary.paid, 10000000);
+    assert.equal(ovRes.data.guestsSummary.totalPax, 4);
+    assert.equal(ovRes.data.guestsSummary.estimatedCateringCost, 400000);
+    assert.ok(ovRes.data.readinessPct > 0);
+
+    // 8. Activity log filter for wedding actions
+    const actRes = await request('GET', '/api/activity?action_type=WEDDING_TASK_COMPLETED');
+    assert.equal(actRes.status, 200);
+
+    // 9. Clean up test records
+    await request('DELETE', `/api/wedding/guests/${guestId}`);
+    await request('DELETE', `/api/wedding/vendors/${vendorId}`);
+    await getDb().query('DELETE FROM wedding_tasks');
+    await getDb().query('UPDATE wedding_settings SET wedding_date = NULL, target_budget = 0, linked_goal_id = NULL, catering_cost_per_pax = 0');
+    await request('DELETE', `/api/finance/goals/${goalId}`);
+  });
+
+  await t.test('11. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

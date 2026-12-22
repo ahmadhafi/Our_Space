@@ -33,7 +33,7 @@ export default function LoginPage() {
     } catch (err) {
       const msg = err.message || '';
       if (msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('Load failed')) {
-        setError('Cannot reach the server. Please verify your internet connection, or check if your domain/host is currently active.');
+        setError('Cannot reach the server. Please verify your internet connection.');
       } else {
         setError(msg || 'Login failed');
       }
@@ -52,10 +52,10 @@ export default function LoginPage() {
 
     try {
       const res = await apiPost('/api/auth/forgot-password', { identifier: identifier.trim() });
-      setForgotMsg(res.message || 'Kode verifikasi telah dikirim ke email Anda.');
+      setForgotMsg(res.message || 'Verification code sent to your email.');
       setMode('verify');
     } catch (err) {
-      setError(err.message || 'Gagal mengirim kode verifikasi.');
+      setError(err.message || 'Failed to send verification code.');
     } finally {
       setLoading(false);
     }
@@ -66,12 +66,12 @@ export default function LoginPage() {
     if (!resetCode.trim() || !newPassword || loading) return;
 
     if (newPassword.length < 6) {
-      setError('Password baru minimal 6 karakter.');
+      setError('New password must be at least 6 characters.');
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError('Konfirmasi password tidak cocok.');
+      setError('Password confirmation does not match.');
       return;
     }
 
@@ -84,7 +84,7 @@ export default function LoginPage() {
         code: resetCode.trim(),
         newPassword
       });
-      setForgotMsg(res.message || 'Password berhasil diubah! Silakan login.');
+      setForgotMsg(res.message || 'Password updated! Please log in.');
       setUsername(identifier.trim());
       setPassword('');
       setResetCode('');
@@ -92,59 +92,57 @@ export default function LoginPage() {
       setConfirmPassword('');
       setMode('login');
     } catch (err) {
-      setError(err.message || 'Gagal mereset password.');
+      setError(err.message || 'Failed to reset password.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{
-      background: 'linear-gradient(135deg, #fce7f3 0%, #f5f0ff 50%, #f0fdf8 100%)'
-    }}>
-      {/* Decorative blobs */}
+    <div className="min-h-screen flex items-center justify-center p-4 bg-[#09090b] relative overflow-hidden">
+      {/* Subtle warm editorial ambient glow */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full opacity-30 animate-pulse-soft" style={{
-          background: 'radial-gradient(circle, #f9a8d4 0%, transparent 70%)'
-        }} />
-        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full opacity-30 animate-pulse-soft" style={{
-          background: 'radial-gradient(circle, #c084fc 0%, transparent 70%)',
-          animationDelay: '1s'
-        }} />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full opacity-10" style={{
-          background: 'radial-gradient(circle, #818cf8 0%, transparent 70%)'
-        }} />
+        <div
+          className="absolute -top-32 -left-24 w-96 h-96 rounded-full opacity-25 blur-3xl"
+          style={{ background: 'radial-gradient(circle, #f472b6 0%, transparent 70%)' }}
+        />
+        <div
+          className="absolute -bottom-32 -right-24 w-96 h-96 rounded-full opacity-20 blur-3xl"
+          style={{ background: 'radial-gradient(circle, #a78bfa 0%, transparent 70%)' }}
+        />
       </div>
 
       <div className="w-full max-w-md relative z-10">
-        {/* Logo */}
+        {/* Brand */}
         <div className="text-center mb-8 animate-slide-up">
-          <img 
-            src="/app-icon.jpg" 
-            alt="Ours Logo" 
-            className="w-20 h-20 rounded-2xl mx-auto mb-4 object-cover shadow-lg"
+          <img
+            src="/app-icon.jpg"
+            alt="Our Space"
+            className="w-16 h-16 rounded-2xl mx-auto mb-4 object-cover border border-white/10 shadow-2xl"
           />
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-pink-400 via-purple-400 to-indigo-400 bg-clip-text text-transparent">
-            Ours
+          <h1 className="text-3xl font-bold tracking-tight text-zinc-100">
+            Our Space
           </h1>
-          <p className="text-gray-500 mt-1 text-sm">A private space for two ✨</p>
+          <p className="text-zinc-400 mt-1 text-sm">A private space for two ✨</p>
         </div>
 
         {/* Card */}
-        <div className="glass-card p-6 sm:p-8 animate-slide-up text-white shadow-2xl" style={{ animationDelay: '0.1s' }}>
+        <div className="app-card p-6 sm:p-8 animate-slide-up" style={{ animationDelay: '0.08s' }}>
           {mode === 'login' && (
             <>
-              <h2 className="text-xl font-semibold text-center mb-6 text-white">Welcome Back</h2>
+              <h2 className="text-lg font-semibold text-center mb-6 text-zinc-100">Welcome Back</h2>
 
               {forgotMsg && (
-                <div className="mb-4 p-3 rounded-xl bg-green-50 border border-green-200 text-green-700 text-sm animate-fade-in">
+                <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs animate-fade-in">
                   ✅ {forgotMsg}
                 </div>
               )}
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label htmlFor="login-username" className="text-sm font-medium text-gray-600 mb-1.5 block">Username or Email</label>
+                  <label htmlFor="login-username" className="text-xs font-medium text-zinc-400 mb-1.5 block">
+                    Username or Email
+                  </label>
                   <input
                     id="login-username"
                     type="text"
@@ -160,7 +158,9 @@ export default function LoginPage() {
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label htmlFor="login-password" className="text-sm font-medium text-gray-600">Password</label>
+                    <label htmlFor="login-password" className="text-xs font-medium text-zinc-400">
+                      Password
+                    </label>
                     <button
                       type="button"
                       onClick={() => {
@@ -169,7 +169,8 @@ export default function LoginPage() {
                         setIdentifier(username);
                         setMode('forgot');
                       }}
-                      className="text-xs font-medium text-purple-600 hover:text-purple-800 hover:underline"
+                      className="text-xs font-medium hover:underline"
+                      style={{ color: 'var(--color-accent)' }}
                     >
                       Forgot password?
                     </button>
@@ -187,7 +188,7 @@ export default function LoginPage() {
                 </div>
 
                 {error && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-100 text-red-600 text-sm animate-fade-in">
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs animate-fade-in">
                     {error}
                   </div>
                 )}
@@ -195,12 +196,11 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={!username.trim() || !password || loading}
-                  className="btn-primary w-full py-3 text-base disabled:opacity-50"
-                  style={{ background: 'linear-gradient(135deg, #f9a8d4, #c084fc)' }}
+                  className="btn-primary w-full py-3 text-sm disabled:opacity-50"
                 >
                   {loading ? (
                     <span className="flex items-center justify-center gap-2">
-                      <span className="spinner !w-5 !h-5 !border-white/30 !border-t-white" />
+                      <span className="spinner !w-4 !h-4 !border-[#09090b]/30 !border-t-[#09090b]" />
                       Logging in...
                     </span>
                   ) : 'Log In'}
@@ -211,22 +211,22 @@ export default function LoginPage() {
 
           {mode === 'forgot' && (
             <>
-              <h2 className="text-xl font-semibold text-center mb-2">Forgot Password</h2>
-              <p className="text-xs text-gray-500 text-center mb-6">
-                Masukkan username atau email akun Anda. Kode verifikasi 6 digit akan dikirimkan ke email yang terdaftar.
+              <h2 className="text-lg font-semibold text-center mb-1.5 text-zinc-100">Forgot Password</h2>
+              <p className="text-xs text-zinc-400 text-center mb-6">
+                Enter your username or email. A 6-digit verification code will be sent to your registered email.
               </p>
 
               <form onSubmit={handleRequestResetCode} className="space-y-4">
                 <div>
-                  <label htmlFor="forgot-identifier" className="text-sm font-medium text-gray-600 mb-1.5 block">
-                    Username atau Email
+                  <label htmlFor="forgot-identifier" className="text-xs font-medium text-zinc-400 mb-1.5 block">
+                    Username or Email
                   </label>
                   <input
                     id="forgot-identifier"
                     type="text"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="Contoh: hafi atau email@domain.com"
+                    placeholder="e.g. hafi or email@domain.com"
                     className="input-field"
                     autoFocus
                     required
@@ -234,7 +234,7 @@ export default function LoginPage() {
                 </div>
 
                 {error && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-100 text-red-600 text-sm animate-fade-in">
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs animate-fade-in">
                     {error}
                   </div>
                 )}
@@ -242,34 +242,27 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={!identifier.trim() || loading}
-                  className="btn-primary w-full py-3 text-base disabled:opacity-50"
-                  style={{ background: 'linear-gradient(135deg, #f9a8d4, #c084fc)' }}
+                  className="btn-primary w-full py-3 text-sm disabled:opacity-50"
                 >
-                  {loading ? 'Mengirim Kode...' : 'Kirim Kode ke Email'}
+                  {loading ? 'Sending Code...' : 'Send Code to Email'}
                 </button>
 
                 <div className="flex items-center justify-between pt-2 text-xs">
                   <button
                     type="button"
-                    onClick={() => {
-                      setError('');
-                      setForgotMsg('');
-                      setMode('login');
-                    }}
-                    className="text-gray-500 hover:text-gray-800 font-medium"
+                    onClick={() => { setError(''); setForgotMsg(''); setMode('login'); }}
+                    className="text-zinc-400 hover:text-zinc-200 font-medium"
                   >
-                    ← Kembali ke Login
+                    ← Back to Login
                   </button>
                   {identifier.trim() && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setError('');
-                        setMode('verify');
-                      }}
-                      className="text-purple-600 hover:underline font-medium"
+                      onClick={() => { setError(''); setMode('verify'); }}
+                      className="font-medium hover:underline"
+                      style={{ color: 'var(--color-accent)' }}
                     >
-                      Sudah punya kode?
+                      Already have a code?
                     </button>
                   )}
                 </div>
@@ -279,20 +272,20 @@ export default function LoginPage() {
 
           {mode === 'verify' && (
             <>
-              <h2 className="text-xl font-semibold text-center mb-2">Reset Password</h2>
+              <h2 className="text-lg font-semibold text-center mb-2 text-zinc-100">Reset Password</h2>
               {forgotMsg ? (
-                <div className="mb-4 p-3 rounded-xl bg-green-50 border border-green-200 text-green-700 text-xs text-center animate-fade-in">
+                <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs text-center animate-fade-in">
                   📧 {forgotMsg}
                 </div>
               ) : (
-                <p className="text-xs text-gray-500 text-center mb-4">
-                  Masukkan kode 6 digit yang dikirim ke email Anda beserta password baru.
+                <p className="text-xs text-zinc-400 text-center mb-4">
+                  Enter the 6-digit code sent to your email along with your new password.
                 </p>
               )}
 
               <form onSubmit={handleResetPasswordSubmit} className="space-y-3.5">
                 <div>
-                  <label className="text-xs font-medium text-gray-600 mb-1 block">Kode Verifikasi (6 Digit)</label>
+                  <label className="text-xs font-medium text-zinc-400 mb-1 block">Verification Code (6 Digits)</label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -307,12 +300,12 @@ export default function LoginPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-gray-600 mb-1 block">Password Baru</label>
+                  <label className="text-xs font-medium text-zinc-400 mb-1 block">New Password</label>
                   <input
                     type="password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimal 6 karakter"
+                    placeholder="At least 6 characters"
                     className="input-field"
                     minLength={6}
                     required
@@ -320,12 +313,12 @@ export default function LoginPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-gray-600 mb-1 block">Konfirmasi Password Baru</label>
+                  <label className="text-xs font-medium text-zinc-400 mb-1 block">Confirm New Password</label>
                   <input
                     type="password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Ulangi password baru"
+                    placeholder="Repeat new password"
                     className="input-field"
                     minLength={6}
                     required
@@ -333,7 +326,7 @@ export default function LoginPage() {
                 </div>
 
                 {error && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-100 text-red-600 text-sm animate-fade-in">
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs animate-fade-in">
                     {error}
                   </div>
                 )}
@@ -341,33 +334,25 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={resetCode.length !== 6 || !newPassword || !confirmPassword || loading}
-                  className="btn-primary w-full py-3 text-base disabled:opacity-50"
-                  style={{ background: 'linear-gradient(135deg, #f9a8d4, #c084fc)' }}
+                  className="btn-primary w-full py-3 text-sm disabled:opacity-50"
                 >
-                  {loading ? 'Menyimpan...' : 'Simpan Password Baru'}
+                  {loading ? 'Saving...' : 'Save New Password'}
                 </button>
 
                 <div className="flex items-center justify-between pt-2 text-xs">
                   <button
                     type="button"
-                    onClick={() => {
-                      setError('');
-                      setMode('forgot');
-                    }}
-                    className="text-gray-500 hover:text-gray-800 font-medium"
+                    onClick={() => { setError(''); setMode('forgot'); }}
+                    className="text-zinc-400 hover:text-zinc-200 font-medium"
                   >
-                    ← Kirim ulang kode
+                    ← Resend code
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setError('');
-                      setForgotMsg('');
-                      setMode('login');
-                    }}
-                    className="text-gray-500 hover:text-gray-800 font-medium"
+                    onClick={() => { setError(''); setForgotMsg(''); setMode('login'); }}
+                    className="text-zinc-400 hover:text-zinc-200 font-medium"
                   >
-                    Ke halaman Login
+                    Back to Login
                   </button>
                 </div>
               </form>
@@ -375,7 +360,7 @@ export default function LoginPage() {
           )}
         </div>
 
-        <p className="text-center text-xs text-gray-400 mt-6 animate-fade-in" style={{ animationDelay: '0.3s' }}>
+        <p className="text-center text-xs text-zinc-600 mt-6 animate-fade-in" style={{ animationDelay: '0.2s' }}>
           This is a private space. Only invited accounts can log in.
         </p>
       </div>

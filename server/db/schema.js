@@ -170,6 +170,59 @@ async function initializeSchema(sql) {
         FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
       );
+
+      CREATE TABLE IF NOT EXISTS wedding_settings (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT 'Our Wedding',
+        wedding_date TEXT DEFAULT NULL,
+        engagement_date TEXT DEFAULT NULL,
+        target_budget INTEGER NOT NULL DEFAULT 0,
+        linked_goal_id INTEGER DEFAULT NULL,
+        catering_cost_per_pax INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (linked_goal_id) REFERENCES finance_goals(id) ON DELETE SET NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wedding_tasks (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        stage TEXT NOT NULL DEFAULT '6-3m' CHECK(stage IN ('12-6m', '6-3m', '3-1m', 'final-month')),
+        category TEXT NOT NULL DEFAULT 'Other',
+        assigned_to TEXT NOT NULL DEFAULT 'together',
+        due_date TEXT DEFAULT NULL,
+        is_completed BOOLEAN NOT NULL DEFAULT FALSE,
+        completed_by INTEGER DEFAULT NULL,
+        completed_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        link TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (completed_by) REFERENCES users(id) ON DELETE SET NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wedding_vendors (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'Other',
+        status TEXT NOT NULL DEFAULT 'shortlist' CHECK(status IN ('shortlist', 'booked', 'dp_paid', 'paid_off', 'cancelled')),
+        total_price INTEGER NOT NULL DEFAULT 0,
+        paid_amount INTEGER NOT NULL DEFAULT 0,
+        due_date TEXT DEFAULT NULL,
+        contact_info TEXT NOT NULL DEFAULT '',
+        link TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS wedding_guests (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        side TEXT NOT NULL DEFAULT 'mutual' CHECK(side IN ('groom', 'bride', 'mutual', 'family', 'work')),
+        pax INTEGER NOT NULL DEFAULT 1,
+        invitation_status TEXT NOT NULL DEFAULT 'planned' CHECK(invitation_status IN ('planned', 'invited', 'confirmed', 'declined')),
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
     `);
 
     // 2. Safe Index Creation
@@ -193,7 +246,11 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_finance_composite ON finance_entries(date, user_id, split_type)',
       'CREATE INDEX IF NOT EXISTS idx_finance_budgets_lookup ON finance_budgets(month, type, user_id)',
       'CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(receiver_id, is_read)',
-      'CREATE INDEX IF NOT EXISTS idx_push_sub_user ON push_subscriptions(user_id)'
+      'CREATE INDEX IF NOT EXISTS idx_push_sub_user ON push_subscriptions(user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_tasks_stage ON wedding_tasks(stage)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_tasks_completed ON wedding_tasks(is_completed)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_vendors_status ON wedding_vendors(status)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_guests_side ON wedding_guests(side)'
     ];
 
     for (const idxQuery of indexes) {

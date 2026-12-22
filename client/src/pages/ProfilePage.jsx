@@ -335,13 +335,15 @@ export default function ProfilePage() {
               <img
                 src={avatarPreview || getMediaUrl(profile.avatar)}
                 alt=""
-                className="w-24 h-24 rounded-full object-cover shadow-md border-4 border-[#FFFC00] cursor-pointer"
+                className="w-24 h-24 rounded-full object-cover shadow-md border-4 cursor-pointer"
+                style={{ borderColor: 'var(--color-accent)' }}
                 onClick={() => window.open(avatarPreview || getMediaUrl(profile.avatar), '_blank')}
                 title="View profile picture"
               />
             ) : (
               <div
-                className="w-24 h-24 rounded-full flex items-center justify-center text-black text-3xl font-bold shadow-md bg-[#FFFC00]"
+                className="w-24 h-24 rounded-full flex items-center justify-center text-[#09090b] text-3xl font-bold shadow-md"
+                style={{ background: 'var(--color-accent)' }}
               >
                 {profile.username?.charAt(0).toUpperCase()}
               </div>
@@ -353,7 +355,8 @@ export default function ProfilePage() {
                   type="button"
                   disabled={saving}
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-0 right-0 w-9 h-9 rounded-full bg-[#FFFC00] border-2 border-black flex items-center justify-center text-black shadow-lg hover:scale-110 active:scale-95 transition-transform disabled:opacity-50"
+                  className="absolute bottom-0 right-0 w-9 h-9 rounded-full border-2 border-[#09090b] flex items-center justify-center text-[#09090b] shadow-lg hover:scale-110 active:scale-95 transition-transform disabled:opacity-50"
+                  style={{ background: 'var(--color-accent)' }}
                   title="Change Profile Picture"
                 >
                   {saving && !editing ? (
@@ -466,7 +469,7 @@ export default function ProfilePage() {
             ) : (
               <>
                 <h2 className="text-2xl font-bold text-white">{profile.display_name || profile.username}</h2>
-                <p className="text-sm text-[#FFFC00] font-medium mb-1">@{profile.username}</p>
+                <p className="text-sm font-medium mb-1" style={{ color: 'var(--color-accent)' }}>@{profile.username}</p>
                 {profile.email ? (
                   <p className="text-xs text-gray-400 mb-3 flex items-center justify-center sm:justify-start gap-1.5">
                     <span>📧</span>
@@ -744,22 +747,22 @@ function PartnerLink({ currentUsername }) {
   };
 
   return (
-    <div className="bg-[#1A1A1A] rounded-[2rem] p-4 sm:p-5 border border-white/5 space-y-3">
+    <div className="app-card p-4 sm:p-5 space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <a
           href={`/profile/${partner.username}`}
           className="flex items-center gap-3 hover:opacity-80 transition-opacity flex-1 min-w-0"
         >
           {partner.avatar ? (
-            <img src={getMediaUrl(partner.avatar)} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-[#FFFC00] shrink-0" />
+            <img src={getMediaUrl(partner.avatar)} alt="" className="w-12 h-12 rounded-full object-cover border-2 shrink-0" style={{ borderColor: 'var(--color-accent)' }} />
           ) : (
-            <div className="w-12 h-12 rounded-full flex items-center justify-center text-black font-bold bg-[#FFFC00] shrink-0">
+            <div className="w-12 h-12 rounded-full flex items-center justify-center text-[#09090b] font-bold shrink-0" style={{ background: 'var(--color-accent)' }}>
               {partner.username?.charAt(0).toUpperCase()}
             </div>
           )}
           <div className="min-w-0">
-            <p className="font-bold text-white truncate">{partner.display_name || partner.username}</p>
-            <p className="text-xs text-[#FFFC00]">View partner's profile →</p>
+            <p className="font-bold text-zinc-100 truncate">{partner.display_name || partner.username}</p>
+            <p className="text-xs font-medium" style={{ color: 'var(--color-accent)' }}>View partner's profile →</p>
           </div>
         </a>
 

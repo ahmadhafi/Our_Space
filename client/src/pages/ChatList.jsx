@@ -40,21 +40,21 @@ export default function ChatList() {
           <h3 className="font-semibold text-lg mb-1 text-white">No chats yet</h3>
         </div>
       ) : (
-        <div className="bg-[#1A1A1A] rounded-2xl overflow-hidden border border-white/5 divide-y divide-white/10">
+        <div className="app-card overflow-hidden divide-y divide-white/[0.07]">
           {chats.map(chat => {
             const latest = chat.latest_message;
             return (
               <div 
                 key={chat.id} 
-                className="flex items-center gap-4 p-4 hover:bg-white/5 cursor-pointer transition-colors"
+                className="flex items-center gap-4 p-4 hover:bg-white/[0.04] cursor-pointer transition-colors"
                 onClick={() => navigate(`/chat/${chat.id}`)}
               >
                 {/* Avatar */}
-                <div className="w-12 h-12 rounded-full overflow-hidden bg-gray-800 flex-shrink-0">
+                <div className="w-12 h-12 rounded-full overflow-hidden bg-[#1c1c22] border border-white/[0.08] flex-shrink-0">
                   {chat.avatar ? (
                     <img src={getMediaUrl(chat.avatar)} className="w-full h-full object-cover" alt="" />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-white text-lg font-bold">
+                    <div className="w-full h-full flex items-center justify-center text-zinc-200 text-lg font-bold">
                       {chat.username.charAt(0).toUpperCase()}
                     </div>
                   )}
@@ -63,13 +63,13 @@ export default function ChatList() {
                 {/* Info */}
                 <div className="flex-1 min-w-0">
                   <div className="flex justify-between items-baseline mb-1">
-                    <h3 className="font-bold text-white truncate">{chat.display_name || chat.username}</h3>
-                    <span className="text-xs text-gray-500 flex-shrink-0 ml-2">
+                    <h3 className="font-bold text-zinc-100 truncate">{chat.display_name || chat.username}</h3>
+                    <span className="text-xs text-zinc-500 flex-shrink-0 ml-2">
                       {latest ? formatTime(latest.created_at) : ''}
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <p className={`text-sm truncate ${chat.unread_count > 0 ? 'text-white font-medium' : 'text-gray-400'}`}>
+                    <p className={`text-sm truncate ${chat.unread_count > 0 ? 'text-zinc-100 font-medium' : 'text-zinc-400'}`}>
                       {latest ? (
                         latest.text ? latest.text : (
                           <span className="italic flex items-center gap-1">
@@ -83,8 +83,11 @@ export default function ChatList() {
                       )}
                     </p>
                     {chat.unread_count > 0 && (
-                      <div className="w-5 h-5 bg-[#FFFC00] rounded-full flex items-center justify-center flex-shrink-0 ml-2">
-                        <span className="text-black text-[10px] font-bold">{chat.unread_count}</span>
+                      <div
+                        className="min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center flex-shrink-0 ml-2"
+                        style={{ background: 'var(--color-accent)' }}
+                      >
+                        <span className="text-[#09090b] text-[10px] font-bold">{chat.unread_count}</span>
                       </div>
                     )}
                   </div>

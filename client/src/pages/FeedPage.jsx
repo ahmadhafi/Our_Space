@@ -5,6 +5,7 @@ import PostCard from '../components/PostCard';
 import StoryTray from '../components/StoryTray';
 import StoryViewer from '../components/StoryViewer';
 import CreateStory from '../components/CreateStory';
+import WeddingBanner from '../components/WeddingBanner';
 
 export default function FeedPage() {
   const [posts, setPosts] = useState([]);
@@ -83,19 +84,21 @@ export default function FeedPage() {
         />
       )}
 
-      <div className="mb-6 mt-4">
+      <WeddingBanner />
+
+      <div className="mb-6 mt-2">
         <CreatePost onPostCreated={handlePostCreated} />
       </div>
 
       {loading ? (
         <div className="flex justify-center py-12">
-          <div className="spinner !w-8 !h-8 !border-t-[#FFFC00]" />
+          <div className="spinner !w-8 !h-8" />
         </div>
       ) : posts.length === 0 ? (
-        <div className="bg-[#1A1A1A] rounded-[2rem] p-12 text-center border border-white/5">
-          <div className="text-4xl mb-3">👻</div>
-          <h3 className="font-semibold text-lg mb-1 text-white">No posts yet</h3>
-          <p className="text-gray-500 text-sm">Be the first to snap!</p>
+        <div className="app-card p-12 text-center">
+          <div className="text-4xl mb-3">✨</div>
+          <h3 className="font-semibold text-lg mb-1 text-zinc-100">No posts yet</h3>
+          <p className="text-zinc-500 text-sm">Share your first moment together!</p>
         </div>
       ) : (
         <div className="space-y-4">

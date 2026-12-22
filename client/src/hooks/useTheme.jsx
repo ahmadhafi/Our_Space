@@ -1,60 +1,45 @@
-import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { createContext, useContext, useState, useCallback } from 'react';
 import { apiPut } from './useApi';
 
 const ThemeContext = createContext(null);
 
 const PRESETS = {
-  sakura: { accent: '#f9a8d4', bg: '#fff0f5', label: 'Sakura Pink', dark: false },
-  lavender: { accent: '#c084fc', bg: '#f5f0ff', label: 'Lavender Dream', dark: false },
-  mint: { accent: '#34d399', bg: '#f0fdf8', label: 'Mint Fresh', dark: false },
-  twilight: { accent: '#818cf8', bg: '#1e1b4b', label: 'Twilight', dark: true },
-  cute: { accent: '#ff9a9e', bg: '#fecfef', label: 'Super Cute', dark: false }
+  sakura: { accent: '#f472b6', bg: '#09090b', label: 'Warm Rose', dark: true },
+  lavender: { accent: '#a78bfa', bg: '#09090b', label: 'Soft Lavender', dark: true },
+  mint: { accent: '#34d399', bg: '#09090b', label: 'Emerald Mint', dark: true },
+  twilight: { accent: '#818cf8', bg: '#0b1020', label: 'Midnight Indigo', dark: true },
+  cute: { accent: '#fbbf24', bg: '#09090b', label: 'Champagne Gold', dark: true }
 };
 
-function hexToLight(hex) {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000;
-}
-
-function lightenColor(hex, amount = 0.85) {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  const nr = Math.round(r + (255 - r) * amount);
-  const ng = Math.round(g + (255 - g) * amount);
-  const nb = Math.round(b + (255 - b) * amount);
-  return `#${nr.toString(16).padStart(2, '0')}${ng.toString(16).padStart(2, '0')}${nb.toString(16).padStart(2, '0')}`;
-}
-
-function darkenColor(hex, amount = 0.15) {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  const nr = Math.round(r * (1 - amount));
-  const ng = Math.round(g * (1 - amount));
-  const nb = Math.round(b * (1 - amount));
-  return `#${nr.toString(16).padStart(2, '0')}${ng.toString(16).padStart(2, '0')}${nb.toString(16).padStart(2, '0')}`;
+function hexToRgb(hex) {
+  const clean = (hex || '#f472b6').replace('#', '');
+  if (clean.length !== 6) return { r: 244, g: 114, b: 182 };
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
 }
 
 function applyThemeVars(accent, bg) {
   const root = document.documentElement;
-  root.style.setProperty('--color-accent', accent);
-  root.style.setProperty('--color-accent-light', lightenColor(accent, 0.8));
-  root.style.setProperty('--color-bg', bg);
-  root.style.setProperty('--color-bg-dark', darkenColor(bg, 0.05));
-
-  // Determine if background is dark
-  const isDark = hexToLight(bg) < 128;
-  root.setAttribute('data-dark-theme', isDark ? 'true' : 'false');
+  const { r, g, b } = hexToRgb(accent);
+  root.style.setProperty('--color-accent', accent || '#f472b6');
+  root.style.setProperty('--color-accent-light', `rgba(${r}, ${g}, ${b}, 0.14)`);
+  root.style.setProperty('--color-accent-border', `rgba(${r}, ${g}, ${b}, 0.35)`);
+  // Always keep dark zinc canvas for crisp contrast unless user picked twilight
+  const safeBg = bg && (bg.toLowerCase() === '#0b1020' || bg.toLowerCase() === '#09090b' || bg.toLowerCase() === '#1e1b4b')
+    ? bg
+    : '#09090b';
+  root.style.setProperty('--color-bg', safeBg);
+  root.setAttribute('data-dark-theme', 'true');
 }
 
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState({
-    preset: 'cute',
-    accent: '#ff9a9e',
-    bg: '#fecfef'
+    preset: 'sakura',
+    accent: '#f472b6',
+    bg: '#09090b'
   });
 
   const applyTheme = useCallback((preset, accent, bg) => {
@@ -65,9 +50,10 @@ export function ThemeProvider({ children }) {
 
   const initTheme = useCallback((user) => {
     if (!user) return;
-    const preset = user.theme_preset || 'cute';
-    const accent = user.accent_color || '#ff9a9e';
-    const bg = user.bg_color || '#fecfef';
+    const preset = user.theme_preset || 'sakura';
+    const fallbackPreset = PRESETS[preset] || PRESETS.sakura;
+    const accent = user.accent_color || fallbackPreset.accent;
+    const bg = user.bg_color || fallbackPreset.bg;
     applyTheme(preset, accent, bg);
   }, [applyTheme]);
 
