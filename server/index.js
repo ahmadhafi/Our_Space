@@ -119,8 +119,14 @@ app.use(express.static(clientBuildPath, {
   maxAge: '1y',
   immutable: true,
   setHeaders: (res, filePath) => {
-    if (filePath.endsWith('.html')) {
+    if (
+      filePath.endsWith('.html') ||
+      filePath.endsWith('sw.js') ||
+      filePath.endsWith('manifest.json')
+    ) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
     }
   }
 }));
@@ -132,6 +138,9 @@ app.use('/api/*', (req, res) => {
 
 // ── SPA Fallback — serve index.html for all non-API routes ──
 app.get('*', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.sendFile(path.join(clientBuildPath, 'index.html'));
 });
 
