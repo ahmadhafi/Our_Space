@@ -517,7 +517,7 @@ export default function FinancePage() {
     <div className="animate-fade-in px-3 sm:px-4 pb-24 max-w-3xl mx-auto text-white space-y-4">
       
       {/* Top Bar */}
-      <div className="flex items-center justify-between pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">Finance</h1>
           <p className="text-xs text-gray-500">Expense tracking & financial overview</p>
@@ -527,14 +527,14 @@ export default function FinancePage() {
           <button
             type="button"
             onClick={() => setShowScannerModal(true)}
-            className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
+            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 active:scale-95 text-white text-xs font-medium transition-all flex items-center gap-1.5"
           >
             <span>📷 Scan Receipt</span>
           </button>
 
           <button
             onClick={() => setShowForm(!showForm)}
-            className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-gray-200 text-black text-xs font-semibold transition-colors"
+            className="px-4 py-2 rounded-xl bg-white hover:bg-gray-200 active:scale-95 text-black text-xs font-semibold transition-all"
           >
             {showForm ? 'Close' : '+ New Entry'}
           </button>
@@ -806,18 +806,20 @@ export default function FinancePage() {
                         <p className="text-[10px] text-gray-500">{entry.display_name || entry.username}</p>
                       </div>
 
-                      <div className="flex items-center gap-1 opacity-70 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
                           onClick={() => startEditEntry(entry)}
-                          className="p-1 text-gray-400 hover:text-white text-xs"
+                          className="p-2 rounded-lg bg-white/5 sm:bg-transparent hover:bg-white/10 text-gray-300 hover:text-white text-xs active:scale-95 transition-all"
                           title="Edit"
+                          aria-label="Edit entry"
                         >
                           ✎
                         </button>
                         <button
                           onClick={() => handleDelete(entry.id)}
-                          className="p-1 text-red-400 hover:text-red-300 text-xs"
+                          className="p-2 rounded-lg bg-red-500/10 sm:bg-transparent hover:bg-red-500/20 text-red-400 hover:text-red-300 text-xs active:scale-95 transition-all"
                           title="Delete"
+                          aria-label="Delete entry"
                         >
                           ✕
                         </button>

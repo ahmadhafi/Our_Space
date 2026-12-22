@@ -1,13 +1,11 @@
 /**
- * Upload Middleware — Multer config with disk storage and size limits
- * Files stored at UPLOADS_PATH (/var/data/ourspace/uploads/)
+ * Upload Middleware — Multer memory storage with MIME and size validation
+ * Buffers are persisted to local disk by server/services/storage.js
  */
 
 const multer = require('multer');
 const path = require('path');
 const crypto = require('crypto');
-
-// UPLOADS_PATH removed since we will use Vercel Blob directly.
 
 // File size limits in bytes
 const SIZE_LIMITS = {

@@ -8,12 +8,9 @@
     "build": "cd client && npm run build",
     "start": "node app.js",
     "test": "node --test server/tests/app.test.js",
-    "package:cpanel": "node scripts/package-cpanel.js",
     "setup": "node setup-wizard.js"
   },
   "dependencies": {
-    "@vercel/blob": "^2.8.0",
-    "@vercel/postgres": "^0.10.0",
     "bcrypt": "^5.1.1",
     "compression": "^1.8.1",
     "cookie-parser": "^1.4.7",

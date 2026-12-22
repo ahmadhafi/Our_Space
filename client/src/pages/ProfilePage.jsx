@@ -353,7 +353,7 @@ export default function ProfilePage() {
                   type="button"
                   disabled={saving}
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#FFFC00] border-2 border-black flex items-center justify-center text-black shadow-lg hover:scale-110 transition-transform disabled:opacity-50"
+                  className="absolute bottom-0 right-0 w-9 h-9 rounded-full bg-[#FFFC00] border-2 border-black flex items-center justify-center text-black shadow-lg hover:scale-110 active:scale-95 transition-transform disabled:opacity-50"
                   title="Change Profile Picture"
                 >
                   {saving && !editing ? (
@@ -744,21 +744,21 @@ function PartnerLink({ currentUsername }) {
   };
 
   return (
-    <div className="bg-[#1A1A1A] rounded-[2rem] p-4 border border-white/5 space-y-3">
-      <div className="flex items-center justify-between gap-3">
+    <div className="bg-[#1A1A1A] rounded-[2rem] p-4 sm:p-5 border border-white/5 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <a
           href={`/profile/${partner.username}`}
-          className="flex items-center gap-3 hover:opacity-80 transition-opacity flex-1"
+          className="flex items-center gap-3 hover:opacity-80 transition-opacity flex-1 min-w-0"
         >
           {partner.avatar ? (
-            <img src={getMediaUrl(partner.avatar)} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-[#FFFC00]" />
+            <img src={getMediaUrl(partner.avatar)} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-[#FFFC00] shrink-0" />
           ) : (
-            <div className="w-12 h-12 rounded-full flex items-center justify-center text-black font-bold bg-[#FFFC00]">
+            <div className="w-12 h-12 rounded-full flex items-center justify-center text-black font-bold bg-[#FFFC00] shrink-0">
               {partner.username?.charAt(0).toUpperCase()}
             </div>
           )}
-          <div>
-            <p className="font-bold text-white">{partner.display_name || partner.username}</p>
+          <div className="min-w-0">
+            <p className="font-bold text-white truncate">{partner.display_name || partner.username}</p>
             <p className="text-xs text-[#FFFC00]">View partner's profile →</p>
           </div>
         </a>
@@ -766,7 +766,7 @@ function PartnerLink({ currentUsername }) {
         <button
           type="button"
           onClick={() => { setShowRecovery(!showRecovery); setMsg(''); setErr(''); }}
-          className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-medium border border-white/10 transition-colors"
+          className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 text-gray-300 text-xs font-medium border border-white/10 transition-all"
         >
           {showRecovery ? 'Close' : '🔑 Recover Partner Account'}
         </button>

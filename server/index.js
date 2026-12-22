@@ -38,10 +38,9 @@ app.use(cors({
     // Allow requests with no origin (like mobile apps, curl, server-to-server)
     if (!origin) return callback(null, true);
     
-    // Check if origin matches allowed list or vercel preview domains or ourverse.my.id
+    // Check if origin matches allowed list or ourverse.my.id
     if (
       allowedOrigins.includes(origin) ||
-      origin.endsWith('.vercel.app') ||
       origin.includes('ourverse.my.id') ||
       process.env.NODE_ENV !== 'production'
     ) {
@@ -60,31 +59,11 @@ app.use(cors({
 app.options('*', cors());
 
 // ── Body Parsing ──
-// Handle pre-parsed bodies from serverless platforms (e.g. Vercel @vercel/node)
-app.use((req, res, next) => {
-  const contentType = req.headers['content-type'] || '';
-  if (contentType.includes('multipart/form-data')) {
-    return next();
-  }
-  if (req.body !== undefined) {
-    if (typeof req.body === 'string' && contentType.includes('application/json')) {
-      try {
-        req.body = JSON.parse(req.body);
-        req._body = true;
-      } catch (e) {
-        // Leave as is for express.json to handle
-      }
-    } else if (typeof req.body === 'object' && req.body !== null && !Buffer.isBuffer(req.body)) {
-      req._body = true;
-    }
-  }
-  next();
-});
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 app.use(cookieParser());
 
-// ── Trust proxy (behind Nginx) ──
+// ── Trust proxy (behind LiteSpeed / Apache / Nginx) ──
 app.set('trust proxy', 1);
 
 // ── Initialize Database ──
@@ -100,7 +79,7 @@ app.use('/api', async (req, res, next) => {
 
 // ── Serve uploads ──
 const fs = require('fs');
-const uploadsPath = process.env.UPLOADS_PATH || (process.env.VERCEL ? '/tmp/uploads' : path.join(__dirname, '..', 'uploads'));
+const uploadsPath = process.env.UPLOADS_PATH || path.join(__dirname, '..', 'uploads');
 try {
   if (!fs.existsSync(uploadsPath)) {
     fs.mkdirSync(uploadsPath, { recursive: true });
@@ -178,8 +157,8 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-// ── Start Server (skip in Vercel serverless or test environment) ──
-if (!process.env.VERCEL && process.env.NODE_ENV !== 'test') {
+// ── Start Server (skip in test environment) ──
+if (process.env.NODE_ENV !== 'test') {
   app.listen(PORT, () => {
     console.log(`[Our Space] Server running on port ${PORT}`);
     console.log(`[Our Space] Environment: ${process.env.NODE_ENV || 'development'}`);

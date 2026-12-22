@@ -150,18 +150,23 @@ export default function ChatRoom() {
   };
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#0A0A0A] fixed inset-0 z-50 animate-slide-up">
+    <div className="h-[100dvh] bg-[#0A0A0A] fixed inset-0 z-50 flex justify-center animate-slide-up">
+      <div className="flex flex-col h-full w-full max-w-3xl bg-[#0A0A0A] md:border-x md:border-white/10 shadow-2xl">
       {/* Header */}
-      <div className="bg-[#1A1A1A] border-b border-white/5 p-4 flex items-center gap-4">
-        <button onClick={() => navigate(-1)} className="text-white p-2 -ml-2 rounded-full hover:bg-white/10">
+      <div className="bg-[#1A1A1A]/95 backdrop-blur-md border-b border-white/10 px-4 pb-3.5 pt-safe flex items-center gap-3">
+        <button
+          onClick={() => navigate(-1)}
+          className="text-white min-w-[40px] min-h-[40px] flex items-center justify-center -ml-2 rounded-full hover:bg-white/10 active:scale-95 transition-all"
+          aria-label="Back"
+        >
           <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
           </svg>
         </button>
         
         {otherUser && (
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full overflow-hidden bg-gray-800">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full overflow-hidden bg-gray-800 shrink-0">
               {otherUser.avatar ? (
                 <img src={getMediaUrl(otherUser.avatar)} className="w-full h-full object-cover" alt="" />
               ) : (
@@ -170,8 +175,9 @@ export default function ChatRoom() {
                 </div>
               )}
             </div>
-            <div>
-              <h2 className="text-white font-bold">{otherUser.display_name || otherUser.username}</h2>
+            <div className="min-w-0">
+              <h2 className="text-white font-bold truncate">{otherUser.display_name || otherUser.username}</h2>
+              <p className="text-[11px] text-gray-400 truncate">@{otherUser.username}</p>
             </div>
           </div>
         )}
@@ -302,16 +308,16 @@ export default function ChatRoom() {
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               placeholder="Type a message..."
-              className="flex-1 bg-[#0A0A0A] text-white border border-white/10 rounded-full px-4 py-3 focus:outline-none focus:border-[#FFFC00]"
+              className="flex-1 bg-[#0A0A0A] text-white text-base sm:text-sm border border-white/10 rounded-full px-4 py-2.5 sm:py-3 focus:outline-none focus:border-[#FFFC00]"
             />
 
             {inputText.trim() ? (
               <button 
                 type="submit"
                 disabled={sending}
-                className="p-3 bg-[#FFFC00] text-black rounded-full hover:bg-[#E6E300] flex-shrink-0 disabled:opacity-50"
+                className="p-3 bg-[#FFFC00] text-black rounded-full hover:bg-[#E6E300] active:scale-95 transition-all flex-shrink-0 disabled:opacity-50"
               >
-                <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
                 </svg>
               </button>
@@ -319,15 +325,16 @@ export default function ChatRoom() {
               <button
                 type="button"
                 onClick={() => setIsRecording(true)}
-                className="p-3 text-[#FFFC00] hover:bg-[#FFFC00]/10 rounded-full flex-shrink-0"
+                className="p-3 text-[#FFFC00] hover:bg-[#FFFC00]/10 active:scale-95 transition-all rounded-full flex-shrink-0"
               >
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
                 </svg>
               </button>
             )}
           </form>
         )}
+      </div>
       </div>
     </div>
   );

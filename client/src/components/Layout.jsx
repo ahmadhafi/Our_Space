@@ -109,16 +109,16 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-black flex justify-center w-full">
-      <div className="w-full max-w-6xl bg-black min-h-screen relative flex flex-col md:flex-row shadow-2xl">
+      <div className="w-full max-w-7xl bg-black min-h-screen relative flex flex-col md:flex-row shadow-2xl">
         
         {/* Mobile Top App Bar */}
         {!location.pathname.startsWith('/chat/') && (
         <header 
-          className="md:hidden fixed top-0 w-full z-40 px-4 pb-4 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent pointer-events-none"
-          style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}
+          className="md:hidden fixed top-0 left-0 right-0 z-40 px-4 pb-3 flex items-center justify-between bg-black/80 backdrop-blur-xl border-b border-white/10"
+          style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
         >
-          <div className="flex items-center gap-3 pointer-events-auto">
-            <Link to="/profile" className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <Link to="/profile" className="flex items-center gap-2 active:scale-95 transition-transform">
               {user?.avatar ? (
                 <img src={getMediaUrl(user.avatar)} alt="" className="w-9 h-9 rounded-full object-cover border border-white/20" />
               ) : (
@@ -133,8 +133,12 @@ export default function Layout() {
             </div>
           </div>
           
-          <div className="flex items-center gap-2 pointer-events-auto">
-            <Link to="/chat" className="relative p-2.5 bg-[#1e1e1e]/80 backdrop-blur-md rounded-full text-white hover:bg-white/20 transition-colors border border-white/10 shadow-lg">
+          <div className="flex items-center gap-2">
+            <Link
+              to="/chat"
+              className="relative min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#1e1e1e]/90 rounded-full text-white hover:bg-white/20 active:scale-95 transition-all border border-white/10"
+              aria-label="Chats"
+            >
               <ChatIcon className="w-5 h-5" />
               {totalUnread > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg border border-black">
@@ -144,7 +148,7 @@ export default function Layout() {
             </Link>
             <button
               onClick={handleLogout}
-              className="p-2.5 bg-[#1e1e1e]/80 backdrop-blur-md rounded-full text-gray-400 hover:text-red-400 hover:bg-white/10 transition-colors border border-white/10 shadow-lg"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-[#1e1e1e]/90 rounded-full text-gray-400 hover:text-red-400 hover:bg-white/10 active:scale-95 transition-all border border-white/10"
               title="Logout"
               aria-label="Logout"
             >
@@ -154,11 +158,11 @@ export default function Layout() {
         </header>
         )}
 
-        {/* Desktop Sidebar Navigation */}
-        <aside className="hidden md:flex flex-col w-64 p-6 border-r border-[#222] bg-[#0a0a0a] min-h-screen sticky top-0">
-          <div className="flex items-center gap-3 mb-8">
-            <img src="/app-icon.jpg" alt="Our Space" className="w-9 h-9 rounded-xl border border-white/10 shadow-md" />
-            <div>
+        {/* Tablet (Icon Rail) & Desktop (Full) Sidebar Navigation */}
+        <aside className="hidden md:flex flex-col md:w-20 lg:w-64 md:px-3 lg:px-6 py-6 border-r border-[#222] bg-[#0a0a0a] h-screen sticky top-0 shrink-0 transition-all">
+          <div className="flex items-center md:justify-center lg:justify-start gap-3 mb-8">
+            <img src="/app-icon.jpg" alt="Our Space" className="w-9 h-9 rounded-xl border border-white/10 shadow-md shrink-0" />
+            <div className="hidden lg:block">
               <h1 className="text-white font-bold text-lg leading-tight">Our Space</h1>
               <p className="text-gray-500 text-xs">Private Couples App</p>
             </div>
@@ -170,8 +174,9 @@ export default function Layout() {
                 key={path}
                 to={path}
                 end={path === '/'}
+                title={label}
                 className={({ isActive }) =>
-                  `flex items-center justify-between px-4 py-3 rounded-2xl font-semibold transition-all duration-300 ${
+                  `relative flex items-center md:justify-center lg:justify-between md:px-0 lg:px-4 py-3 rounded-2xl font-semibold transition-all duration-200 ${
                     isActive
                       ? 'bg-white text-black shadow-lg shadow-white/5'
                       : 'text-gray-400 hover:text-white hover:bg-[#141414]'
@@ -179,11 +184,11 @@ export default function Layout() {
                 }
               >
                 <div className="flex items-center gap-4">
-                  <Icon className="w-6 h-6" />
-                  <span className="text-sm">{label}</span>
+                  <Icon className="w-6 h-6 shrink-0" />
+                  <span className="hidden lg:inline text-sm">{label}</span>
                 </div>
                 {path === '/chat' && totalUnread > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-red-500 text-white text-xs font-bold shadow-md">
+                  <span className="md:absolute md:top-1.5 md:right-2 lg:static px-1.5 lg:px-2 py-0.5 rounded-full bg-red-500 text-white text-[10px] lg:text-xs font-bold shadow-md">
                     {totalUnread > 99 ? '99+' : totalUnread}
                   </span>
                 )}
@@ -191,55 +196,65 @@ export default function Layout() {
             ))}
           </nav>
 
-          <div className="mt-auto pt-6 border-t border-[#333] flex items-center justify-between">
-            <Link to="/profile" className="flex items-center gap-3 group">
+          <div className="mt-auto pt-6 border-t border-[#333] flex md:flex-col lg:flex-row items-center justify-between gap-3">
+            <Link to="/profile" className="flex items-center gap-3 group min-w-0" title={user?.display_name || user?.username}>
               {user?.avatar ? (
-                <img src={getMediaUrl(user.avatar)} alt="" className="w-10 h-10 rounded-full object-cover border-2 border-transparent group-hover:border-white transition-colors" />
+                <img src={getMediaUrl(user.avatar)} alt="" className="w-10 h-10 rounded-full object-cover border-2 border-transparent group-hover:border-white transition-colors shrink-0" />
               ) : (
-                <div className="w-10 h-10 rounded-full flex items-center justify-center text-black font-bold bg-white">
+                <div className="w-10 h-10 rounded-full flex items-center justify-center text-black font-bold bg-white shrink-0">
                   {user?.username?.charAt(0).toUpperCase()}
                 </div>
               )}
-              <div className="flex-1 min-w-0">
+              <div className="hidden lg:block flex-1 min-w-0">
                 <p className="text-white font-bold text-sm truncate">{user?.display_name || user?.username}</p>
                 <p className="text-gray-500 text-xs truncate">@{user?.username}</p>
               </div>
             </Link>
-            <button onClick={handleLogout} className="p-2 text-gray-500 hover:text-white hover:bg-white/10 rounded-full transition-colors" title="Logout">
+            <button onClick={handleLogout} className="p-2 text-gray-500 hover:text-red-400 hover:bg-white/10 rounded-full transition-colors" title="Logout">
               <LogoutIcon className="w-5 h-5" />
             </button>
           </div>
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 w-full relative pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 pt-[calc(4.5rem+env(safe-area-inset-top))] md:pt-8 px-0 md:px-8">
-          <div className="max-w-2xl mx-auto h-full">
+        <main className="flex-1 w-full min-w-0 relative pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8 pt-[calc(4.5rem+env(safe-area-inset-top))] md:pt-8 px-0 sm:px-4 md:px-6 lg:px-8">
+          <div className="max-w-2xl lg:max-w-3xl mx-auto h-full">
             <Outlet />
           </div>
         </main>
 
-        {/* Mobile Bottom Navigation */}
+        {/* Mobile Bottom Navigation (5 equal-width labeled tap zones) */}
         {!location.pathname.startsWith('/chat/') && (
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 px-8 py-4 bg-black/90 backdrop-blur-xl border-t border-white/10 flex justify-between items-center pointer-events-auto" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
+        <nav
+          className="md:hidden fixed bottom-0 left-0 right-0 z-50 px-2 pt-2 bg-black/90 backdrop-blur-xl border-t border-white/10 grid grid-cols-5 items-center"
+          style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
+        >
           {navItems.map(({ path, label, icon: Icon }) => (
             <NavLink
               key={path}
               to={path}
               end={path === '/'}
               className={({ isActive }) =>
-                `relative flex flex-col items-center gap-1 transition-all duration-300 ${
-                  isActive ? 'text-white scale-110 drop-shadow-[0_0_8px_rgba(255,255,255,0.4)]' : 'text-gray-500 hover:text-white'
+                `relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-all duration-200 active:scale-95 ${
+                  isActive ? 'text-[#FFFC00]' : 'text-gray-500 hover:text-white'
                 }`
               }
             >
-              <div className="relative">
-                <Icon className="w-7 h-7" />
-                {path === '/chat' && totalUnread > 0 && (
-                  <span className="absolute -top-1 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg border-2 border-black">
-                    {totalUnread > 99 ? '99+' : totalUnread}
+              {({ isActive }) => (
+                <>
+                  <div className={`relative p-1 rounded-xl transition-colors ${isActive ? 'bg-[#FFFC00]/10' : ''}`}>
+                    <Icon className="w-6 h-6" />
+                    {path === '/chat' && totalUnread > 0 && (
+                      <span className="absolute -top-1 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg border-2 border-black">
+                        {totalUnread > 99 ? '99+' : totalUnread}
+                      </span>
+                    )}
+                  </div>
+                  <span className={`text-[10px] leading-tight ${isActive ? 'font-bold text-[#FFFC00]' : 'font-medium text-gray-500'}`}>
+                    {label}
                   </span>
-                )}
-              </div>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>

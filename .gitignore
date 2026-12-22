@@ -11,9 +11,10 @@ coverage/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.vercel/
 scratch/
 uploads/*
 !uploads/.gitkeep
 tmp/
+cpanel-deploy.zip
+
 

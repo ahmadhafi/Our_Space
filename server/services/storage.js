@@ -1,15 +1,13 @@
 /**
- * Unified Storage Service
- * Supports:
- * 1. Vercel Blob (when BLOB_READ_WRITE_TOKEN is set)
- * 2. Persistent Local Disk (for cPanel, VPS, or local development)
+ * Local Persistent Storage Service (cPanel / Node.js)
+ * Stores uploaded media files on persistent local disk under ./uploads (or UPLOADS_PATH).
  */
 
 const fs = require('fs');
 const path = require('path');
 
 // Determine uploads directory on disk
-const uploadsDir = process.env.UPLOADS_PATH || (process.env.VERCEL ? '/tmp/uploads' : path.join(__dirname, '..', '..', 'uploads'));
+const uploadsDir = process.env.UPLOADS_PATH || path.join(__dirname, '..', '..', 'uploads');
 
 // Ensure base upload directory exists
 try {
@@ -21,29 +19,13 @@ try {
 }
 
 /**
- * Save an uploaded file buffer.
+ * Save an uploaded file buffer to local disk.
  * @param {string} folder - subfolder e.g. 'posts', 'stories', 'avatars', 'chat'
  * @param {string} originalName - original filename
  * @param {Buffer} buffer - file content buffer
- * @returns {Promise<string>} - full url (Blob) or relative path (local: 'posts/123-file.jpg')
+ * @returns {Promise<string>} - relative path (e.g. 'posts/123-file.jpg')
  */
 async function saveMedia(folder, originalName, buffer) {
-  // If Vercel Blob token is configured, use Vercel Blob
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
-    try {
-      const { put } = require('@vercel/blob');
-      const filename = `${Date.now()}-${(originalName || 'file').replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-      const blob = await put(`${folder}/${filename}`, buffer, {
-        access: 'public',
-        token: process.env.BLOB_READ_WRITE_TOKEN
-      });
-      return blob.url;
-    } catch (blobErr) {
-      console.warn('[Storage] Vercel Blob upload failed, falling back to local disk:', blobErr.message);
-    }
-  }
-
-  // Local filesystem storage (cPanel / VPS)
   const targetDir = path.join(uploadsDir, folder);
   if (!fs.existsSync(targetDir)) {
     fs.mkdirSync(targetDir, { recursive: true });
@@ -62,28 +44,14 @@ async function saveMedia(folder, originalName, buffer) {
 }
 
 /**
- * Delete a media file from Vercel Blob or local disk.
- * @param {string} fileUrlOrPath
+ * Delete a media file from local disk.
+ * @param {string} filePathRel
  */
-async function deleteMedia(fileUrlOrPath) {
-  if (!fileUrlOrPath) return;
+async function deleteMedia(filePathRel) {
+  if (!filePathRel || filePathRel.startsWith('http')) return;
 
-  // If it's a Vercel Blob URL
-  if (fileUrlOrPath.startsWith('http')) {
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
-      try {
-        const { del } = require('@vercel/blob');
-        await del(fileUrlOrPath, { token: process.env.BLOB_READ_WRITE_TOKEN });
-      } catch (err) {
-        console.error('[Storage] Blob delete error:', err.message);
-      }
-    }
-    return;
-  }
-
-  // Local file delete
   try {
-    const cleanRelPath = fileUrlOrPath.replace(/^\/?uploads\//, '');
+    const cleanRelPath = filePathRel.replace(/^\/?uploads\//, '');
     const fullPath = path.join(uploadsDir, cleanRelPath);
     if (fs.existsSync(fullPath)) {
       await fs.promises.unlink(fullPath);

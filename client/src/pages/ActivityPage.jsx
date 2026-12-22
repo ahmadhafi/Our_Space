@@ -99,8 +99,8 @@ export default function ActivityPage() {
       </h1>
 
       {/* Filters */}
-      <div className="bg-[#1A1A1A] rounded-[2rem] p-5 mb-4 border border-white/5">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="bg-[#1A1A1A] rounded-[2rem] p-4 sm:p-5 mb-4 border border-white/5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <label className="text-xs font-medium text-gray-500 mb-1 block">User</label>
             <select

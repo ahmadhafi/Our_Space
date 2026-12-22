@@ -9,7 +9,7 @@ const poolConfig = connectionString
   ? {
       connectionString,
       ssl: isCloud ? { rejectUnauthorized: false } : false,
-      max: process.env.VERCEL ? 3 : 10,
+      max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000
     }

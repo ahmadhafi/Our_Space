@@ -131,10 +131,10 @@ export default function LoginPage() {
         </div>
 
         {/* Card */}
-        <div className="glass-card p-8 animate-slide-up" style={{ animationDelay: '0.1s' }}>
+        <div className="glass-card p-6 sm:p-8 animate-slide-up text-white shadow-2xl" style={{ animationDelay: '0.1s' }}>
           {mode === 'login' && (
             <>
-              <h2 className="text-xl font-semibold text-center mb-6">Welcome Back</h2>
+              <h2 className="text-xl font-semibold text-center mb-6 text-white">Welcome Back</h2>
 
               {forgotMsg && (
                 <div className="mb-4 p-3 rounded-xl bg-green-50 border border-green-200 text-green-700 text-sm animate-fade-in">
