@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { Heart, Settings, Sparkles, BarChart3 } from 'lucide-react';
+import {
+  Heart, Settings, Sparkles, BarChart3, Bell, Columns2, List,
+  Star, CheckCircle2, ThumbsUp, ThumbsDown, AlertTriangle
+} from 'lucide-react';
 import useSWR from 'swr';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { useUi } from '../components/UiProvider';
@@ -9,6 +12,8 @@ import { useT } from '../i18n';
 import { FloatingHearts, HeartBurst } from '../components/LoveAnimations';
 import WeddingFinanceTab from '../components/WeddingFinanceTab';
 import SeserahanPlanner from '../components/SeserahanPlanner';
+import WeddingMoodboardTab from '../components/WeddingMoodboardTab';
+import WeddingRundownTab from '../components/WeddingRundownTab';
 import AiCoachChatModal from '../components/AiCoachChatModal';
 import WeddingNotesHub from '../components/WeddingNotesHub';
 import WeeklyReportModal from '../components/WeeklyReportModal';
@@ -49,7 +54,7 @@ const INVITE_STATUS_LABELS = {
 
 export default function WeddingPage() {
   const t = useT();
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'budget' | 'seserahan' | 'checklist' | 'vendors' | 'guests' | 'notes'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'budget' | 'seserahan' | 'checklist' | 'vendors' | 'rundown' | 'moodboard' | 'guests' | 'notes'
   const [showSettings, setShowSettings] = useState(false);
   const [showAiCoach, setShowAiCoach] = useState(false);
   const [showWeeklyReport, setShowWeeklyReport] = useState(false);
@@ -66,6 +71,8 @@ export default function WeddingPage() {
   const { data: seserahanData, mutate: mutateSeserahan } = useSWR('/api/wedding/seserahan', apiGet);
   const { data: tasksData, mutate: mutateTasks } = useSWR('/api/wedding/tasks', apiGet);
   const { data: vendorsData, mutate: mutateVendors } = useSWR('/api/wedding/vendors', apiGet);
+  const { data: rundownData, mutate: mutateRundown } = useSWR('/api/wedding/rundown', apiGet);
+  const { data: moodboardData, mutate: mutateMoodboard } = useSWR('/api/wedding/moodboard', apiGet);
   const { data: guestsData, mutate: mutateGuests } = useSWR('/api/wedding/guests', apiGet);
   const { data: notesData, mutate: mutateNotes } = useSWR('/api/wedding/notes', apiGet);
 
@@ -77,6 +84,8 @@ export default function WeddingPage() {
       mutateSeserahan(),
       mutateTasks(),
       mutateVendors(),
+      mutateRundown(),
+      mutateMoodboard(),
       mutateGuests(),
       mutateNotes()
     ]);
@@ -134,7 +143,7 @@ export default function WeddingPage() {
         </div>
       </div>
 
-      {/* Scrollable 7-Tab Navigation */}
+      {/* Scrollable 9-Tab Navigation */}
       <div className="flex bg-[#141219] p-1 rounded-2xl border border-white/[0.08] gap-1 overflow-x-auto scrollbar-hide">
         {[
           { id: 'overview', label: t('wedding.tabOverview') },
@@ -142,6 +151,8 @@ export default function WeddingPage() {
           { id: 'seserahan', label: t('wedding.tabSeserahan') },
           { id: 'checklist', label: t('wedding.tabChecklist') },
           { id: 'vendors', label: t('wedding.tabVendors') },
+          { id: 'rundown', label: t('wedding.tabRundown') },
+          { id: 'moodboard', label: t('wedding.tabMoodboard') },
           { id: 'guests', label: t('wedding.tabGuests') },
           { id: 'notes', label: t('wedding.tabNotes') }
         ].map(tab => {
@@ -151,7 +162,7 @@ export default function WeddingPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 min-w-[68px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-medium transition-all whitespace-nowrap ${
+              className={`flex-1 min-w-[74px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-medium transition-all whitespace-nowrap ${
                 active ? 'text-[#0b0a0e] font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
               }`}
               style={active ? { background: 'var(--color-accent)' } : undefined}
@@ -208,6 +219,21 @@ export default function WeddingPage() {
         />
       )}
 
+      {activeTab === 'rundown' && (
+        <WeddingRundownTab
+          items={rundownData?.items || []}
+          weddingTitle={overview?.settings?.title || 'Our Wedding'}
+          onRefresh={refreshAll}
+        />
+      )}
+
+      {activeTab === 'moodboard' && (
+        <WeddingMoodboardTab
+          items={moodboardData?.items || []}
+          onRefresh={refreshAll}
+        />
+      )}
+
       {activeTab === 'guests' && (
         <GuestsTab
           guests={guestsData?.guests || []}
@@ -247,6 +273,7 @@ export default function WeddingPage() {
 
 /* ─────────────────────────── OVERVIEW TAB ─────────────────────────── */
 function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
+  const t = useT();
   if (!overview) return null;
   const { countdown, savings, tasksSummary, vendorsSummary, guestsSummary, readinessPct, upcomingDeadlines, linkedGoal } = overview;
 
@@ -289,21 +316,21 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
                 </div>
                 <p className="text-xs sm:text-sm text-zinc-400 mt-1.5">
                   {countdown.daysRemaining > 0
-                    ? `days to Wedding (${countdown.monthsRemaining} months)`
+                    ? t('wedding.daysToWedding', { months: countdown.monthsRemaining })
                     : countdown.daysRemaining === 0
-                    ? 'Happy Wedding Day!'
-                    : 'Married life has begun!'}
+                    ? t('wedding.happyDay')
+                    : t('wedding.marriedBegun')}
                 </p>
               </div>
             ) : (
               <div className="pt-2">
-                <p className="text-lg font-bold text-zinc-100">Set your Lamaran & Wedding dates</p>
+                <p className="text-lg font-bold text-zinc-100">{t('wedding.setDates')}</p>
                 <button
                   type="button"
                   onClick={onOpenSettings}
                   className="btn-primary text-xs py-2 px-4 mt-3"
                 >
-                  Configure Plan
+                  {t('wedding.configurePlan')}
                 </button>
               </div>
             )}
@@ -319,7 +346,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
             >
               <div className="w-full h-full rounded-full bg-[#141219] flex flex-col items-center justify-center">
                 <span className="text-lg font-bold text-zinc-100 leading-none">{readinessPct}%</span>
-                <span className="text-[9px] text-zinc-500 mt-0.5 uppercase tracking-wider">Ready</span>
+                <span className="text-[9px] text-zinc-500 mt-0.5 uppercase tracking-wider">{t('wedding.ready')}</span>
               </div>
             </div>
           </div>
@@ -329,7 +356,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
         <div className="relative z-10 pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full" style={{ background: 'var(--color-accent)' }} />
-            <span className="text-zinc-300 font-semibold">Step 1 · Lamaran:</span>
+            <span className="text-zinc-300 font-semibold">{t('wedding.step1Lamaran')}</span>
             {formattedLamaranDate ? (
               <span className="text-zinc-100 font-bold">
                 {countdown.lamaranDaysRemaining > 0
@@ -340,7 +367,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
               </span>
             ) : (
               <button type="button" onClick={onOpenSettings} className="underline text-zinc-400 hover:text-white">
-                Set Lamaran date
+                {t('wedding.setLamaranDate')}
               </button>
             )}
           </div>
@@ -350,7 +377,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
             className="text-xs font-semibold hover:underline"
             style={{ color: 'var(--color-accent)' }}
           >
-            Open Wedding Budget & Diagrams →
+            {t('wedding.openBudget')}
           </button>
         </div>
       </div>
@@ -359,7 +386,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
       <div className="app-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
           <div>
-            <h3 className="text-sm font-bold text-zinc-100">Combined Fund & Monthly Pace</h3>
+            <h3 className="text-sm font-bold text-zinc-100">{t('wedding.combinedFund')}</h3>
             <p className="text-[11px] text-zinc-500">
               {savings.investmentSaved > 0 || savings.ledgerIncome > 0
                 ? `Wedding Deposits ${formatRp(savings.ledgerIncome || 0)} + Investments ${formatRp(savings.investmentSaved || 0)}${linkedGoal ? ` + Goal ${formatRp(savings.goalSaved || 0)}` : ''}`
@@ -375,22 +402,22 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5 text-xs">
           <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
-            <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Saved</span>
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">{t('wedding.saved')}</span>
             <span className="text-sm sm:text-base font-bold text-emerald-400 tabular-nums whitespace-nowrap">{formatRp(savings.saved)}</span>
           </div>
           <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
-            <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Target</span>
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">{t('wedding.target')}</span>
             <span className="text-sm sm:text-base font-bold text-zinc-100 tabular-nums whitespace-nowrap">{formatRp(savings.target)}</span>
           </div>
           <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
-            <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Remaining</span>
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">{t('common.remaining')}</span>
             <span className="text-sm sm:text-base font-bold text-zinc-300 tabular-nums whitespace-nowrap">{formatRp(savings.remaining)}</span>
           </div>
         </div>
 
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs">
-            <span className="text-zinc-400">Funding Progress</span>
+            <span className="text-zinc-400">{t('wedding.fundingProgress')}</span>
             <span className="font-semibold text-zinc-100 tabular-nums">{savings.progressPct}%</span>
           </div>
           <div className="h-2 w-full rounded-full bg-white/[0.07] overflow-hidden">
@@ -404,7 +431,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
         {savings.monthlyRequired > 0 && (
           <div className="rounded-xl p-3.5 bg-white/[0.03] border border-white/[0.07] space-y-2.5 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-zinc-400">Monthly Target Needed</span>
+              <span className="text-zinc-400">{t('wedding.monthlyNeeded')}</span>
               <span className="text-sm font-bold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
                 {formatRp(savings.monthlyRequired)} / mo
               </span>
@@ -424,7 +451,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
 
         <div className="flex justify-end">
           <Link to="/finance" className="text-xs font-semibold hover:underline" style={{ color: 'var(--color-accent)' }}>
-            Open Finance Goals to Deposit →
+            {t('wedding.openFinanceGoals')}
           </Link>
         </div>
       </div>
@@ -436,12 +463,12 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           onClick={() => onSwitchTab('seserahan')}
           className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
         >
-          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Seserahan</span>
+          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">{t('wedding.tabSeserahan')}</span>
           <p className="text-2xl font-bold text-zinc-100 mt-1 tabular-nums">
             {overview.seserahanSummary?.boughtOrWrapped || 0}/{overview.seserahanSummary?.totalItems || 0}
           </p>
           <p className="text-xs text-zinc-400 mt-0.5 truncate tabular-nums">
-            Plan {formatRp(overview.seserahanSummary?.totalEstimated || 0)}
+            {t('common.planned')} {formatRp(overview.seserahanSummary?.totalEstimated || 0)}
           </p>
         </button>
 
@@ -450,11 +477,11 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           onClick={() => onSwitchTab('checklist')}
           className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
         >
-          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Checklist</span>
+          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">{t('wedding.tabChecklist')}</span>
           <p className="text-2xl font-bold text-zinc-100 mt-1 tabular-nums">
             {tasksSummary.completed}/{tasksSummary.total}
           </p>
-          <p className="text-xs text-zinc-400 mt-0.5">{tasksSummary.progressPct}% completed</p>
+          <p className="text-xs text-zinc-400 mt-0.5">{tasksSummary.progressPct}%</p>
         </button>
 
         <button
@@ -462,10 +489,10 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           onClick={() => onSwitchTab('vendors')}
           className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
         >
-          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Vendors Paid</span>
+          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">{t('wedding.vendorsPaid')}</span>
           <p className="text-lg font-bold text-zinc-100 mt-1.5 truncate tabular-nums">{formatRp(vendorsSummary.paid)}</p>
           <p className="text-xs text-zinc-400 mt-0.5 truncate tabular-nums">
-            of {formatRp(vendorsSummary.committed)} committed
+            / {formatRp(vendorsSummary.committed)}
           </p>
         </button>
 
@@ -474,12 +501,12 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           onClick={() => onSwitchTab('guests')}
           className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
         >
-          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Guests (Pax)</span>
+          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">{t('wedding.guestsPax')}</span>
           <p className="text-2xl font-bold text-zinc-100 mt-1 tabular-nums">{guestsSummary.totalPax}</p>
           <p className="text-xs text-zinc-400 mt-0.5 truncate tabular-nums">
             {guestsSummary.estimatedCateringCost > 0
               ? `Est. ${formatRp(guestsSummary.estimatedCateringCost)}`
-              : `${guestsSummary.confirmedPax} confirmed`}
+              : `${guestsSummary.confirmedPax} ${t('guests.confirmed').toLowerCase()}`}
           </p>
         </button>
       </div>
@@ -487,13 +514,13 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
       {/* Upcoming Deadlines */}
       <div className="app-card p-5 space-y-3">
         <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
-          <h3 className="text-sm font-bold text-zinc-100">Upcoming Deadlines</h3>
+          <h3 className="text-sm font-bold text-zinc-100">{t('wedding.upcomingDeadlines')}</h3>
           <span className="text-[11px] text-zinc-500">{upcomingDeadlines.length} items</span>
         </div>
 
         {upcomingDeadlines.length === 0 ? (
           <p className="text-xs text-zinc-500 py-4 text-center">
-            No upcoming due dates yet. Add due dates to your checklist tasks or vendor payments.
+            {t('wedding.noDeadlines')}
           </p>
         ) : (
           <div className="divide-y divide-white/[0.06]">
@@ -521,6 +548,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
 /* ─────────────────────────── CHECKLIST TAB ─────────────────────────── */
 function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
   const { toast, confirm } = useUi();
+  const t = useT();
   const [stageFilter, setStageFilter] = useState('all');
   const [showAdd, setShowAdd] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -529,7 +557,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
     title: '', stage: '6-3m', category: 'Vendor', assigned_to: 'together', due_date: '', notes: ''
   });
 
-  const filtered = tasks.filter(t => stageFilter === 'all' || t.stage === stageFilter);
+  const filtered = tasks.filter(task => stageFilter === 'all' || task.stage === stageFilter);
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -592,7 +620,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
     const ok = await confirm({
       title: 'Delete this checklist task?',
       message: 'This task will be removed from your wedding checklist.',
-      confirmText: 'Delete',
+      confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
@@ -605,7 +633,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
     }
   };
 
-  const hasLamaranTasks = tasks.some(t => t.stage === 'lamaran');
+  const hasLamaranTasks = tasks.some(task => task.stage === 'lamaran');
 
   const handleSeedLamaran = async () => {
     setSeeding(true);
@@ -631,7 +659,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
               onClick={() => setStageFilter(st)}
               className={`chip ${stageFilter === st ? 'chip-active' : ''}`}
             >
-              {st === 'all' ? 'All Stages' : STAGE_LABELS[st]}
+              {st === 'all' ? t('checklist.allStages') : STAGE_LABELS[st]}
             </button>
           ))}
         </div>
@@ -651,7 +679,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
             onClick={() => setShowAdd(!showAdd)}
             className="btn-primary text-xs py-2 px-3.5"
           >
-            {showAdd ? 'Close' : '+ Add Task'}
+            {showAdd ? t('common.close') : t('checklist.addTask')}
           </button>
         </div>
       </div>
@@ -684,7 +712,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
               className="input-field text-xs"
             />
           </div>
-          <button type="submit" className="btn-primary w-full text-xs">Save Task</button>
+          <button type="submit" className="btn-primary w-full text-xs">{t('common.save')}</button>
         </form>
       )}
 
@@ -696,7 +724,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
             Start quickly with a practical Indonesian wedding template (KUA, Mahar, Seserahan, Vendor, Undangan) or add your own tasks.
           </p>
           <button type="button" onClick={handleSeed} disabled={seeding} className="btn-primary text-xs">
-            {seeding ? 'Loading...' : '✨ Load Starter Checklist (15 Tasks)'}
+            {seeding ? t('common.loading') : '✨ Load Starter Checklist (15 Tasks)'}
           </button>
         </div>
       ) : (
@@ -739,7 +767,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
                   onClick={() => setEditingTask({ ...task, due_date: task.due_date || '', notes: task.notes || '' })}
                   className="p-2 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10 transition-colors text-xs"
                   aria-label="Edit task"
-                  title="Edit task"
+                  title={t('common.edit')}
                 >
                   ✎
                 </button>
@@ -748,7 +776,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
                   onClick={() => handleDelete(task.id)}
                   className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors text-xs"
                   aria-label="Delete task"
-                  title="Delete task"
+                  title={t('common.delete')}
                 >
                   ✕
                 </button>
@@ -762,11 +790,11 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
       )}
 
       {/* Edit Task Modal */}
-      {editingTask && (
+      {editingTask && createPortal(
         <div className="modal-overlay" onClick={() => setEditingTask(null)}>
           <div className="modal-sheet space-y-3.5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
-              <h3 className="font-bold text-sm text-zinc-100">Edit Checklist Task</h3>
+              <h3 className="font-bold text-sm text-zinc-100">{t('common.edit')} Checklist</h3>
               <button type="button" onClick={() => setEditingTask(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
             </div>
             <form onSubmit={handleSaveEdit} className="space-y-3">
@@ -798,17 +826,18 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
               <textarea
                 value={editingTask.notes}
                 onChange={(e) => setEditingTask({ ...editingTask, notes: e.target.value })}
-                placeholder="Notes (optional)"
+                placeholder={`${t('common.notes')} (${t('common.optional')})`}
                 rows={2}
                 className="input-field text-xs resize-none"
               />
               <div className="flex gap-2">
-                <button type="button" onClick={() => setEditingTask(null)} className="btn-secondary flex-1 text-xs">Cancel</button>
-                <button type="submit" className="btn-primary flex-1 text-xs">Save Changes</button>
+                <button type="button" onClick={() => setEditingTask(null)} className="btn-secondary flex-1 text-xs">{t('common.cancel')}</button>
+                <button type="submit" className="btn-primary flex-1 text-xs">{t('common.saveChanges')}</button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -817,13 +846,31 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
 /* ─────────────────────────── VENDORS TAB ─────────────────────────── */
 function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
   const { toast, confirm } = useUi();
+  const t = useT();
+  const [viewMode, setViewMode] = useState('list'); // 'list' | 'compare'
+  const [compareCategory, setCompareCategory] = useState('auto');
   const [showAdd, setShowAdd] = useState(false);
   const [editingVendor, setEditingVendor] = useState(null);
   const [payingVendorId, setPayingVendorId] = useState(null);
   const [payAmount, setPayAmount] = useState('');
   const [syncToFinance, setSyncToFinance] = useState(false);
+  const [sendingReminders, setSendingReminders] = useState(false);
+  const [pickingId, setPickingId] = useState(null);
   const [form, setForm] = useState({
-    name: '', category: 'Venue', status: 'shortlist', total_price: '', paid_amount: '', due_date: '', contact_info: '', link: '', notes: ''
+    name: '',
+    category: 'Venue',
+    event_phase: 'wedding',
+    status: 'shortlist',
+    total_price: '',
+    paid_amount: '',
+    pax_included: '',
+    rating: 0,
+    due_date: '',
+    contact_info: '',
+    link: '',
+    pros: '',
+    cons: '',
+    notes: ''
   });
 
   const activeVendors = vendors.filter(v => v.status !== 'cancelled');
@@ -832,6 +879,92 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
   const totalPaid = booked.reduce((s, v) => s + Number(v.paid_amount || 0), 0);
   const totalRemaining = Math.max(0, totalCommitted - totalPaid);
 
+  // Detect unpaid booked/dp_paid vendors due within 7 days (or recently overdue)
+  const dueSoonVendors = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return activeVendors
+      .filter((v) => {
+        if (!['booked', 'dp_paid'].includes(v.status) || !v.due_date) return false;
+        const left = Number(v.total_price || 0) - Number(v.paid_amount || 0);
+        if (left <= 0) return false;
+        const due = new Date(`${v.due_date}T00:00:00`);
+        if (Number.isNaN(due.getTime())) return false;
+        const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+        return diffDays <= 7 && diffDays >= -7;
+      })
+      .map((v) => {
+        const due = new Date(`${v.due_date}T00:00:00`);
+        const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+        return { ...v, diffDays, remaining: Math.max(0, Number(v.total_price || 0) - Number(v.paid_amount || 0)) };
+      })
+      .sort((a, b) => a.diffDays - b.diffDays);
+  }, [activeVendors]);
+
+  // Categories available in Compare mode
+  const availableCategories = useMemo(() => {
+    const counts = {};
+    activeVendors.forEach((v) => {
+      counts[v.category] = (counts[v.category] || 0) + 1;
+    });
+    return Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([cat, count]) => ({ cat, count }));
+  }, [activeVendors]);
+
+  const effectiveCompareCategory = useMemo(() => {
+    if (compareCategory !== 'auto') return compareCategory;
+    const multi = availableCategories.find((c) => c.count >= 2);
+    return multi ? multi.cat : (availableCategories[0]?.cat || 'all');
+  }, [compareCategory, availableCategories]);
+
+  const compareVendors = useMemo(() => {
+    const list = effectiveCompareCategory === 'all'
+      ? activeVendors
+      : activeVendors.filter((v) => v.category === effectiveCompareCategory);
+    return [...list].sort((a, b) => {
+      const ra = Number(a.rating || 0);
+      const rb = Number(b.rating || 0);
+      if (rb !== ra) return rb - ra;
+      return Number(a.total_price || 0) - Number(b.total_price || 0);
+    });
+  }, [activeVendors, effectiveCompareCategory]);
+
+  const lowestComparePrice = useMemo(() => {
+    const priced = compareVendors.map((v) => Number(v.total_price || 0)).filter((p) => p > 0);
+    return priced.length >= 2 ? Math.min(...priced) : null;
+  }, [compareVendors]);
+
+  const handleTriggerReminders = async () => {
+    setSendingReminders(true);
+    try {
+      const res = await apiPost('/api/wedding/vendors/check-reminders', {});
+      if (res?.triggeredCount > 0) {
+        toast.success(`Sent ${res.triggeredCount} payment reminder(s) to both of you!`);
+      } else {
+        toast.info('All due-soon payment reminders are already up to date.');
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSendingReminders(false);
+    }
+  };
+
+  const handlePickAndBook = async (vendor) => {
+    setPickingId(vendor.id);
+    try {
+      await apiPut(`/api/wedding/vendors/${vendor.id}`, { status: 'booked' });
+      toast.success(`"${vendor.name}" marked as Booked!`);
+      if (onCelebrate) onCelebrate();
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setPickingId(null);
+    }
+  };
+
   const handleAdd = async (e) => {
     e.preventDefault();
     if (!form.name.trim()) return;
@@ -839,9 +972,15 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
       await apiPost('/api/wedding/vendors', {
         ...form,
         total_price: parseInt(form.total_price || '0', 10) || 0,
-        paid_amount: parseInt(form.paid_amount || '0', 10) || 0
+        paid_amount: parseInt(form.paid_amount || '0', 10) || 0,
+        pax_included: parseInt(form.pax_included || '0', 10) || 0,
+        rating: Number(form.rating || 0)
       });
-      setForm({ name: '', category: 'Venue', status: 'shortlist', total_price: '', paid_amount: '', due_date: '', contact_info: '', link: '', notes: '' });
+      setForm({
+        name: '', category: 'Venue', event_phase: 'wedding', status: 'shortlist',
+        total_price: '', paid_amount: '', pax_included: '', rating: 0,
+        due_date: '', contact_info: '', link: '', pros: '', cons: '', notes: ''
+      });
       setShowAdd(false);
       toast.success('Vendor added');
       await onRefresh();
@@ -857,12 +996,17 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
       await apiPut(`/api/wedding/vendors/${editingVendor.id}`, {
         name: editingVendor.name.trim(),
         category: editingVendor.category,
+        event_phase: editingVendor.event_phase || 'wedding',
         status: editingVendor.status,
         total_price: parseInt(editingVendor.total_price || '0', 10) || 0,
         paid_amount: parseInt(editingVendor.paid_amount || '0', 10) || 0,
+        pax_included: parseInt(editingVendor.pax_included || '0', 10) || 0,
+        rating: Number(editingVendor.rating || 0),
         due_date: editingVendor.due_date || null,
         contact_info: editingVendor.contact_info || null,
         link: editingVendor.link || null,
+        pros: editingVendor.pros || null,
+        cons: editingVendor.cons || null,
         notes: editingVendor.notes || null
       });
       setEditingVendor(null);
@@ -900,7 +1044,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
     const ok = await confirm({
       title: 'Remove this vendor?',
       message: 'This vendor and its payment record will be deleted.',
-      confirmText: 'Remove',
+      confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
@@ -913,36 +1057,133 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
     }
   };
 
+  const renderStars = (rating, onChange = null) => {
+    const r = Number(rating || 0);
+    return (
+      <div className="inline-flex items-center gap-0.5">
+        {[1, 2, 3, 4, 5].map((n) => (
+          onChange ? (
+            <button
+              key={n}
+              type="button"
+              onClick={() => onChange(r === n ? 0 : n)}
+              className="p-0.5 transition-transform active:scale-90"
+              aria-label={`Rate ${n}`}
+            >
+              <Star
+                className={`w-4 h-4 ${n <= r ? 'text-amber-400' : 'text-zinc-600'}`}
+                fill={n <= r ? 'currentColor' : 'none'}
+              />
+            </button>
+          ) : (
+            <Star
+              key={n}
+              className={`w-3 h-3 ${n <= r ? 'text-amber-400' : 'text-zinc-700'}`}
+              fill={n <= r ? 'currentColor' : 'none'}
+            />
+          )
+        ))}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4">
+      {/* KPI Summary */}
       <div className="app-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 text-xs">
         <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start gap-1.5 min-w-0 overflow-hidden">
           <div className="min-w-0">
-            <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Committed</span>
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">{t('vendor.committed')}</span>
             {targetBudget > 0 && (
               <span className={`text-[10px] block tabular-nums ${totalCommitted > targetBudget ? 'text-rose-400' : 'text-zinc-500'}`}>
-                of {formatRp(targetBudget)}
+                / {formatRp(targetBudget)}
               </span>
             )}
           </div>
           <span className="text-sm sm:text-base font-bold text-zinc-100 tabular-nums whitespace-nowrap">{formatRp(totalCommitted)}</span>
         </div>
         <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start gap-1.5 min-w-0 overflow-hidden">
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Paid (DP/Full)</span>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">{t('vendor.paidDp')}</span>
           <span className="text-sm sm:text-base font-bold text-emerald-400 tabular-nums whitespace-nowrap">{formatRp(totalPaid)}</span>
         </div>
         <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start gap-1.5 min-w-0 overflow-hidden">
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Remaining</span>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">{t('common.remaining')}</span>
           <span className="text-sm sm:text-base font-bold text-amber-300 tabular-nums whitespace-nowrap">{formatRp(totalRemaining)}</span>
         </div>
       </div>
 
-      <div className="flex justify-end">
+      {/* Due-Soon Payment Alert Banner */}
+      {dueSoonVendors.length > 0 && (
+        <div className="rounded-2xl p-4 border border-amber-400/30 bg-amber-500/[0.08] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-amber-300">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span className="text-xs font-bold">{t('vendor.dueSoonTitle')}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleTriggerReminders}
+              disabled={sendingReminders}
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 border border-amber-400/30 transition-all disabled:opacity-50"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>{sendingReminders ? t('common.loading') : t('vendor.sendReminders')}</span>
+            </button>
+          </div>
+          <div className="divide-y divide-amber-400/15">
+            {dueSoonVendors.map((v) => (
+              <div key={v.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <span className="font-semibold text-zinc-100">{v.name}</span>
+                  <span className="text-zinc-400 ml-1.5">({v.category})</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-bold text-amber-300 tabular-nums whitespace-nowrap">{formatRp(v.remaining)}</span>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                    v.diffDays <= 1 ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-200'
+                  }`}>
+                    {v.diffDays < 0 ? `${Math.abs(v.diffDays)}d overdue` : v.diffDays === 0 ? 'Due Today' : `H-${v.diffDays}`}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Action Bar: View Toggle (List vs Compare) + Add Vendor */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex bg-[#141219] p-1 rounded-xl border border-white/[0.08] gap-1">
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+              viewMode === 'list' ? 'text-[#0b0a0e] font-semibold' : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+            style={viewMode === 'list' ? { background: 'var(--color-accent)' } : undefined}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span>{t('vendor.listView')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('compare')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+              viewMode === 'compare' ? 'text-[#0b0a0e] font-semibold' : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+            style={viewMode === 'compare' ? { background: 'var(--color-accent)' } : undefined}
+          >
+            <Columns2 className="w-3.5 h-3.5" />
+            <span>{t('vendor.compare')}</span>
+          </button>
+        </div>
+
         <button type="button" onClick={() => setShowAdd(!showAdd)} className="btn-primary text-xs py-2 px-3.5">
-          {showAdd ? 'Close' : '+ Add Vendor'}
+          {showAdd ? t('common.close') : t('vendor.addVendor')}
         </button>
       </div>
 
+      {/* Add Vendor Form */}
       {showAdd && (
         <form onSubmit={handleAdd} className="app-card p-4 space-y-3 animate-fade-in">
           <input
@@ -953,13 +1194,19 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
             className="input-field text-sm"
             required
           />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-field text-xs">
               {VENDOR_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <select value={form.event_phase} onChange={(e) => setForm({ ...form, event_phase: e.target.value })} className="input-field text-xs">
+              <option value="wedding">Wedding</option>
+              <option value="lamaran">Lamaran</option>
             </select>
             <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="input-field text-xs">
               {Object.entries(VENDOR_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <input
               type="number"
               value={form.total_price}
@@ -977,6 +1224,16 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
               min="0"
             />
             <input
+              type="number"
+              value={form.pax_included}
+              onChange={(e) => setForm({ ...form, pax_included: e.target.value })}
+              placeholder={`${t('vendor.paxIncluded')} (e.g. 500)`}
+              className="input-field text-xs"
+              min="0"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input
               type="date"
               value={form.due_date}
               onChange={(e) => setForm({ ...form, due_date: e.target.value })}
@@ -990,6 +1247,26 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
               className="input-field text-xs"
             />
           </div>
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07]">
+            <span className="text-xs text-zinc-400">{t('vendor.rating')}</span>
+            {renderStars(form.rating, (r) => setForm({ ...form, rating: r }))}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <textarea
+              value={form.pros}
+              onChange={(e) => setForm({ ...form, pros: e.target.value })}
+              placeholder={`${t('vendor.pros')} (e.g. Free photobooth, parkir luas)`}
+              rows={2}
+              className="input-field text-xs resize-none"
+            />
+            <textarea
+              value={form.cons}
+              onChange={(e) => setForm({ ...form, cons: e.target.value })}
+              placeholder={`${t('vendor.cons')} (e.g. Charge listrik 2jt, max jam 10)`}
+              rows={2}
+              className="input-field text-xs resize-none"
+            />
+          </div>
           <input
             type="url"
             value={form.link}
@@ -997,7 +1274,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
             placeholder="Instagram / Website link (optional)"
             className="input-field text-xs"
           />
-          <button type="submit" className="btn-primary w-full text-xs">Save Vendor</button>
+          <button type="submit" className="btn-primary w-full text-xs">{t('common.save')}</button>
         </form>
       )}
 
@@ -1005,14 +1282,183 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
         <div className="app-card p-8 text-center space-y-2">
           <div className="text-3xl">🏛️</div>
           <p className="text-sm font-semibold text-zinc-200">No vendors added yet</p>
-          <p className="text-xs text-zinc-500">Shortlist venues, catering, MUA, or photographers and track DP & pelunasan.</p>
+          <p className="text-xs text-zinc-500">Shortlist venues, catering, MUA, or photographers and compare pros, cons & price per pax.</p>
+        </div>
+      ) : viewMode === 'compare' ? (
+        /* ─────────── COMPARE SHORTLIST MATRIX ─────────── */
+        <div className="space-y-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1">
+            <button
+              type="button"
+              onClick={() => setCompareCategory('all')}
+              className={`chip ${effectiveCompareCategory === 'all' ? 'chip-active' : ''}`}
+            >
+              {t('common.all')} ({activeVendors.length})
+            </button>
+            {availableCategories.map(({ cat, count }) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCompareCategory(cat)}
+                className={`chip ${effectiveCompareCategory === cat ? 'chip-active' : ''}`}
+              >
+                {cat} ({count})
+              </button>
+            ))}
+          </div>
+
+          {compareVendors.length < 2 ? (
+            <div className="app-card p-6 text-center space-y-2">
+              <Columns2 className="w-7 h-7 mx-auto text-zinc-500" />
+              <p className="text-xs text-zinc-400">{t('vendor.noCompare')}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {compareVendors.map((v) => {
+                const st = VENDOR_STATUS_LABELS[v.status] || VENDOR_STATUS_LABELS.shortlist;
+                const total = Number(v.total_price || 0);
+                const pax = Number(v.pax_included || 0);
+                const pricePerPax = total > 0 && pax > 0 ? Math.round(total / pax) : 0;
+                const isLowest = lowestComparePrice !== null && total === lowestComparePrice;
+
+                return (
+                  <div
+                    key={v.id}
+                    className={`app-card p-4 flex flex-col justify-between gap-3 ${
+                      v.status === 'booked' || v.status === 'dp_paid' || v.status === 'paid_off'
+                        ? 'border-emerald-500/30'
+                        : ''
+                    }`}
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${st.cls}`}>
+                              {st.label}
+                            </span>
+                            {isLowest && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
+                                Lowest Price
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="font-bold text-sm text-zinc-100 mt-1.5 break-words">{v.name}</h4>
+                          <p className="text-[11px] text-zinc-500">{v.category} · {v.event_phase === 'lamaran' ? 'Lamaran' : 'Wedding'}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingVendor({
+                              ...v,
+                              event_phase: v.event_phase || 'wedding',
+                              total_price: String(v.total_price || ''),
+                              paid_amount: String(v.paid_amount || ''),
+                              pax_included: String(v.pax_included || ''),
+                              rating: Number(v.rating || 0),
+                              due_date: v.due_date || '',
+                              contact_info: v.contact_info || '',
+                              link: v.link || '',
+                              pros: v.pros || '',
+                              cons: v.cons || '',
+                              notes: v.notes || ''
+                            })
+                          }
+                          className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10 text-xs shrink-0"
+                          title={t('common.edit')}
+                        >
+                          ✎
+                        </button>
+                      </div>
+
+                      {/* Price & Price/Pax Block */}
+                      <div className="rounded-xl p-3 bg-white/[0.03] border border-white/[0.06] space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="text-zinc-500">{t('common.total')}</span>
+                          <span className="font-bold text-zinc-100 tabular-nums whitespace-nowrap">
+                            {total > 0 ? formatRp(total) : '—'}
+                          </span>
+                        </div>
+                        {pax > 0 && (
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="text-zinc-500">{t('vendor.paxIncluded')}</span>
+                            <span className="font-semibold text-zinc-200 tabular-nums">{pax} pax</span>
+                          </div>
+                        )}
+                        {pricePerPax > 0 && (
+                          <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-white/[0.06]">
+                            <span className="text-zinc-400">{t('vendor.pricePerPax')}</span>
+                            <span className="font-bold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
+                              {formatRp(pricePerPax)}/pax
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Star Rating */}
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-zinc-500">{t('vendor.rating')}</span>
+                        {renderStars(v.rating)}
+                      </div>
+
+                      {/* Pros & Cons */}
+                      <div className="space-y-2 text-xs">
+                        <div className="rounded-xl p-2.5 bg-emerald-500/[0.07] border border-emerald-500/20">
+                          <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300 mb-1">
+                            <ThumbsUp className="w-3 h-3" />
+                            <span>{t('vendor.pros')}</span>
+                          </div>
+                          <p className="text-zinc-300 text-[11px] whitespace-pre-line">{v.pros || '—'}</p>
+                        </div>
+                        <div className="rounded-xl p-2.5 bg-rose-500/[0.07] border border-rose-500/20">
+                          <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-rose-300 mb-1">
+                            <ThumbsDown className="w-3 h-3" />
+                            <span>{t('vendor.cons')}</span>
+                          </div>
+                          <p className="text-zinc-300 text-[11px] whitespace-pre-line">{v.cons || '—'}</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Footer Action */}
+                    <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
+                      {v.link ? (
+                        <a href={v.link} target="_blank" rel="noopener noreferrer" className="text-[11px] text-sky-400 hover:underline">
+                          Link ↗
+                        </a>
+                      ) : <span />}
+                      {v.status === 'shortlist' ? (
+                        <button
+                          type="button"
+                          onClick={() => handlePickAndBook(v)}
+                          disabled={pickingId === v.id}
+                          className="btn-primary text-xs py-1.5 px-3"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{pickingId === v.id ? t('common.saving') : t('vendor.pickVendor')}</span>
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {st.label}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : (
+        /* ─────────── LIST VIEW ─────────── */
         <div className="space-y-3">
           {vendors.map(v => {
             const st = VENDOR_STATUS_LABELS[v.status] || VENDOR_STATUS_LABELS.shortlist;
             const total = Number(v.total_price || 0);
             const paid = Number(v.paid_amount || 0);
+            const pax = Number(v.pax_included || 0);
+            const pricePerPax = total > 0 && pax > 0 ? Math.round(total / pax) : 0;
             const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
             const left = Math.max(0, total - paid);
 
@@ -1025,11 +1471,37 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                       <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${st.cls}`}>
                         {st.label}
                       </span>
+                      {v.event_phase === 'lamaran' && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 font-medium">
+                          Lamaran
+                        </span>
+                      )}
+                      {Number(v.rating || 0) > 0 && renderStars(v.rating)}
                     </div>
                     <p className="text-xs text-zinc-500 mt-0.5">
-                      {v.category}{v.contact_info ? ` · ${v.contact_info}` : ''}{v.due_date ? ` · Due ${v.due_date}` : ''}
+                      {v.category}
+                      {pax > 0 ? ` · ${pax} pax` : ''}
+                      {pricePerPax > 0 ? ` (${formatRp(pricePerPax)}/pax)` : ''}
+                      {v.contact_info ? ` · ${v.contact_info}` : ''}
+                      {v.due_date ? ` · Due ${v.due_date}` : ''}
                     </p>
                     {v.notes && <p className="text-xs text-zinc-400 mt-1">{v.notes}</p>}
+                    {(v.pros || v.cons) && (
+                      <div className="flex flex-wrap gap-2 mt-2 text-[11px]">
+                        {v.pros && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                            <ThumbsUp className="w-3 h-3 shrink-0" />
+                            <span className="truncate max-w-[220px]">{v.pros}</span>
+                          </span>
+                        )}
+                        {v.cons && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/20">
+                            <ThumbsDown className="w-3 h-3 shrink-0" />
+                            <span className="truncate max-w-[220px]">{v.cons}</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -1037,17 +1509,22 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                       onClick={() =>
                         setEditingVendor({
                           ...v,
+                          event_phase: v.event_phase || 'wedding',
                           total_price: String(v.total_price || ''),
                           paid_amount: String(v.paid_amount || ''),
+                          pax_included: String(v.pax_included || ''),
+                          rating: Number(v.rating || 0),
                           due_date: v.due_date || '',
                           contact_info: v.contact_info || '',
                           link: v.link || '',
+                          pros: v.pros || '',
+                          cons: v.cons || '',
                           notes: v.notes || ''
                         })
                       }
                       className="p-2 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10 text-xs"
                       aria-label="Edit vendor"
-                      title="Edit vendor"
+                      title={t('common.edit')}
                     >
                       ✎
                     </button>
@@ -1056,7 +1533,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                       onClick={() => handleDelete(v.id)}
                       className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 text-xs"
                       aria-label="Delete vendor"
-                      title="Delete vendor"
+                      title={t('common.delete')}
                     >
                       ✕
                     </button>
@@ -1065,9 +1542,9 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
 
                 {total > 0 && (
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-zinc-400">Paid {formatRp(paid)} / {formatRp(total)}</span>
-                      <span className="font-semibold text-zinc-200">{pct}%</span>
+                    <div className="flex justify-between text-xs gap-2">
+                      <span className="text-zinc-400 tabular-nums truncate">Paid {formatRp(paid)} / {formatRp(total)}</span>
+                      <span className="font-semibold text-zinc-200 tabular-nums shrink-0">{pct}%</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
                       <div
@@ -1090,13 +1567,23 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                         + Record Payment
                       </button>
                     )}
+                    {v.status === 'shortlist' && (
+                      <button
+                        type="button"
+                        onClick={() => handlePickAndBook(v)}
+                        disabled={pickingId === v.id}
+                        className="text-emerald-400 font-semibold hover:underline"
+                      >
+                        ✓ {t('vendor.pickVendor')}
+                      </button>
+                    )}
                     {v.link && (
                       <a href={v.link} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">
                         Open Link ↗
                       </a>
                     )}
                   </div>
-                  {left > 0 && <span className="text-[11px] text-amber-300 font-medium">{formatRp(left)} remaining</span>}
+                  {left > 0 && <span className="text-[11px] text-amber-300 font-medium tabular-nums whitespace-nowrap">{formatRp(left)} {t('common.remaining').toLowerCase()}</span>}
                 </div>
 
                 {payingVendorId === v.id && (
@@ -1111,7 +1598,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                         min="1"
                         required
                       />
-                      <button type="submit" className="btn-primary text-xs py-2 px-4 shrink-0">Save</button>
+                      <button type="submit" className="btn-primary text-xs py-2 px-4 shrink-0">{t('common.save')}</button>
                     </div>
                     <label className="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer select-none">
                       <input
@@ -1131,12 +1618,12 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
         </div>
       )}
 
-      {/* Edit Vendor Modal */}
-      {editingVendor && (
+      {/* Portaled Edit Vendor Modal */}
+      {editingVendor && createPortal(
         <div className="modal-overlay" onClick={() => setEditingVendor(null)}>
-          <div className="modal-sheet space-y-3.5" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-sheet space-y-3.5 max-h-[88vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
-              <h3 className="font-bold text-sm text-zinc-100">Edit Vendor</h3>
+              <h3 className="font-bold text-sm text-zinc-100">{t('common.edit')} Vendor</h3>
               <button type="button" onClick={() => setEditingVendor(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
             </div>
             <form onSubmit={handleSaveVendorEdit} className="space-y-3">
@@ -1147,13 +1634,19 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                 className="input-field text-sm"
                 required
               />
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-3 gap-2">
                 <select value={editingVendor.category} onChange={(e) => setEditingVendor({ ...editingVendor, category: e.target.value })} className="input-field text-xs">
                   {VENDOR_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <select value={editingVendor.event_phase || 'wedding'} onChange={(e) => setEditingVendor({ ...editingVendor, event_phase: e.target.value })} className="input-field text-xs">
+                  <option value="wedding">Wedding</option>
+                  <option value="lamaran">Lamaran</option>
                 </select>
                 <select value={editingVendor.status} onChange={(e) => setEditingVendor({ ...editingVendor, status: e.target.value })} className="input-field text-xs">
                   {Object.entries(VENDOR_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
                 <input
                   type="number"
                   value={editingVendor.total_price}
@@ -1171,11 +1664,41 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                   min="0"
                 />
                 <input
+                  type="number"
+                  value={editingVendor.pax_included}
+                  onChange={(e) => setEditingVendor({ ...editingVendor, pax_included: e.target.value })}
+                  placeholder={t('vendor.paxIncluded')}
+                  className="input-field text-xs"
+                  min="0"
+                />
+                <input
                   type="date"
                   value={editingVendor.due_date}
                   onChange={(e) => setEditingVendor({ ...editingVendor, due_date: e.target.value })}
                   className="input-field text-xs"
                 />
+              </div>
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07]">
+                <span className="text-xs text-zinc-400">{t('vendor.rating')}</span>
+                {renderStars(editingVendor.rating, (r) => setEditingVendor({ ...editingVendor, rating: r }))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <textarea
+                  value={editingVendor.pros}
+                  onChange={(e) => setEditingVendor({ ...editingVendor, pros: e.target.value })}
+                  placeholder={t('vendor.pros')}
+                  rows={2}
+                  className="input-field text-xs resize-none"
+                />
+                <textarea
+                  value={editingVendor.cons}
+                  onChange={(e) => setEditingVendor({ ...editingVendor, cons: e.target.value })}
+                  placeholder={t('vendor.cons')}
+                  rows={2}
+                  className="input-field text-xs resize-none"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input
                   type="text"
                   value={editingVendor.contact_info}
@@ -1183,28 +1706,29 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                   placeholder="Contact"
                   className="input-field text-xs"
                 />
+                <input
+                  type="url"
+                  value={editingVendor.link}
+                  onChange={(e) => setEditingVendor({ ...editingVendor, link: e.target.value })}
+                  placeholder="Website / Instagram URL"
+                  className="input-field text-xs"
+                />
               </div>
-              <input
-                type="url"
-                value={editingVendor.link}
-                onChange={(e) => setEditingVendor({ ...editingVendor, link: e.target.value })}
-                placeholder="Website / Instagram URL"
-                className="input-field text-xs"
-              />
               <textarea
                 value={editingVendor.notes}
                 onChange={(e) => setEditingVendor({ ...editingVendor, notes: e.target.value })}
-                placeholder="Notes (optional)"
+                placeholder={`${t('common.notes')} (${t('common.optional')})`}
                 rows={2}
                 className="input-field text-xs resize-none"
               />
               <div className="flex gap-2">
-                <button type="button" onClick={() => setEditingVendor(null)} className="btn-secondary flex-1 text-xs">Cancel</button>
-                <button type="submit" className="btn-primary flex-1 text-xs">Save Changes</button>
+                <button type="button" onClick={() => setEditingVendor(null)} className="btn-secondary flex-1 text-xs">{t('common.cancel')}</button>
+                <button type="submit" className="btn-primary flex-1 text-xs">{t('common.saveChanges')}</button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -1213,6 +1737,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
 /* ─────────────────────────── GUESTS TAB ─────────────────────────── */
 function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
   const { toast, confirm } = useUi();
+  const t = useT();
   const [sideFilter, setSideFilter] = useState('all');
   const [name, setName] = useState('');
   const [side, setSide] = useState('mutual');
@@ -1254,7 +1779,7 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
     const ok = await confirm({
       title: 'Remove guest?',
       message: 'This guest will be removed from your invitation list.',
-      confirmText: 'Remove',
+      confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
@@ -1271,16 +1796,16 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
     <div className="space-y-4">
       <div className="app-card p-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
         <div className="app-card-elevated p-3 min-w-0 overflow-hidden">
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Total Pax</span>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">{t('guests.totalPax')}</span>
           <span className="text-xl font-bold text-zinc-100 tabular-nums">{totalPax}</span>
           <span className="text-[10px] text-zinc-500 block">{guests.length} invites</span>
         </div>
         <div className="app-card-elevated p-3 min-w-0 overflow-hidden">
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Confirmed</span>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">{t('guests.confirmed')}</span>
           <span className="text-xl font-bold text-emerald-400 tabular-nums">{confirmedPax}</span>
         </div>
         <div className="app-card-elevated p-3 col-span-2 sm:col-span-1 flex items-center justify-between sm:block gap-2 min-w-0 overflow-hidden">
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block shrink-0">Est. Catering</span>
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block shrink-0">{t('guests.estCatering')}</span>
           {cateringCostPerPax > 0 ? (
             <span className="text-sm font-bold text-zinc-100 sm:block sm:mt-1 tabular-nums whitespace-nowrap">{formatRp(estCost)}</span>
           ) : (
@@ -1314,14 +1839,14 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
             className="input-field text-xs w-16 text-center"
             title="Number of pax"
           />
-          <button type="submit" className="btn-primary text-xs px-4 shrink-0">Add</button>
+          <button type="submit" className="btn-primary text-xs px-4 shrink-0">{t('common.add')}</button>
         </div>
       </form>
 
       <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
         {['all', 'groom', 'bride', 'mutual', 'family', 'work'].map(s => (
           <button key={s} type="button" onClick={() => setSideFilter(s)} className={`chip ${sideFilter === s ? 'chip-active' : ''}`}>
-            {s === 'all' ? 'All Sides' : SIDE_LABELS[s]}
+            {s === 'all' ? t('guests.allSides') : SIDE_LABELS[s]}
           </button>
         ))}
       </div>

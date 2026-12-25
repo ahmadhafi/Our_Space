@@ -813,7 +813,7 @@ export default function FinancePage() {
       <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">{t('finance.title')}</h1>
-          <p className="text-xs text-zinc-500">Cashflow, investments & wedding roadmap</p>
+          <p className="text-xs text-zinc-500">{t('finance.subtitle')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -832,7 +832,7 @@ export default function FinancePage() {
             className="btn-secondary text-xs py-2 px-3"
           >
             <Camera className="w-3.5 h-3.5" />
-            <span>Scan</span>
+            <span>{t('finance.scan')}</span>
           </button>
 
           <button
@@ -841,7 +841,7 @@ export default function FinancePage() {
             className="btn-primary text-xs py-2 px-3.5"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>New Entry</span>
+            <span>{t('budget.addEntry')}</span>
           </button>
         </div>
       </div>
@@ -870,7 +870,7 @@ export default function FinancePage() {
             {[
               { id: 'personal', label: 'Personal' },
               { id: 'shared', label: 'Shared' },
-              { id: 'all', label: 'All' }
+              { id: 'all', label: t('common.all') }
             ].map((v) => (
               <button
                 key={v.id}
@@ -893,13 +893,13 @@ export default function FinancePage() {
         {/* Proportional 3-Metric Summary Row */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5 pt-3 border-t border-white/[0.07] text-xs">
           <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">Income</span>
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">{t('budget.income')}</span>
             <span className="font-bold text-emerald-400 text-sm tabular-nums whitespace-nowrap">
               {displayAmount(data?.summary?.totalIncome || 0)}
             </span>
           </div>
           <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">Expense</span>
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">{t('budget.expense')}</span>
             <span className="font-bold text-rose-400 text-sm tabular-nums whitespace-nowrap">
               {displayAmount(data?.summary?.totalExpense || 0)}
             </span>
@@ -909,7 +909,7 @@ export default function FinancePage() {
             onClick={() => setActiveTab('investments')}
             className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 text-left hover:border-white/20 transition-colors min-w-0 overflow-hidden"
           >
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">Invested</span>
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">{t('finance.tabInvestments')}</span>
             <span className="font-bold text-sm tabular-nums whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
               {displayAmount(investmentsData?.summary?.totalValue || 0)}
             </span>
@@ -959,10 +959,10 @@ export default function FinancePage() {
       {/* Segmented 4-Tab Navigation */}
       <div className="grid grid-cols-4 bg-[#141219] p-1 rounded-2xl border border-white/[0.08] gap-1 text-[11px] sm:text-xs font-medium">
         {[
-          { id: 'transactions', label: 'Transactions' },
-          { id: 'investments', label: 'Investments' },
-          { id: 'planning', label: 'Planning' },
-          { id: 'reports', label: 'AI Insights' }
+          { id: 'transactions', label: t('finance.tabHistory') },
+          { id: 'investments', label: t('finance.tabInvestments') },
+          { id: 'planning', label: t('finance.tabPlanning') },
+          { id: 'reports', label: t('finance.tabAnalytics') }
         ].map(tab => {
           const isActive = activeTab === tab.id;
           return (

@@ -67,7 +67,8 @@ router.get('/export/excel', async (req, res) => {
       guestsRes,
       seserahanRes,
       notesRes,
-      budgetItemsRes
+      budgetItemsRes,
+      rundownRes
     ] = await Promise.all([
       buildWeeklyReportData(db, 0),
       db.query(`
@@ -93,7 +94,8 @@ router.get('/export/excel', async (req, res) => {
       db.query('SELECT name, side, pax, invitation_status, notes FROM wedding_guests ORDER BY side ASC, name ASC'),
       db.query('SELECT event_phase, recipient, section, item_name, category, brand, quantity, estimated_price, actual_price, status, purchase_type, link, notes FROM wedding_seserahan ORDER BY event_phase ASC, recipient ASC, section ASC, id ASC'),
       db.query('SELECT note_type, event_phase, meeting_date, topic, attendees, location, decisions, content FROM wedding_notes ORDER BY is_pinned DESC, COALESCE(meeting_date, \'\') DESC, id DESC'),
-      db.query('SELECT event_phase, category, item_name, planned_amount, notes FROM wedding_budget_items ORDER BY event_phase ASC, sort_order ASC, id ASC')
+      db.query('SELECT event_phase, category, item_name, planned_amount, notes FROM wedding_budget_items ORDER BY event_phase ASC, sort_order ASC, id ASC'),
+      db.query('SELECT event_phase, start_time, end_time, title, pic, location, notes FROM wedding_rundown ORDER BY event_phase ASC, start_time ASC, id ASC')
     ]);
 
     const sheets = [
@@ -269,6 +271,19 @@ router.get('/export/excel', async (req, res) => {
           { header: 'Notes', key: 'content', width: 42 }
         ],
         rows: notesRes.rows
+      },
+      {
+        name: 'Event Rundown',
+        columns: [
+          { header: 'Phase', key: 'event_phase', width: 14 },
+          { header: 'Start', key: 'start_time', width: 10 },
+          { header: 'End', key: 'end_time', width: 10 },
+          { header: 'Activity', key: 'title', width: 36 },
+          { header: 'PIC', key: 'pic', width: 22 },
+          { header: 'Location', key: 'location', width: 20 },
+          { header: 'Notes', key: 'notes', width: 32 }
+        ],
+        rows: rundownRes.rows
       }
     ];
 

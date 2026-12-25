@@ -1,11 +1,14 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Plus, FolderPlus, Pencil, Trash2, X, Check, ExternalLink,
   Sparkles, Gift, ShoppingBag, MessageSquare, LayoutGrid, Table2,
-  Shirt, BookOpen, Droplets, Heart, Watch, Package, Store, Tag
+  Shirt, BookOpen, Droplets, Heart, Watch, Package, Store, Tag,
+  Camera, Wallet, CheckCircle2
 } from 'lucide-react';
 import { apiPost, apiPut, apiDelete } from '../hooks/useApi';
+import { compressImage } from '../hooks/useImageCompress';
+import { getMediaUrl } from '../utils/media';
 import { useUi } from './UiProvider';
 import { useT } from '../i18n';
 
@@ -42,8 +45,12 @@ function getCategoryIcon(name = '') {
 }
 
 export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate }) {
-  const { toast, confirm } = useUi();
+  const { toast, confirm, openLightbox } = useUi();
   const t = useT();
+  const photoInputRef = useRef(null);
+  const [photoTargetId, setPhotoTargetId] = useState(null);
+  const [uploadingPhotoId, setUploadingPhotoId] = useState(null);
+  const [syncingItemId, setSyncingItemId] = useState(null);
 
   const allItems = seserahanData?.items || [];
   const savedSections = seserahanData?.sections || [];
@@ -314,6 +321,49 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     await handleStatusChange(item, isDone ? 'planned' : 'bought');
   };
 
+  const handleSyncExpense = async (item) => {
+    setSyncingItemId(item.id);
+    try {
+      const res = await apiPost(`/api/wedding/seserahan/${item.id}/sync-expense`, {});
+      if (res?.alreadySynced) {
+        toast.info('Already recorded in Wedding Cashflow');
+      } else {
+        toast.success(`Recorded ${formatRp(res?.transaction?.amount || item.actual_price || item.estimated_price)} to Wedding Cashflow!`);
+        if (onCelebrate) onCelebrate();
+      }
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSyncingItemId(null);
+    }
+  };
+
+  const triggerPhotoUpload = (itemId) => {
+    setPhotoTargetId(itemId);
+    setTimeout(() => photoInputRef.current?.click(), 0);
+  };
+
+  const handlePhotoSelected = async (e) => {
+    const file = e.target.files?.[0];
+    if (e.target) e.target.value = '';
+    if (!file || !photoTargetId) return;
+    setUploadingPhotoId(photoTargetId);
+    try {
+      const compressed = await compressImage(file, 0.82, 1200);
+      const fd = new FormData();
+      fd.append('file', compressed, compressed.name || 'product.jpg');
+      await apiPost(`/api/wedding/seserahan/${photoTargetId}/photo`, fd);
+      toast.success('Photo saved!');
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setUploadingPhotoId(null);
+      setPhotoTargetId(null);
+    }
+  };
+
   const handleDeleteItem = async (item) => {
     const ok = await confirm({
       title: `${t('common.delete')} "${item.item_name}"?`,
@@ -357,6 +407,13 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
 
   return (
     <div className="space-y-4">
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handlePhotoSelected}
+        className="hidden"
+      />
       {/* Main Header + Controls */}
       <div className="app-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2.5 pb-3 border-b border-white/[0.07]">
@@ -895,6 +952,22 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                             {isDone && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                           </button>
 
+                          {/* Product Photo Thumbnail (if attached) */}
+                          {item.photo_url && (
+                            <button
+                              type="button"
+                              onClick={() => openLightbox(getMediaUrl(item.photo_url))}
+                              className="w-12 h-12 rounded-xl overflow-hidden border border-white/15 shrink-0 bg-black/40 hover:scale-105 transition-transform"
+                              title="View product photo"
+                            >
+                              <img
+                                src={getMediaUrl(item.photo_url)}
+                                alt={item.item_name}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                          )}
+
                           {/* Item Content */}
                           <div className="flex-1 min-w-0 space-y-1.5">
                             <div className="flex items-start justify-between gap-2">
@@ -917,6 +990,16 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                                 </div>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={uploadingPhotoId === item.id}
+                                  onClick={() => triggerPhotoUpload(item.id)}
+                                  className="p-1.5 rounded-lg text-zinc-500 hover:text-pink-300 hover:bg-pink-500/10 disabled:opacity-50"
+                                  aria-label={t('seserahan.addPhoto')}
+                                  title={item.photo_url ? t('seserahan.changePhoto') : t('seserahan.addPhoto')}
+                                >
+                                  <Camera className="w-3.5 h-3.5" />
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => openEditItemModal(item)}
@@ -944,7 +1027,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                               </p>
                             )}
 
-                            {/* Budget vs Realisasi + Inline Status Dropdown + Link/Offline */}
+                            {/* Budget vs Realisasi + Inline Status Dropdown + Link/Offline + 1-Tap Expense Sync */}
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-zinc-400 tabular-nums">
                                 <span>
@@ -958,6 +1041,24 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                               </div>
 
                               <div className="flex flex-wrap items-center gap-1.5">
+                                {item.synced_tx_id ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>{t('seserahan.syncedBadge')}</span>
+                                  </span>
+                                ) : (item.actual_price > 0 || isDone) && (item.actual_price > 0 || item.estimated_price > 0) ? (
+                                  <button
+                                    type="button"
+                                    disabled={syncingItemId === item.id}
+                                    onClick={() => handleSyncExpense(item)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-pink-500/15 text-pink-200 border border-pink-500/30 hover:bg-pink-500/25 transition-colors disabled:opacity-50"
+                                    title="Record to Wedding Cashflow"
+                                  >
+                                    <Wallet className="w-3 h-3" />
+                                    <span>{syncingItemId === item.id ? '...' : t('seserahan.syncExpense')}</span>
+                                  </button>
+                                ) : null}
+
                                 {item.purchase_type === 'offline' ? (
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-white/[0.07] text-zinc-300 border border-white/10">
                                     <Store className="w-3 h-3" />

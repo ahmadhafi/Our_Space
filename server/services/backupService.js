@@ -68,6 +68,8 @@ async function exportFullDatabaseSnapshot(db) {
     wedding_vendors: await safeQuery('SELECT * FROM wedding_vendors ORDER BY id ASC'),
     wedding_guests: await safeQuery('SELECT * FROM wedding_guests ORDER BY id ASC'),
     wedding_notes: await safeQuery('SELECT * FROM wedding_notes ORDER BY id ASC'),
+    wedding_moodboard: await safeQuery('SELECT * FROM wedding_moodboard ORDER BY id ASC'),
+    wedding_rundown: await safeQuery('SELECT * FROM wedding_rundown ORDER BY id ASC'),
     posts: await safeQuery('SELECT * FROM posts ORDER BY id ASC'),
     post_media: await safeQuery('SELECT * FROM post_media ORDER BY id ASC'),
     comments: await safeQuery('SELECT * FROM comments ORDER BY id ASC'),
@@ -221,6 +223,8 @@ async function restoreDatabaseSnapshot(db, snapshot) {
     await client.query('DELETE FROM wedding_seserahan');
     await client.query('DELETE FROM wedding_seserahan_sections');
     await client.query('DELETE FROM wedding_budget_items');
+    await client.query('DELETE FROM wedding_moodboard');
+    await client.query('DELETE FROM wedding_rundown');
     await client.query('DELETE FROM investments');
     await client.query('DELETE FROM finance_goal_contributions');
     await client.query('DELETE FROM finance_goals');
@@ -337,9 +341,13 @@ async function restoreDatabaseSnapshot(db, snapshot) {
     const vendorIdMap = new Map();
     for (const r of t.wedding_vendors || []) {
       const { rows } = await client.query(
-        `INSERT INTO wedding_vendors (name, category, event_phase, status, total_price, paid_amount, due_date, contact_info, link, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-        [r.name, r.category || 'Other', r.event_phase || 'wedding', r.status || 'shortlist', Number(r.total_price || 0), Number(r.paid_amount || 0), r.due_date || null, r.contact_info || '', r.link || '', r.notes || '']
+        `INSERT INTO wedding_vendors (name, category, event_phase, status, total_price, paid_amount, pax_included, rating, due_date, contact_info, link, pros, cons, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+        [
+          r.name, r.category || 'Other', r.event_phase || 'wedding', r.status || 'shortlist',
+          Number(r.total_price || 0), Number(r.paid_amount || 0), Number(r.pax_included || 0), Number(r.rating || 0),
+          r.due_date || null, r.contact_info || '', r.link || '', r.pros || '', r.cons || '', r.notes || ''
+        ]
       );
       vendorIdMap.set(Number(r.id), Number(rows[0].id));
     }
@@ -390,9 +398,9 @@ async function restoreDatabaseSnapshot(db, snapshot) {
       const sec = r.section || r.category || 'Seserahan';
       const pType = r.purchase_type === 'offline' ? 'offline' : 'online';
       await client.query(
-        `INSERT INTO wedding_seserahan (event_phase, recipient, section, item_name, category, brand, quantity, estimated_price, actual_price, status, purchase_type, link, notes, sort_order)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-        [phase, rec, sec, r.item_name, r.category || sec, r.brand || '', Number(r.quantity || 1), Number(r.estimated_price || 0), Number(r.actual_price || 0), r.status || 'planned', pType, r.link || '', r.notes || '', Number(r.sort_order || 0)]
+        `INSERT INTO wedding_seserahan (event_phase, recipient, section, item_name, category, brand, quantity, estimated_price, actual_price, status, purchase_type, link, photo_url, notes, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+        [phase, rec, sec, r.item_name, r.category || sec, r.brand || '', Number(r.quantity || 1), Number(r.estimated_price || 0), Number(r.actual_price || 0), r.status || 'planned', pType, r.link || '', r.photo_url || '', r.notes || '', Number(r.sort_order || 0)]
       );
     }
     restoredCounts.wedding_seserahan = (t.wedding_seserahan || []).length;
@@ -421,6 +429,27 @@ async function restoreDatabaseSnapshot(db, snapshot) {
       );
     }
     restoredCounts.wedding_notes = (t.wedding_notes || []).length;
+
+    // 13. Wedding Moodboard
+    for (const r of t.wedding_moodboard || []) {
+      await client.query(
+        `INSERT INTO wedding_moodboard (event_phase, category, title, image_url, palette_hex, notes, uploaded_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [r.event_phase === 'lamaran' ? 'lamaran' : 'wedding', r.category || 'Decor', r.title, r.image_url, r.palette_hex || '', r.notes || '', r.uploaded_by ? mapUserId(r.uploaded_by) : fallbackUserId]
+      );
+    }
+    restoredCounts.wedding_moodboard = (t.wedding_moodboard || []).length;
+
+    // 14. Wedding Rundown
+    for (const r of t.wedding_rundown || []) {
+      const ph = ['lamaran', 'akad', 'resepsi'].includes(r.event_phase) ? r.event_phase : 'lamaran';
+      await client.query(
+        `INSERT INTO wedding_rundown (event_phase, start_time, end_time, title, pic, location, notes, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [ph, r.start_time, r.end_time || '', r.title, r.pic || 'WO / Keluarga', r.location || '', r.notes || '', Number(r.sort_order || 0)]
+      );
+    }
+    restoredCounts.wedding_rundown = (t.wedding_rundown || []).length;
 
     await client.query('COMMIT');
     return { restoredCounts, safetyBackup: safetyBackup.filename };
@@ -758,6 +787,19 @@ function startSchedulers(getDbFn) {
         await sendWeeklyEmailDigest(db).catch((err) => {
           console.warn('[WeeklyDigest] Skipped auto email:', err.message);
         });
+      }
+
+      // 3. Daily Vendor Payment Due-Date Push Reminders (7-day & 1-day warnings)
+      if (state.lastVendorReminderDate !== todayWib) {
+        try {
+          const weddingRouter = require('../routes/wedding');
+          if (typeof weddingRouter.checkAndSendVendorPaymentReminders === 'function') {
+            await weddingRouter.checkAndSendVendorPaymentReminders(db);
+            saveSchedulerState({ lastVendorReminderDate: todayWib });
+          }
+        } catch (err) {
+          console.warn('[VendorReminder] Check note:', err.message);
+        }
       }
     } catch (err) {
       console.warn('[Scheduler] Check note:', err.message);

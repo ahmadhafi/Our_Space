@@ -116,13 +116,13 @@ export default function ActivityPage() {
       <div className="bg-[#1A1A1A] rounded-[2rem] p-4 sm:p-5 mb-4 border border-white/5">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
-            <label className="text-xs font-medium text-gray-500 mb-1 block">User</label>
+            <label className="text-xs font-medium text-gray-500 mb-1 block">{t('activity.user')}</label>
             <select
               value={filterUser}
               onChange={(e) => setFilterUser(e.target.value)}
               className="input-field text-sm py-2"
             >
-              <option value="">All Users</option>
+              <option value="">{t('common.all')}</option>
               {users.map(u => (
                 <option key={u.id} value={u.id}>{u.display_name || u.username}</option>
               ))}
@@ -130,13 +130,13 @@ export default function ActivityPage() {
           </div>
 
           <div>
-            <label className="text-xs font-medium text-gray-500 mb-1 block">Action</label>
+            <label className="text-xs font-medium text-gray-500 mb-1 block">{t('activity.action')}</label>
             <select
               value={filterAction}
               onChange={(e) => setFilterAction(e.target.value)}
               className="input-field text-sm py-2"
             >
-              <option value="">All Actions</option>
+              <option value="">{t('common.all')}</option>
               {actionTypes.map(type => (
                 <option key={type} value={type}>
                   {ACTION_LABELS[type]?.emoji} {ACTION_LABELS[type]?.label || type}
@@ -146,7 +146,7 @@ export default function ActivityPage() {
           </div>
 
           <div>
-            <label className="text-xs font-medium text-gray-500 mb-1 block">From</label>
+            <label className="text-xs font-medium text-gray-500 mb-1 block">{t('activity.from')}</label>
             <input
               type="date"
               value={filterStartDate}
@@ -156,7 +156,7 @@ export default function ActivityPage() {
           </div>
 
           <div>
-            <label className="text-xs font-medium text-gray-500 mb-1 block">To</label>
+            <label className="text-xs font-medium text-gray-500 mb-1 block">{t('activity.to')}</label>
             <input
               type="date"
               value={filterEndDate}

@@ -1222,7 +1222,153 @@ test('Our Space Full Application Test Suite', async (t) => {
     await getDb().query("UPDATE wedding_settings SET lamaran_budget = 0, lamaran_budget_mode = 'manual', wedding_budget_mode = 'manual'");
   });
 
-  await t.test('16. Logout', async () => {
+  await t.test('16. Wedding Super-App Upgrades (Seserahan Expense Sync & Photo, Moodboard, Rundown, Vendor Comparison & Due-Date Reminders)', async () => {
+    await getDb().query('DELETE FROM wedding_moodboard');
+    await getDb().query('DELETE FROM wedding_rundown');
+
+    // 1. Seserahan 1-tap Sync Expense & Product Photo Upload
+    const sesCreate = await request('POST', '/api/wedding/seserahan', {
+      body: {
+        event_phase: 'lamaran',
+        recipient: 'bride',
+        section: 'Makeup',
+        item_name: 'Cushion & Lip Tint',
+        brand: 'Wardah',
+        estimated_price: 450000,
+        actual_price: 0,
+        status: 'planned'
+      }
+    });
+    assert.equal(sesCreate.status, 201);
+    const sesId = sesCreate.data.item.id;
+
+    // 1-tap Sync to Wedding Ledger (should default actual_price to estimated_price and mark bought)
+    const syncRes1 = await request('POST', `/api/wedding/seserahan/${sesId}/sync-expense`, { body: {} });
+    assert.equal(syncRes1.status, 201, `Sync expense failed: ${JSON.stringify(syncRes1.data)}`);
+    assert.ok(!syncRes1.data.alreadySynced);
+    assert.ok(syncRes1.data.transaction?.id);
+    assert.equal(Number(syncRes1.data.transaction.amount), 450000);
+    assert.equal(syncRes1.data.item.synced_tx_id, syncRes1.data.transaction.id);
+    assert.equal(syncRes1.data.item.status, 'bought');
+
+    // Second sync call must be idempotent (no duplicate ledger entry)
+    const syncRes2 = await request('POST', `/api/wedding/seserahan/${sesId}/sync-expense`, { body: {} });
+    assert.equal(syncRes2.status, 200);
+    assert.equal(syncRes2.data.alreadySynced, true);
+
+    // Product photo upload & removal
+    const photoForm = new FormData();
+    photoForm.append('file', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'product.png');
+    const photoUpRes = await request('POST', `/api/wedding/seserahan/${sesId}/photo`, {
+      body: photoForm,
+      isFormData: true
+    });
+    assert.equal(photoUpRes.status, 201, `Photo upload failed: ${JSON.stringify(photoUpRes.data)}`);
+    assert.ok(photoUpRes.data.item.photo_url);
+
+    const photoDelRes = await request('DELETE', `/api/wedding/seserahan/${sesId}/photo`);
+    assert.equal(photoDelRes.status, 200);
+    assert.equal(photoDelRes.data.item.photo_url, '');
+
+    // 2. Wedding Moodboard CRUD
+    const moodForm = new FormData();
+    moodForm.append('image', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'inspo.png');
+    moodForm.append('event_phase', 'wedding');
+    moodForm.append('category', 'Decor');
+    moodForm.append('title', 'Sage Green Pelaminan');
+    moodForm.append('palette_hex', '#84a98c');
+    moodForm.append('notes', 'Soft floral arch');
+
+    const moodAdd = await request('POST', '/api/wedding/moodboard', {
+      body: moodForm,
+      isFormData: true
+    });
+    assert.equal(moodAdd.status, 201, `Moodboard add failed: ${JSON.stringify(moodAdd.data)}`);
+    const moodId = moodAdd.data.item.id;
+    assert.equal(moodAdd.data.item.palette_hex, '#84a98c');
+
+    const moodList = await request('GET', '/api/wedding/moodboard');
+    assert.equal(moodList.status, 200);
+    assert.ok(moodList.data.items.some((m) => m.id === moodId));
+
+    const moodDel = await request('DELETE', `/api/wedding/moodboard/${moodId}`);
+    assert.equal(moodDel.status, 200);
+
+    // 3. Wedding Rundown Seed & CRUD
+    const runSeed = await request('POST', '/api/wedding/rundown/seed-defaults', {
+      body: { event_phase: 'lamaran' }
+    });
+    assert.equal(runSeed.status, 201);
+    assert.ok(runSeed.data.count >= 5);
+
+    const runAdd = await request('POST', '/api/wedding/rundown', {
+      body: {
+        event_phase: 'akad',
+        start_time: '08:00',
+        end_time: '08:30',
+        title: 'Prosesi Ijab Qobul',
+        pic: 'Penghulu & Keluarga',
+        location: 'Masjid Utama',
+        notes: 'Siapkan mahar & cincin'
+      }
+    });
+    assert.equal(runAdd.status, 201);
+    const runId = runAdd.data.item.id;
+
+    const runUpd = await request('PUT', `/api/wedding/rundown/${runId}`, {
+      body: { title: 'Prosesi Ijab Qobul & Doa', end_time: '08:45' }
+    });
+    assert.equal(runUpd.status, 200);
+    assert.equal(runUpd.data.item.title, 'Prosesi Ijab Qobul & Doa');
+
+    const runList = await request('GET', '/api/wedding/rundown');
+    assert.equal(runList.status, 200);
+    assert.ok(runList.data.items.some((r) => r.id === runId));
+
+    const runDel = await request('DELETE', `/api/wedding/rundown/${runId}`);
+    assert.equal(runDel.status, 200);
+
+    // 4. Vendor Comparison fields & Payment Due-Date Reminders
+    const due3Days = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const venAdd = await request('POST', '/api/wedding/vendors', {
+      body: {
+        name: 'Sasono Ballroom',
+        category: 'Venue',
+        event_phase: 'wedding',
+        status: 'dp_paid',
+        total_price: 50000000,
+        paid_amount: 15000000,
+        pax_included: 500,
+        rating: 5,
+        pros: 'Parkir luas, AC dingin, free photobooth',
+        cons: 'Charge listrik 2jt',
+        due_date: due3Days
+      }
+    });
+    assert.equal(venAdd.status, 201, `Vendor add failed: ${JSON.stringify(venAdd.data)}`);
+    const venId = venAdd.data.vendor.id;
+    assert.equal(Number(venAdd.data.vendor.pax_included), 500);
+    assert.equal(Number(venAdd.data.vendor.rating), 5);
+    assert.equal(venAdd.data.vendor.pros, 'Parkir luas, AC dingin, free photobooth');
+
+    // Trigger due-date reminder check (should fire 7d reminder once, then 0 on repeat)
+    const rem1 = await request('POST', '/api/wedding/vendors/check-reminders', { body: {} });
+    assert.equal(rem1.status, 200);
+    assert.ok(rem1.data.triggeredCount >= 1, `Expected reminder to trigger, got: ${JSON.stringify(rem1.data)}`);
+
+    const rem2 = await request('POST', '/api/wedding/vendors/check-reminders', { body: {} });
+    assert.equal(rem2.status, 200);
+    assert.equal(rem2.data.triggeredCount, 0, 'Reminder should not spam on immediate retry');
+
+    // Cleanup test rows
+    await request('DELETE', `/api/wedding/vendors/${venId}`);
+    await request('DELETE', `/api/wedding/seserahan/${sesId}`);
+    await getDb().query('DELETE FROM wedding_transactions WHERE id = $1', [syncRes1.data.transaction.id]);
+    await getDb().query('DELETE FROM wedding_rundown');
+    await getDb().query('DELETE FROM wedding_moodboard');
+  });
+
+  await t.test('17. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

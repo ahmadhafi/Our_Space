@@ -337,6 +337,32 @@ async function initializeSchema(sql) {
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
       );
+
+      CREATE TABLE IF NOT EXISTS wedding_moodboard (
+        id SERIAL PRIMARY KEY,
+        event_phase TEXT NOT NULL DEFAULT 'wedding' CHECK(event_phase IN ('lamaran', 'wedding')),
+        category TEXT NOT NULL DEFAULT 'Decor',
+        title TEXT NOT NULL,
+        image_url TEXT NOT NULL,
+        palette_hex TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        uploaded_by INTEGER DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE SET NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wedding_rundown (
+        id SERIAL PRIMARY KEY,
+        event_phase TEXT NOT NULL DEFAULT 'wedding' CHECK(event_phase IN ('lamaran', 'akad', 'resepsi')),
+        start_time TEXT NOT NULL,
+        end_time TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        pic TEXT NOT NULL DEFAULT 'WO / Keluarga',
+        location TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
     `);
 
     // 2. Safe Index Creation
@@ -371,7 +397,9 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_wedding_tx_date ON wedding_transactions(date DESC)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_tx_phase ON wedding_transactions(event_phase, type)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_budget_items_phase ON wedding_budget_items(event_phase, sort_order)',
-      'CREATE INDEX IF NOT EXISTS idx_wedding_seserahan_phase ON wedding_seserahan(event_phase, section)'
+      'CREATE INDEX IF NOT EXISTS idx_wedding_seserahan_phase ON wedding_seserahan(event_phase, section)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_moodboard_phase ON wedding_moodboard(event_phase, category)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_rundown_phase ON wedding_rundown(event_phase, start_time)'
     ];
 
     for (const idxQuery of indexes) {
@@ -405,6 +433,12 @@ async function initializeSchema(sql) {
       "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS lamaran_budget_mode TEXT NOT NULL DEFAULT 'manual'",
       "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS wedding_budget_mode TEXT NOT NULL DEFAULT 'manual'",
       "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS event_phase TEXT NOT NULL DEFAULT 'wedding'",
+      "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS pros TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS cons TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS pax_included INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS rating INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS reminder_sent_7d BOOLEAN NOT NULL DEFAULT FALSE",
+      "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS reminder_sent_1d BOOLEAN NOT NULL DEFAULT FALSE",
       "ALTER TABLE wedding_tasks DROP CONSTRAINT IF EXISTS wedding_tasks_stage_check",
       "ALTER TABLE wedding_tasks ADD CONSTRAINT wedding_tasks_stage_check CHECK (stage IN ('lamaran', '12-6m', '6-3m', '3-1m', 'final-month'))",
       "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'General'",
@@ -425,6 +459,8 @@ async function initializeSchema(sql) {
       "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 1",
       "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS purchase_type TEXT NOT NULL DEFAULT 'online'",
       "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS link TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS photo_url TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS synced_tx_id INTEGER DEFAULT NULL",
       "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE wedding_seserahan DROP CONSTRAINT IF EXISTS wedding_seserahan_status_check",
       "ALTER TABLE wedding_seserahan ADD CONSTRAINT wedding_seserahan_status_check CHECK (status IN ('planned', 'ordered', 'bought', 'wrapped'))",

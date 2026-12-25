@@ -10,7 +10,7 @@ const multer = require('multer');
 const { body, param, validationResult } = require('express-validator');
 const { getDb } = require('../db/connection');
 const { authenticateToken } = require('../middleware/auth');
-const { sendPushToPartner } = require('../services/pushService');
+const { sendPushToPartner, sendPushToUser } = require('../services/pushService');
 const { saveMedia, deleteMedia } = require('../services/storage');
 const { aiChatLimiter } = require('../middleware/rateLimit');
 
@@ -25,6 +25,8 @@ const ALLOWED_ATTACHMENT_MIMES = new Set([
   'application/pdf'
 ]);
 const ALLOWED_ATTACHMENT_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.pdf']);
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif']);
+const ALLOWED_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif']);
 
 const attachmentUpload = multer({
   storage: multer.memoryStorage(),
@@ -35,6 +37,18 @@ const attachmentUpload = multer({
       return cb(null, true);
     }
     return cb(new Error('File type not allowed. Only JPG, PNG, WEBP, GIF, HEIC images and PDF files are permitted.'));
+  }
+});
+
+const imageOnlyUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = require('path').extname(file.originalname || '').toLowerCase();
+    if (ALLOWED_IMAGE_MIMES.has(file.mimetype) && (!ext || ALLOWED_IMAGE_EXTS.has(ext))) {
+      return cb(null, true);
+    }
+    return cb(new Error('Only image files (JPG, PNG, WEBP, GIF, HEIC) are allowed.'));
   }
 });
 
@@ -706,12 +720,17 @@ router.post('/vendors',
   [
     body('name').trim().isLength({ min: 1, max: 120 }).withMessage('Vendor name is required'),
     body('category').optional().trim().isLength({ max: 60 }),
+    body('event_phase').optional().isIn(['lamaran', 'wedding']),
     body('status').optional().isIn(VALID_VENDOR_STATUSES),
     body('total_price').optional().isInt({ min: 0 }),
     body('paid_amount').optional().isInt({ min: 0 }),
+    body('pax_included').optional().isInt({ min: 0, max: 10000 }),
+    body('rating').optional().isInt({ min: 0, max: 5 }),
     body('due_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/),
     body('contact_info').optional().trim().isLength({ max: 120 }),
     body('link').optional().trim().isLength({ max: 255 }),
+    body('pros').optional().trim().isLength({ max: 500 }),
+    body('cons').optional().trim().isLength({ max: 500 }),
     body('notes').optional().trim().isLength({ max: 500 })
   ],
   async (req, res) => {
@@ -723,9 +742,9 @@ router.post('/vendors',
     try {
       const db = getDb();
       const {
-        name, category = 'Other', status = 'shortlist',
-        total_price = 0, paid_amount = 0, due_date = null,
-        contact_info = '', link = '', notes = ''
+        name, category = 'Other', event_phase = 'wedding', status = 'shortlist',
+        total_price = 0, paid_amount = 0, pax_included = 0, rating = 0,
+        due_date = null, contact_info = '', link = '', pros = '', cons = '', notes = ''
       } = req.body;
 
       let computedStatus = status;
@@ -736,9 +755,13 @@ router.post('/vendors',
       }
 
       const { rows } = await db.query(
-        `INSERT INTO wedding_vendors (name, category, status, total_price, paid_amount, due_date, contact_info, link, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-        [name, category, computedStatus, Number(total_price), Number(paid_amount), due_date || null, contact_info, link, notes]
+        `INSERT INTO wedding_vendors (name, category, event_phase, status, total_price, paid_amount, pax_included, rating, due_date, contact_info, link, pros, cons, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
+        [
+          name, category, event_phase === 'lamaran' ? 'lamaran' : 'wedding', computedStatus,
+          Number(total_price), Number(paid_amount), Number(pax_included) || 0, Math.min(5, Math.max(0, Number(rating) || 0)),
+          due_date || null, contact_info, link, pros, cons, notes
+        ]
       );
 
       await db.query(
@@ -759,12 +782,17 @@ router.put('/vendors/:id',
     param('id').isInt().toInt(),
     body('name').optional().trim().isLength({ min: 1, max: 120 }),
     body('category').optional().trim().isLength({ max: 60 }),
+    body('event_phase').optional().isIn(['lamaran', 'wedding']),
     body('status').optional().isIn(VALID_VENDOR_STATUSES),
     body('total_price').optional().isInt({ min: 0 }),
     body('paid_amount').optional().isInt({ min: 0 }),
+    body('pax_included').optional().isInt({ min: 0, max: 10000 }),
+    body('rating').optional().isInt({ min: 0, max: 5 }),
     body('due_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/),
     body('contact_info').optional().trim().isLength({ max: 120 }),
     body('link').optional().trim().isLength({ max: 255 }),
+    body('pros').optional().trim().isLength({ max: 500 }),
+    body('cons').optional().trim().isLength({ max: 500 }),
     body('notes').optional().trim().isLength({ max: 500 })
   ],
   async (req, res) => {
@@ -785,22 +813,32 @@ router.put('/vendors/:id',
       if (status !== 'cancelled' && total_price > 0 && paid_amount >= total_price) {
         status = 'paid_off';
       }
+      const nextDueDate = req.body.due_date !== undefined ? (req.body.due_date || null) : cur.due_date;
+      const resetReminders = nextDueDate !== cur.due_date;
 
       const { rows } = await db.query(
         `UPDATE wedding_vendors
-         SET name = $1, category = $2, status = $3, total_price = $4, paid_amount = $5,
-             due_date = $6, contact_info = $7, link = $8, notes = $9
-         WHERE id = $10 RETURNING *`,
+         SET name = $1, category = $2, event_phase = $3, status = $4, total_price = $5, paid_amount = $6,
+             pax_included = $7, rating = $8, due_date = $9, contact_info = $10, link = $11, pros = $12, cons = $13, notes = $14,
+             reminder_sent_7d = $15, reminder_sent_1d = $16
+         WHERE id = $17 RETURNING *`,
         [
           req.body.name ?? cur.name,
           req.body.category ?? cur.category,
+          req.body.event_phase ?? cur.event_phase ?? 'wedding',
           status,
           total_price,
           paid_amount,
-          req.body.due_date !== undefined ? (req.body.due_date || null) : cur.due_date,
+          req.body.pax_included !== undefined ? Number(req.body.pax_included) : Number(cur.pax_included || 0),
+          req.body.rating !== undefined ? Math.min(5, Math.max(0, Number(req.body.rating))) : Number(cur.rating || 0),
+          nextDueDate,
           req.body.contact_info ?? cur.contact_info,
           req.body.link ?? cur.link,
+          req.body.pros !== undefined ? req.body.pros : (cur.pros || ''),
+          req.body.cons !== undefined ? req.body.cons : (cur.cons || ''),
           req.body.notes ?? cur.notes,
+          resetReminders ? false : Boolean(cur.reminder_sent_7d),
+          resetReminders ? false : Boolean(cur.reminder_sent_1d),
           req.params.id
         ]
       );
@@ -811,6 +849,70 @@ router.put('/vendors/:id',
     }
   }
 );
+
+async function checkAndSendVendorPaymentReminders(db) {
+  const { rows: vendors } = await db.query(`
+    SELECT * FROM wedding_vendors
+    WHERE status IN ('booked', 'dp_paid')
+      AND due_date IS NOT NULL
+      AND paid_amount < total_price
+  `);
+  const { rows: users } = await db.query('SELECT id FROM users');
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const triggered = [];
+  for (const v of vendors) {
+    const due = new Date(`${v.due_date}T00:00:00`);
+    if (Number.isNaN(due.getTime())) continue;
+    const daysLeft = Math.ceil((due.getTime() - today.getTime()) / 86400000);
+    const remaining = Math.max(0, Number(v.total_price || 0) - Number(v.paid_amount || 0));
+
+    let kind = null;
+    if (daysLeft <= 1 && daysLeft >= 0 && !v.reminder_sent_1d) {
+      kind = '1d';
+    } else if (daysLeft <= 7 && daysLeft > 1 && !v.reminder_sent_7d) {
+      kind = '7d';
+    }
+
+    if (!kind) continue;
+
+    const whenLabel = daysLeft === 0 ? 'TODAY' : daysLeft === 1 ? 'tomorrow' : `in ${daysLeft} days`;
+    const bodyText = `${v.name} (${v.category}) payment due ${whenLabel} (${v.due_date}) — Rp ${remaining.toLocaleString('id-ID')} remaining.`;
+
+    if (process.env.NODE_ENV !== 'test') {
+      for (const u of users) {
+        await sendPushToUser(u.id, {
+          title: 'Vendor Payment Reminder 💳',
+          body: bodyText,
+          url: '/wedding',
+          tag: `vendor-due-${v.id}-${kind}`
+        }).catch(() => {});
+      }
+    }
+
+    await db.query(
+      kind === '1d'
+        ? 'UPDATE wedding_vendors SET reminder_sent_1d = TRUE WHERE id = $1'
+        : 'UPDATE wedding_vendors SET reminder_sent_7d = TRUE WHERE id = $1',
+      [v.id]
+    );
+    triggered.push({ vendor_id: v.id, name: v.name, daysLeft, kind, remaining });
+  }
+
+  return { checked: vendors.length, triggeredCount: triggered.length, triggered };
+}
+
+router.post('/vendors/check-reminders', async (req, res) => {
+  try {
+    const db = getDb();
+    const result = await checkAndSendVendorPaymentReminders(db);
+    res.json(result);
+  } catch (err) {
+    console.error('Vendor reminder check error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 router.post('/vendors/:id/pay',
   [
@@ -2083,16 +2185,348 @@ router.put('/seserahan/:id',
   }
 );
 
+// 1-Tap Record Seserahan Item as Expense in Wedding Cashflow Ledger
+router.post('/seserahan/:id/sync-expense', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT * FROM wedding_seserahan WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Item not found' });
+    const item = curRows[0];
+
+    if (item.synced_tx_id) {
+      const { rows: txCheck } = await db.query('SELECT id FROM wedding_transactions WHERE id = $1', [item.synced_tx_id]);
+      if (txCheck.length > 0) {
+        return res.json({ item, alreadySynced: true, txId: item.synced_tx_id });
+      }
+    }
+
+    const reqAmt = req.body?.amount !== undefined ? parseInt(req.body.amount, 10) : 0;
+    const amount = reqAmt > 0 ? reqAmt : (Number(item.actual_price || 0) > 0 ? Number(item.actual_price) : Number(item.estimated_price || 0));
+    if (!amount || amount <= 0) {
+      return res.status(400).json({ error: 'Enter a valid Realisasi or Budget price (> 0) before syncing to Wedding Ledger.' });
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const phase = item.event_phase === 'wedding' ? 'wedding' : 'lamaran';
+    const recLabel = item.recipient === 'groom' ? 'Pria' : 'Wanita';
+    const noteText = `Seserahan ${recLabel} · ${item.section || item.category}: ${item.item_name}${item.brand ? ` (${item.brand})` : ''}`.slice(0, 290);
+
+    const { rows: txRows } = await db.query(
+      `INSERT INTO wedding_transactions (user_id, type, event_phase, category, amount, date, note)
+       VALUES ($1, 'expense', $2, 'Seserahan & Mahar', $3, $4, $5) RETURNING *`,
+      [req.user.id, phase, amount, today, noteText]
+    );
+    const tx = txRows[0];
+
+    const nextActual = Number(item.actual_price || 0) > 0 ? Number(item.actual_price) : amount;
+    const nextStatus = item.status === 'planned' ? 'bought' : item.status;
+
+    const { rows: updatedRows } = await db.query(
+      `UPDATE wedding_seserahan
+       SET synced_tx_id = $1, actual_price = $2, status = $3
+       WHERE id = $4 RETURNING *`,
+      [tx.id, nextActual, nextStatus, item.id]
+    );
+
+    res.status(201).json({
+      item: {
+        ...updatedRows[0],
+        estimated_price: Number(updatedRows[0].estimated_price || 0),
+        actual_price: Number(updatedRows[0].actual_price || 0)
+      },
+      transaction: { ...tx, amount: Number(tx.amount || 0) }
+    });
+  } catch (err) {
+    console.error('Sync seserahan expense error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Upload product photo thumbnail on a Seserahan item
+router.post('/seserahan/:id/photo', [param('id').isInt().toInt()], imageOnlyUpload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Please select an image file' });
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT * FROM wedding_seserahan WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Item not found' });
+    const cur = curRows[0];
+
+    const relPath = await saveMedia('wedding', req.file.originalname, req.file.buffer);
+    if (cur.photo_url) {
+      await deleteMedia(cur.photo_url).catch(() => {});
+    }
+
+    const { rows } = await db.query(
+      'UPDATE wedding_seserahan SET photo_url = $1 WHERE id = $2 RETURNING *',
+      [relPath, req.params.id]
+    );
+    res.status(201).json({
+      item: {
+        ...rows[0],
+        estimated_price: Number(rows[0].estimated_price || 0),
+        actual_price: Number(rows[0].actual_price || 0)
+      }
+    });
+  } catch (err) {
+    console.error('Upload seserahan photo error:', err);
+    res.status(500).json({ error: 'Could not upload photo' });
+  }
+});
+
+router.delete('/seserahan/:id/photo', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT photo_url FROM wedding_seserahan WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Item not found' });
+    if (curRows[0].photo_url) {
+      await deleteMedia(curRows[0].photo_url).catch(() => {});
+    }
+    const { rows } = await db.query("UPDATE wedding_seserahan SET photo_url = '' WHERE id = $1 RETURNING *", [req.params.id]);
+    res.json({ item: rows[0] });
+  } catch (err) {
+    console.error('Delete seserahan photo error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.delete('/seserahan/:id', [param('id').isInt().toInt()], async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query('DELETE FROM wedding_seserahan WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await db.query('DELETE FROM wedding_seserahan WHERE id = $1 RETURNING id, photo_url', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Item not found' });
+    if (rows[0].photo_url) {
+      await deleteMedia(rows[0].photo_url).catch(() => {});
+    }
     res.json({ message: 'Item deleted' });
   } catch (err) {
     console.error('Delete seserahan error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// ── Wedding Moodboard & Inspiration Board ──
+
+router.get('/moodboard', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(`
+      SELECT m.*, COALESCE(u.display_name, u.username) AS uploaded_by_name
+      FROM wedding_moodboard m
+      LEFT JOIN users u ON m.uploaded_by = u.id
+      ORDER BY m.created_at DESC, m.id DESC
+    `);
+    res.json({ items: rows });
+  } catch (err) {
+    console.error('Get moodboard error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/moodboard', imageOnlyUpload.single('image'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Please upload an inspiration photo' });
+    const title = String(req.body?.title || '').trim();
+    if (!title || title.length > 120) {
+      return res.status(400).json({ error: 'Title is required (max 120 chars)' });
+    }
+    const event_phase = req.body?.event_phase === 'lamaran' ? 'lamaran' : 'wedding';
+    const category = String(req.body?.category || 'Decor').trim().slice(0, 60);
+    const rawHex = String(req.body?.palette_hex || '').trim();
+    const palette_hex = /^#[0-9a-fA-F]{6}$/.test(rawHex) ? rawHex : '';
+    const notes = String(req.body?.notes || '').trim().slice(0, 400);
+
+    const image_url = await saveMedia('wedding', req.file.originalname, req.file.buffer);
+    const db = getDb();
+    const { rows } = await db.query(
+      `INSERT INTO wedding_moodboard (event_phase, category, title, image_url, palette_hex, notes, uploaded_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [event_phase, category, title, image_url, palette_hex, notes, req.user.id]
+    );
+    res.status(201).json({ item: rows[0] });
+  } catch (err) {
+    console.error('Create moodboard item error:', err);
+    res.status(500).json({ error: 'Could not save moodboard inspiration' });
+  }
+});
+
+router.delete('/moodboard/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM wedding_moodboard WHERE id = $1 RETURNING id, image_url', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Moodboard item not found' });
+    if (rows[0].image_url) {
+      await deleteMedia(rows[0].image_url).catch(() => {});
+    }
+    res.json({ message: 'Moodboard item deleted' });
+  } catch (err) {
+    console.error('Delete moodboard item error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Rundown / Hari-H Event Timeline Builder (Lamaran, Akad, Resepsi) ──
+
+const DEFAULT_RUNDOWNS = {
+  lamaran: [
+    { start_time: '07:00', end_time: '08:30', title: 'Persiapan, MUA & Busana Keluarga', pic: 'MUA & Keluarga', location: 'Rumah / Venue', notes: 'Cek kesiapan seserahan & cincin' },
+    { start_time: '09:00', end_time: '09:30', title: 'Kedatangan Rombongan Keluarga Pria & Penyambutan', pic: 'WO / Panitia Keluarga', location: 'Pintu Masuk', notes: 'Penataan barisan pembawa seserahan' },
+    { start_time: '09:30', end_time: '09:50', title: 'Pembukaan MC & Pembacaan Ayat Suci', pic: 'MC', location: 'Ruang Utama', notes: '' },
+    { start_time: '09:50', end_time: '10:20', title: 'Sambutan, Penyampaian Maksud Lamaran & Jawaban', pic: 'Jubir Keluarga Pria & Wanita', location: 'Ruang Utama', notes: '' },
+    { start_time: '10:20', end_time: '10:45', title: 'Penyematan Cincin & Penyerahan Seserahan Simbolis', pic: 'Ibu kedua mempelai', location: 'Backdrop Lamaran', notes: 'Siapkan fotografer close-up' },
+    { start_time: '10:45', end_time: '11:15', title: 'Doa Penutup & Sesi Foto Keluarga Inti', pic: 'Fotografer & WO', location: 'Backdrop Lamaran', notes: '' },
+    { start_time: '11:15', end_time: '12:30', title: 'Ramah Tamah & Makan Siang Bersama', pic: 'Catering & Keluarga', location: 'Area Makan', notes: 'Pembagian souvenir / hampers pulang' }
+  ],
+  akad: [
+    { start_time: '05:30', end_time: '07:30', title: 'Makeup Pengantin, Ibu & Persiapan Busana Akad', pic: 'MUA & Attire', location: 'Ruang Rias', notes: 'Sarapan ringan sebelum makeup selesai' },
+    { start_time: '07:30', end_time: '08:00', title: 'Beauty Shot & Kedatangan Penghulu + Saksi KUA', pic: 'Fotografer & WO', location: 'Area Akad', notes: 'Verifikasi berkas KUA & mahar' },
+    { start_time: '08:00', end_time: '08:30', title: 'Kirab Kedatangan Calon Pengantin Pria & Pengalungan Melati', pic: 'WO & Keluarga', location: 'Pintu Masuk', notes: '' },
+    { start_time: '08:30', end_time: '09:30', title: 'Prosesi Ijab Qobul, Penyerahan Mahar & Buku Nikah', pic: 'Penghulu, Wali & Saksi', location: 'Meja Akad', notes: 'Pastikan mic & audio jernih' },
+    { start_time: '09:30', end_time: '10:15', title: 'Sungkeman & Sesi Foto Formal Keluarga', pic: 'MC & Fotografer', location: 'Pelaminan / Area Akad', notes: '' }
+  ],
+  resepsi: [
+    { start_time: '10:15', end_time: '11:00', title: 'Retouch Makeup, Ganti Busana Resepsi & Briefing WO', pic: 'MUA & WO', location: 'Ruang Rias', notes: '' },
+    { start_time: '11:00', end_time: '11:20', title: 'Grand Entrance / Kirab Pengantin menuju Pelaminan', pic: 'MC, WO & Entertainment', location: 'Ballroom / Hall', notes: 'Lagu masuk sudah di-cue' },
+    { start_time: '11:20', end_time: '12:30', title: 'Sesi Salam & Foto Bersama Tamu VIP + Keluarga', pic: 'WO & Fotografer', location: 'Pelaminan', notes: '' },
+    { start_time: '12:30', end_time: '13:15', title: 'Lempar Bouquet / Mingle dengan Teman & Sahabat', pic: 'MC & Entertainment', location: 'Hall Utama', notes: '' },
+    { start_time: '13:15', end_time: '14:00', title: 'Closing Resepsi, Foto Tim Vendor & Pengamanan Kotak Amplop', pic: 'WO & PIC Keluarga', location: 'Pelaminan', notes: 'Serah terima kunci kotak amplop & sisa catering' }
+  ]
+};
+
+router.get('/rundown', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(
+      'SELECT * FROM wedding_rundown ORDER BY event_phase ASC, start_time ASC, sort_order ASC, id ASC'
+    );
+    res.json({ items: rows });
+  } catch (err) {
+    console.error('Get rundown error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/rundown/seed-defaults', async (req, res) => {
+  try {
+    const db = getDb();
+    const phase = ['lamaran', 'akad', 'resepsi'].includes(req.body?.event_phase) ? req.body.event_phase : 'lamaran';
+    const { rows: existing } = await db.query(
+      'SELECT COUNT(*)::int AS count FROM wedding_rundown WHERE event_phase = $1',
+      [phase]
+    );
+    if (existing[0].count > 0) {
+      return res.status(400).json({ error: `Rundown for ${phase} already has timeline slots.` });
+    }
+    const defaults = DEFAULT_RUNDOWNS[phase] || [];
+    for (let idx = 0; idx < defaults.length; idx++) {
+      const slot = defaults[idx];
+      await db.query(
+        `INSERT INTO wedding_rundown (event_phase, start_time, end_time, title, pic, location, notes, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [phase, slot.start_time, slot.end_time, slot.title, slot.pic, slot.location, slot.notes, idx]
+      );
+    }
+    const { rows } = await db.query(
+      'SELECT * FROM wedding_rundown WHERE event_phase = $1 ORDER BY start_time ASC, sort_order ASC, id ASC',
+      [phase]
+    );
+    res.status(201).json({ items: rows, count: rows.length });
+  } catch (err) {
+    console.error('Seed rundown error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/rundown',
+  [
+    body('event_phase').optional().isIn(['lamaran', 'akad', 'resepsi']),
+    body('start_time').matches(/^\d{2}:\d{2}$/).withMessage('Start time must be HH:MM'),
+    body('end_time').optional({ checkFalsy: true }).matches(/^\d{2}:\d{2}$/).withMessage('End time must be HH:MM'),
+    body('title').trim().isLength({ min: 1, max: 160 }).withMessage('Activity title is required'),
+    body('pic').optional().trim().isLength({ max: 100 }),
+    body('location').optional().trim().isLength({ max: 120 }),
+    body('notes').optional().trim().isLength({ max: 400 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const event_phase = ['lamaran', 'akad', 'resepsi'].includes(req.body.event_phase) ? req.body.event_phase : 'lamaran';
+      const { rows } = await db.query(
+        `INSERT INTO wedding_rundown (event_phase, start_time, end_time, title, pic, location, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [
+          event_phase,
+          req.body.start_time,
+          req.body.end_time || '',
+          req.body.title.trim(),
+          (req.body.pic || 'WO / Keluarga').trim(),
+          (req.body.location || '').trim(),
+          (req.body.notes || '').trim()
+        ]
+      );
+      res.status(201).json({ item: rows[0] });
+    } catch (err) {
+      console.error('Create rundown slot error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.put('/rundown/:id',
+  [
+    param('id').isInt().toInt(),
+    body('event_phase').optional().isIn(['lamaran', 'akad', 'resepsi']),
+    body('start_time').optional().matches(/^\d{2}:\d{2}$/),
+    body('end_time').optional({ checkFalsy: true }).matches(/^\d{2}:\d{2}$/),
+    body('title').optional().trim().isLength({ min: 1, max: 160 }),
+    body('pic').optional().trim().isLength({ max: 100 }),
+    body('location').optional().trim().isLength({ max: 120 }),
+    body('notes').optional().trim().isLength({ max: 400 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const { rows: curRows } = await db.query('SELECT * FROM wedding_rundown WHERE id = $1', [req.params.id]);
+      if (!curRows.length) return res.status(404).json({ error: 'Rundown slot not found' });
+      const cur = curRows[0];
+      const { rows } = await db.query(
+        `UPDATE wedding_rundown
+         SET event_phase = $1, start_time = $2, end_time = $3, title = $4, pic = $5, location = $6, notes = $7
+         WHERE id = $8 RETURNING *`,
+        [
+          req.body.event_phase ?? cur.event_phase,
+          req.body.start_time ?? cur.start_time,
+          req.body.end_time !== undefined ? req.body.end_time : cur.end_time,
+          req.body.title ?? cur.title,
+          req.body.pic !== undefined ? req.body.pic : cur.pic,
+          req.body.location !== undefined ? req.body.location : cur.location,
+          req.body.notes !== undefined ? req.body.notes : cur.notes,
+          req.params.id
+        ]
+      );
+      res.json({ item: rows[0] });
+    } catch (err) {
+      console.error('Update rundown slot error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.delete('/rundown/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM wedding_rundown WHERE id = $1 RETURNING id', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Rundown slot not found' });
+    res.json({ message: 'Rundown slot deleted' });
+  } catch (err) {
+    console.error('Delete rundown slot error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.checkAndSendVendorPaymentReminders = checkAndSendVendorPaymentReminders;
 
 module.exports = router;
