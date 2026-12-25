@@ -21,6 +21,7 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
   ]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [mode, setMode] = useState('pro'); // 'pro' | 'fast'
   const [isGemini, setIsGemini] = useState(true);
   const [activeModel, setActiveModel] = useState('');
   const [copiedPro, setCopiedPro] = useState(false);
@@ -55,7 +56,8 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
     try {
       const res = await apiPost('/api/investments/ai-chat', {
         message: clean,
-        history: historyToSend
+        history: historyToSend,
+        mode
       });
       setIsGemini(Boolean(res.aiPowered));
       if (res.model) setActiveModel(res.model);
@@ -101,52 +103,76 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/[0.08] flex items-center justify-between gap-2 bg-[#141219]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
-              style={{ background: 'var(--color-accent-light)', color: 'var(--color-accent)' }}
-            >
-              <Sparkles className="w-4 h-4" />
+        <div className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-white/[0.08] space-y-2.5 bg-[#141219]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+                style={{ background: 'var(--color-accent-light)', color: 'var(--color-accent)' }}
+              >
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm text-white truncate">OurSpace AI Coach</h3>
+                <p className="text-[11px] text-zinc-400 truncate">
+                  {isGemini
+                    ? `Powered by ${activeModel && activeModel !== 'smart-local' ? activeModel : mode === 'pro' ? 'Gemini Pro' : 'Gemini Flash'} · Live Data`
+                    : 'Smart Live Financial Advisor'}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h3 className="font-bold text-sm text-white truncate">OurSpace AI Coach</h3>
-              <p className="text-[11px] text-zinc-400 truncate">
-                {isGemini
-                  ? `Powered by ${activeModel && activeModel !== 'smart-local' ? activeModel : 'Gemini'} · Live Data`
-                  : 'Smart Live Financial Advisor'}
-              </p>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleCopyForGeminiPro}
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
+                title="Copy live snapshot for external Gemini Pro"
+                aria-label="Copy live snapshot"
+              >
+                {copiedPro ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
+                title="New conversation"
+                aria-label="New conversation"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
+                aria-label="Close AI Coach"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleCopyForGeminiPro}
-              className="h-8 px-2.5 rounded-full bg-white/5 hover:bg-white/10 flex items-center gap-1 text-[11px] text-zinc-300 hover:text-white transition-colors"
-              title="Copy live financial & wedding data to paste into your Gemini Pro subscription"
-              aria-label="Copy for Gemini Pro"
-            >
-              {copiedPro ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{copiedPro ? 'Copied' : 'Gemini Pro'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleReset}
-              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
-              title="New conversation"
-              aria-label="New conversation"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
-              aria-label="Close AI Coach"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          {/* Model Mode Toggle: Pro vs Fast */}
+          <div className="flex items-center bg-white/[0.04] p-0.5 rounded-xl border border-white/[0.07] gap-1">
+            {[
+              { id: 'pro', label: 'Gemini Pro (Smartest)' },
+              { id: 'fast', label: 'Gemini Flash (Fastest)' }
+            ].map((opt) => {
+              const active = mode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setMode(opt.id)}
+                  className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-all ${
+                    active ? 'text-[#0b0a0e] font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                  style={active ? { background: 'var(--color-accent)' } : undefined}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 

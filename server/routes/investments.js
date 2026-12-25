@@ -471,9 +471,9 @@ Respond in JSON ONLY with this exact schema:
         const { text: rawText } = await callGemini(
           {
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.5, maxOutputTokens: 1024 }
+            generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 1024 }
           },
-          25000
+          { mode: 'fast', timeoutMs: 16000 }
         );
         if (rawText) {
           const parsed = JSON.parse(rawText);
@@ -524,18 +524,24 @@ try {
   // ignore if unavailable
 }
 
-// Shared Gemini caller: prefers GEMINI_MODEL env or gemini-3.8-flash, disables heavy thinking latency, and falls back cleanly
-async function callGemini(payload, timeoutMs = 30000) {
-  const models = Array.from(
-    new Set(
-      [
-        process.env.GEMINI_MODEL,
-        'gemini-3.8-flash',
-        'gemini-2.5-flash',
-        'gemini-flash-latest'
-      ].filter(Boolean)
-    )
-  );
+// Shared Gemini caller: supports 'pro' (Gemini 3.1 Pro / Helium) and 'fast' (Gemini 3.8 Flash / 3.5 Flash-Lite) with LOW thinkingLevel for snappy replies
+async function callGemini(payload, { mode = 'fast', timeoutMs = 20000 } = {}) {
+  const proChain = [
+    process.env.GEMINI_PRO_MODEL,
+    process.env.GEMINI_MODEL,
+    'gemini-3.1-pro-preview',
+    'gemini-helium',
+    'gemini-3.8-flash'
+  ];
+  const fastChain = [
+    process.env.GEMINI_FAST_MODEL,
+    process.env.GEMINI_MODEL,
+    'gemini-3.8-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-helium'
+  ];
+
+  const models = Array.from(new Set((mode === 'pro' ? proChain : fastChain).filter(Boolean)));
 
   const runOnce = async (model, bodyPayload) => {
     const controller = new AbortController();
@@ -580,17 +586,17 @@ async function callGemini(payload, timeoutMs = 30000) {
 
   let lastErr = new Error('No Gemini models available');
   for (const model of models) {
-    // Pass thinkingBudget: 0 for fast interactive replies; if the model rejects thinkingConfig, retry once without it
+    // Gemini 3 / Helium uses thinkingLevel: 'LOW' for fast real-time chat (valid: LOW, MEDIUM, HIGH)
     const fastPayload = {
       ...payload,
       generationConfig: {
         ...(payload.generationConfig || {}),
-        thinkingConfig: { thinkingBudget: 0 }
+        thinkingConfig: { thinkingLevel: 'LOW' }
       }
     };
 
     let result = await runOnce(model, fastPayload);
-    if (!result.ok && result.status === 400 && /thinking/i.test(result.msg)) {
+    if (!result.ok && result.status === 400 && /thinking|level|temperature/i.test(result.msg)) {
       result = await runOnce(model, payload);
     }
 
@@ -604,7 +610,7 @@ async function callGemini(payload, timeoutMs = 30000) {
       result.status === 500 ||
       result.status === 502 ||
       result.status === 503 ||
-      /no longer available|not found|not supported|deprecated|timeout|overloaded|quota|rate/i.test(result.msg);
+      /no longer available|not found|not supported|deprecated|timeout|overloaded|quota|rate|permission|billing/i.test(result.msg);
     if (shouldTryNext) {
       console.warn(`[Gemini] Model ${model} failed (${result.msg}), trying next fallback...`);
       continue;
@@ -791,7 +797,8 @@ router.post(
     try {
       const db = getDb();
       const userMessage = req.body.message.trim();
-      const history = Array.isArray(req.body.history) ? req.body.history.slice(-8) : [];
+      const mode = req.body.mode === 'fast' ? 'fast' : 'pro';
+      const rawHistory = Array.isArray(req.body.history) ? req.body.history.slice(-8) : [];
       const ctx = await buildCoupleLiveContext(db, req.user);
 
       // Fallback reply when GEMINI_API_KEY is not configured or in test mode
@@ -803,25 +810,35 @@ router.post(
         });
       }
 
-      // Build multi-turn Gemini payload
-      const contents = [
-        ...history
-          .filter((h) => h && (h.role === 'user' || h.role === 'model') && typeof h.text === 'string' && h.text.trim())
-          .map((h) => ({
-            role: h.role,
-            parts: [{ text: h.text.trim().slice(0, 1500) }]
-          })),
-        { role: 'user', parts: [{ text: userMessage }] }
-      ];
+      // Gemini 3 strict turn validation: history must start with a 'user' turn (never a prefilled 'model' greeting)
+      const cleanedHistory = rawHistory
+        .filter((h) => h && (h.role === 'user' || h.role === 'model') && typeof h.text === 'string' && h.text.trim())
+        .map((h) => ({
+          role: h.role,
+          parts: [{ text: h.text.trim().slice(0, 1500) }]
+        }));
+      while (cleanedHistory.length > 0 && cleanedHistory[0].role !== 'user') {
+        cleanedHistory.shift();
+      }
+      // Ensure alternating user/model turns before appending current user message
+      const contents = [];
+      for (const turn of cleanedHistory) {
+        if (contents.length > 0 && contents[contents.length - 1].role === turn.role) continue;
+        contents.push(turn);
+      }
+      if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
+        contents.pop();
+      }
+      contents.push({ role: 'user', parts: [{ text: userMessage }] });
 
       try {
         const { text: reply, model } = await callGemini(
           {
             systemInstruction: { parts: [{ text: ctx.systemContext }] },
             contents,
-            generationConfig: { temperature: 0.65, maxOutputTokens: 1200 }
+            generationConfig: { maxOutputTokens: 1200 }
           },
-          30000
+          { mode, timeoutMs: mode === 'pro' ? 22000 : 14000 }
         );
         return res.json({ aiPowered: true, model, reply });
       } catch (geminiErr) {
