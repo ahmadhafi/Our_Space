@@ -633,7 +633,8 @@ async function buildCoupleLiveContext(db, user) {
     weddingTxRes,
     vendorsRes,
     tasksRes,
-    seserahanRes
+    seserahanRes,
+    notesRes
   ] = await Promise.all([
     db.query('SELECT type, category, amount, split_type FROM finance_entries WHERE date LIKE $1', [`${currentMonth}%`]),
     db.query('SELECT platform, name, asset_type, invested_amount, current_value, include_in_wedding FROM investments'),
@@ -642,7 +643,8 @@ async function buildCoupleLiveContext(db, user) {
     db.query('SELECT type, event_phase, category, amount FROM wedding_transactions'),
     db.query("SELECT name, category, status, total_price, paid_amount FROM wedding_vendors WHERE status != 'cancelled'"),
     db.query('SELECT stage, is_completed FROM wedding_tasks'),
-    db.query('SELECT status, estimated_price, actual_price FROM wedding_seserahan')
+    db.query('SELECT status, estimated_price, actual_price FROM wedding_seserahan'),
+    db.query('SELECT topic, note_type, event_phase, meeting_date, decisions, content FROM wedding_notes ORDER BY is_pinned DESC, updated_at DESC LIMIT 6')
   ]);
 
   const entries = monthEntriesRes.rows;
@@ -689,6 +691,13 @@ async function buildCoupleLiveContext(db, user) {
   const tasksTotal = tasksRes.rows.length;
   const seserahanDone = seserahanRes.rows.filter((s) => s.status === 'bought' || s.status === 'wrapped').length;
   const seserahanTotal = seserahanRes.rows.length;
+  const recentMeetings = (notesRes.rows || [])
+    .map((n) => {
+      const tag = n.note_type === 'meeting' ? `Meeting${n.meeting_date ? ` (${n.meeting_date})` : ''}` : 'Note';
+      const detail = (n.decisions || n.content || '').replace(/\s+/g, ' ').slice(0, 140);
+      return `[${tag}] ${n.topic}: ${detail}`;
+    })
+    .join(' | ');
 
   const summaryBlock = `LIVE COUPLE DATA (${currentMonth}):
 - Daily Finance (this month): Income ${formatRp(dailyIncome)}, Expense ${formatRp(dailyExpense)}, Surplus ${formatRp(dailySurplus)}. Top daily categories: ${topCats || 'None yet'}.
@@ -697,7 +706,8 @@ async function buildCoupleLiveContext(db, user) {
 - Wedding Plan (Akad & Resepsi): Date ${settings.wedding_date || 'Not set'}, Budget ${formatRp(weddingBudget)}, Combined Target ${formatRp(totalTarget)}.
 - Separate Wedding Finance Ledger: Total Deposits/Income ${formatRp(wedIncome)}, Total Wedding Expense ${formatRp(wedExpense)}, Cash Left ${formatRp(wedIncome - wedExpense)}.
 - Combined Wedding Fund (Wedding Deposits + Wedding Investments + Linked Goal): ${formatRp(combinedWeddingFund)} / Target ${formatRp(totalTarget)} (Gap: ${formatRp(gap)}${monthlyNeeded > 0 ? `, need ~${formatRp(monthlyNeeded)}/mo` : ''}).
-- Vendors booked/listed: ${vendorsRes.rows.length}. Checklist progress: ${tasksDone}/${tasksTotal} done. Seserahan: ${seserahanDone}/${seserahanTotal} bought/wrapped.`;
+- Vendors booked/listed: ${vendorsRes.rows.length}. Checklist progress: ${tasksDone}/${tasksTotal} done. Seserahan: ${seserahanDone}/${seserahanTotal} bought/wrapped.
+- Recent Meetings & Decisions: ${recentMeetings || 'None recorded yet'}.`;
 
   const systemContext = `You are "OurSpace AI Coach", a warm, supportive, practical personal financial & wedding planning advisor for a loving Indonesian couple (${user.display_name || user.username} and their partner) preparing from Lamaran (Engagement) to Wedding (Akad & Resepsi).
 Reply in the SAME language the user writes in (Indonesian or English). Keep answers concise, warm, encouraging, well-structured with short bullet points, and grounded in their REAL live data below:
@@ -859,4 +869,5 @@ router.post(
   }
 );
 
+router.callGemini = callGemini;
 module.exports = router;

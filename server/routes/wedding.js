@@ -6,15 +6,24 @@
 
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const { body, param, validationResult } = require('express-validator');
 const { getDb } = require('../db/connection');
 const { authenticateToken } = require('../middleware/auth');
 const { sendPushToPartner } = require('../services/pushService');
+const { saveMedia, deleteMedia } = require('../services/storage');
+
+const attachmentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }
+});
 
 const VALID_STAGES = ['lamaran', '12-6m', '6-3m', '3-1m', 'final-month'];
 const VALID_VENDOR_STATUSES = ['shortlist', 'booked', 'dp_paid', 'paid_off', 'cancelled'];
 const VALID_SIDES = ['groom', 'bride', 'mutual', 'family', 'work'];
 const VALID_INVITE_STATUSES = ['planned', 'invited', 'confirmed', 'declined'];
+const VALID_NOTE_TYPES = ['meeting', 'agreement', 'idea'];
+const VALID_NOTE_PHASES = ['lamaran', 'wedding', 'general'];
 
 const DEFAULT_LAMARAN_TASKS = [
   { title: 'Pertemuan 2 keluarga & sepakati tanggal Lamaran', stage: 'lamaran', category: 'Family', assigned_to: 'together' },
@@ -887,24 +896,53 @@ router.delete('/guests/:id', [param('id').isInt().toInt()], async (req, res) => 
   }
 });
 
-// ── Pre-Marriage Discussion Notes ──
+// ── Notes, Meetings (MoM) & Pre-Marriage Alignment Hub ──
 
 const DEFAULT_PREMARRIAGE_TOPICS = [
-  { topic: 'Finances After Marriage 💰', content: 'How we combine or split accounts, monthly savings targets, emergency fund, and family support.' },
-  { topic: 'Living Arrangement 🏡', content: 'Where we want to live, rent vs buy plan, and timeline for our first home.' },
-  { topic: 'Family & Boundaries 🤝', content: 'Visiting schedules, holiday traditions, and how we handle family advice together.' },
-  { topic: 'Daily Chores & Roles 🧹', content: 'Cooking, cleaning, groceries, bills — keeping daily life fair and stress-free.' },
-  { topic: 'Future & Kids Plan 🌱', content: 'Timeline, parenting values, career goals, and dream trips together.' }
+  { topic: 'Finances After Marriage', category: 'Finance', content: 'How we combine or split accounts, monthly savings targets, emergency fund, and family support.' },
+  { topic: 'Living Arrangement', category: 'Living', content: 'Where we want to live, rent vs buy plan, and timeline for our first home.' },
+  { topic: 'Family & Boundaries', category: 'Family', content: 'Visiting schedules, holiday traditions, and how we handle family advice together.' },
+  { topic: 'Daily Chores & Roles', category: 'General', content: 'Cooking, cleaning, groceries, bills — keeping daily life fair and stress-free.' },
+  { topic: 'Future & Kids Plan', category: 'Future', content: 'Timeline, parenting values, career goals, and dream trips together.' }
 ];
+
+function sanitizeActionItems(items) {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((i) => i && typeof i.text === 'string' && i.text.trim())
+    .slice(0, 30)
+    .map((i, idx) => ({
+      id: String(i.id || `act-${Date.now()}-${idx}`),
+      text: i.text.trim().slice(0, 200),
+      assigned_to: String(i.assigned_to || 'together').slice(0, 40),
+      due_date: i.due_date && /^\d{4}-\d{2}-\d{2}$/.test(String(i.due_date)) ? String(i.due_date) : null,
+      done: Boolean(i.done),
+      synced_task_id: i.synced_task_id ? Number(i.synced_task_id) : null
+    }));
+}
+
+function sanitizeAttachments(atts) {
+  if (!Array.isArray(atts)) return [];
+  return atts
+    .filter((a) => a && typeof a.url === 'string' && a.url.trim())
+    .slice(0, 12)
+    .map((a) => ({
+      url: String(a.url).trim(),
+      name: String(a.name || 'Attachment').slice(0, 120),
+      mime: String(a.mime || 'application/octet-stream').slice(0, 80)
+    }));
+}
 
 router.get('/notes', async (req, res) => {
   try {
     const db = getDb();
     const { rows } = await db.query(`
-      SELECT n.*, u.username AS updated_by_username, u.display_name AS updated_by_name
+      SELECT n.*, u.username AS updated_by_username, u.display_name AS updated_by_name,
+             v.name AS vendor_name, v.category AS vendor_category
       FROM wedding_notes n
       LEFT JOIN users u ON n.updated_by = u.id
-      ORDER BY n.id ASC
+      LEFT JOIN wedding_vendors v ON n.vendor_id = v.id
+      ORDER BY n.is_pinned DESC, COALESCE(n.meeting_date, '') DESC, n.updated_at DESC, n.id DESC
     `);
     res.json({ notes: rows });
   } catch (err) {
@@ -922,8 +960,9 @@ router.post('/notes/seed-defaults', async (req, res) => {
     }
     for (const item of DEFAULT_PREMARRIAGE_TOPICS) {
       await db.query(
-        'INSERT INTO wedding_notes (topic, content, updated_by) VALUES ($1, $2, $3)',
-        [item.topic, item.content, req.user.id]
+        `INSERT INTO wedding_notes (topic, category, note_type, event_phase, content, updated_by)
+         VALUES ($1, $2, 'agreement', 'general', $3, $4)`,
+        [item.topic, item.category, item.content, req.user.id]
       );
     }
     const { rows: notes } = await db.query('SELECT * FROM wedding_notes ORDER BY id ASC');
@@ -934,19 +973,141 @@ router.post('/notes/seed-defaults', async (req, res) => {
   }
 });
 
+// POST /api/wedding/notes/summarize — AI Meeting Summarizer (paste messy notes/WA chat -> clean Topic, Summary, Decisions & Action Items)
+router.post(
+  '/notes/summarize',
+  [body('rawText').trim().isLength({ min: 5, max: 8000 }).withMessage('Paste your meeting notes or chat first')],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+
+    const rawText = req.body.rawText.trim();
+
+    // Local heuristic fallback when Gemini is unavailable or in test mode
+    const buildLocalSummary = () => {
+      const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const topic = (lines[0] || 'Meeting Notes').replace(/^[-*•\d.)\s]+/, '').slice(0, 80);
+      const decisionLines = lines.filter((l) => /sepakat|deal|fix|setuju|keputusan|final|pilih|ambil|decided|agreed/i.test(l));
+      const actionLines = lines.filter((l) => /harus|perlu|tolong|cek|hubungi|beli|dp|bayar|follow up|todo|siapkan|book/i.test(l));
+      return {
+        aiPowered: false,
+        topic,
+        summary: lines.slice(0, 8).join('\n'),
+        decisions: (decisionLines.length > 0 ? decisionLines : lines.slice(0, 3)).join('\n'),
+        action_items: (actionLines.length > 0 ? actionLines : lines.slice(0, 2)).slice(0, 6).map((t, idx) => ({
+          id: `act-${Date.now()}-${idx}`,
+          text: t.replace(/^[-*•\d.)\s]+/, '').slice(0, 180),
+          assigned_to: 'together',
+          due_date: null,
+          done: false,
+          synced_task_id: null
+        }))
+      };
+    };
+
+    if (!process.env.GEMINI_API_KEY || process.env.NODE_ENV === 'test') {
+      return res.json(buildLocalSummary());
+    }
+
+    try {
+      const investmentsRouter = require('./investments');
+      const callGemini = investmentsRouter.callGemini;
+      if (typeof callGemini !== 'function') {
+        return res.json(buildLocalSummary());
+      }
+
+      const prompt = `You are a wedding planning assistant for an Indonesian couple (Hafi & Lila).
+Extract structured Meeting Minutes (MoM) from the raw notes / chat below. Reply in the SAME language as the input (Indonesian or English).
+
+RAW NOTES:
+${rawText}
+
+Respond in JSON ONLY with this exact schema:
+{
+  "topic": "short clear meeting title (max 80 chars)",
+  "summary": "concise bullet-point summary of what was discussed",
+  "decisions": "newline-separated list of final decisions agreed upon",
+  "action_items": ["short actionable follow-up task 1", "short actionable follow-up task 2"]
+}`;
+
+      const { text } = await callGemini(
+        {
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 1024 }
+        },
+        { mode: 'fast', timeoutMs: 18000 }
+      );
+
+      const parsed = JSON.parse(text);
+      const actions = Array.isArray(parsed.action_items)
+        ? parsed.action_items.filter((s) => typeof s === 'string' && s.trim()).slice(0, 10).map((s, idx) => ({
+            id: `act-${Date.now()}-${idx}`,
+            text: s.trim().slice(0, 180),
+            assigned_to: 'together',
+            due_date: null,
+            done: false,
+            synced_task_id: null
+          }))
+        : [];
+
+      return res.json({
+        aiPowered: true,
+        topic: String(parsed.topic || 'Wedding Meeting').slice(0, 120),
+        summary: String(parsed.summary || '').trim(),
+        decisions: String(parsed.decisions || '').trim(),
+        action_items: actions
+      });
+    } catch (err) {
+      console.warn('AI meeting summarizer fallback:', err.message);
+      return res.json(buildLocalSummary());
+    }
+  }
+);
+
 router.post('/notes',
   [
-    body('topic').trim().isLength({ min: 1, max: 120 }).withMessage('Topic is required'),
-    body('content').optional().trim().isLength({ max: 4000 })
+    body('topic').trim().isLength({ min: 1, max: 140 }).withMessage('Topic is required'),
+    body('content').optional().trim().isLength({ max: 6000 }),
+    body('category').optional().trim().isLength({ max: 50 }),
+    body('note_type').optional().isIn(VALID_NOTE_TYPES),
+    body('event_phase').optional().isIn(VALID_NOTE_PHASES),
+    body('meeting_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/),
+    body('location').optional().trim().isLength({ max: 200 }),
+    body('attendees').optional().trim().isLength({ max: 300 }),
+    body('decisions').optional().trim().isLength({ max: 4000 })
   ],
   async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
     try {
       const db = getDb();
+      const noteType = VALID_NOTE_TYPES.includes(req.body.note_type) ? req.body.note_type : 'agreement';
+      const eventPhase = VALID_NOTE_PHASES.includes(req.body.event_phase) ? req.body.event_phase : 'wedding';
+      const vendorId = req.body.vendor_id ? parseInt(req.body.vendor_id, 10) || null : null;
+      const actionItems = sanitizeActionItems(req.body.action_items);
+      const attachments = sanitizeAttachments(req.body.attachments);
+
       const { rows } = await db.query(
-        'INSERT INTO wedding_notes (topic, content, updated_by) VALUES ($1, $2, $3) RETURNING *',
-        [req.body.topic, req.body.content || '', req.user.id]
+        `INSERT INTO wedding_notes
+           (topic, category, note_type, event_phase, meeting_date, location, attendees, content, decisions, action_items, vendor_id, attachments, is_pinned, updated_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::jsonb, $13, $14)
+         RETURNING *`,
+        [
+          req.body.topic.trim(),
+          (req.body.category || 'General').trim(),
+          noteType,
+          eventPhase,
+          req.body.meeting_date || null,
+          (req.body.location || '').trim(),
+          (req.body.attendees || '').trim(),
+          req.body.content || '',
+          req.body.decisions || '',
+          JSON.stringify(actionItems),
+          vendorId,
+          JSON.stringify(attachments),
+          Boolean(req.body.is_pinned),
+          req.user.id
+        ]
       );
       res.status(201).json({ note: rows[0] });
     } catch (err) {
@@ -959,8 +1120,15 @@ router.post('/notes',
 router.put('/notes/:id',
   [
     param('id').isInt().toInt(),
-    body('topic').optional().trim().isLength({ min: 1, max: 120 }),
-    body('content').optional().trim().isLength({ max: 4000 })
+    body('topic').optional().trim().isLength({ min: 1, max: 140 }),
+    body('content').optional().trim().isLength({ max: 6000 }),
+    body('category').optional().trim().isLength({ max: 50 }),
+    body('note_type').optional().isIn(VALID_NOTE_TYPES),
+    body('event_phase').optional().isIn(VALID_NOTE_PHASES),
+    body('meeting_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/),
+    body('location').optional().trim().isLength({ max: 200 }),
+    body('attendees').optional().trim().isLength({ max: 300 }),
+    body('decisions').optional().trim().isLength({ max: 4000 })
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -970,9 +1138,36 @@ router.put('/notes/:id',
       const { rows: curRows } = await db.query('SELECT * FROM wedding_notes WHERE id = $1', [req.params.id]);
       if (!curRows.length) return res.status(404).json({ error: 'Note not found' });
       const cur = curRows[0];
+
+      const actionItems = req.body.action_items !== undefined ? sanitizeActionItems(req.body.action_items) : (cur.action_items || []);
+      const attachments = req.body.attachments !== undefined ? sanitizeAttachments(req.body.attachments) : (cur.attachments || []);
+      const vendorId = req.body.vendor_id !== undefined ? (req.body.vendor_id ? parseInt(req.body.vendor_id, 10) || null : null) : cur.vendor_id;
+
       const { rows } = await db.query(
-        'UPDATE wedding_notes SET topic = $1, content = $2, updated_by = $3, updated_at = NOW() WHERE id = $4 RETURNING *',
-        [req.body.topic ?? cur.topic, req.body.content ?? cur.content, req.user.id, req.params.id]
+        `UPDATE wedding_notes
+         SET topic = $1, category = $2, note_type = $3, event_phase = $4,
+             meeting_date = $5, location = $6, attendees = $7, content = $8,
+             decisions = $9, action_items = $10::jsonb, vendor_id = $11,
+             attachments = $12::jsonb, is_pinned = $13, updated_by = $14, updated_at = NOW()
+         WHERE id = $15
+         RETURNING *`,
+        [
+          req.body.topic ?? cur.topic,
+          req.body.category ?? cur.category,
+          req.body.note_type ?? cur.note_type,
+          req.body.event_phase ?? cur.event_phase,
+          req.body.meeting_date !== undefined ? (req.body.meeting_date || null) : cur.meeting_date,
+          req.body.location !== undefined ? req.body.location : cur.location,
+          req.body.attendees !== undefined ? req.body.attendees : cur.attendees,
+          req.body.content !== undefined ? req.body.content : cur.content,
+          req.body.decisions !== undefined ? req.body.decisions : cur.decisions,
+          JSON.stringify(actionItems),
+          vendorId,
+          JSON.stringify(attachments),
+          req.body.is_pinned !== undefined ? Boolean(req.body.is_pinned) : Boolean(cur.is_pinned),
+          req.user.id,
+          req.params.id
+        ]
       );
       res.json({ note: rows[0] });
     } catch (err) {
@@ -982,11 +1177,131 @@ router.put('/notes/:id',
   }
 );
 
+router.patch('/notes/:id/pin', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(
+      'UPDATE wedding_notes SET is_pinned = NOT is_pinned, updated_at = NOW() WHERE id = $1 RETURNING *',
+      [req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Note not found' });
+    res.json({ note: rows[0] });
+  } catch (err) {
+    console.error('Pin wedding note error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/wedding/notes/:id/sync-action — 1-Tap convert a meeting Action Item into a real Wedding Checklist task
+router.post('/notes/:id/sync-action', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT * FROM wedding_notes WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Note not found' });
+    const note = curRows[0];
+
+    const actionId = String(req.body.action_id || '');
+    const items = Array.isArray(note.action_items) ? [...note.action_items] : [];
+    const idx = items.findIndex((i) => String(i.id) === actionId);
+    if (idx === -1) return res.status(404).json({ error: 'Action item not found' });
+
+    const item = items[idx];
+    if (item.synced_task_id) {
+      return res.json({ note, alreadySynced: true, taskId: item.synced_task_id });
+    }
+
+    const stage = note.event_phase === 'lamaran' ? 'lamaran' : '6-3m';
+    const { rows: taskRows } = await db.query(
+      `INSERT INTO wedding_tasks (title, stage, category, assigned_to, due_date, notes)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [
+        item.text.slice(0, 140),
+        stage,
+        note.category === 'Vendor' ? 'Vendor' : note.category === 'Family' ? 'Family' : 'Other',
+        item.assigned_to || 'together',
+        item.due_date || null,
+        `From meeting: ${note.topic}`
+      ]
+    );
+
+    items[idx] = { ...item, synced_task_id: taskRows[0].id };
+    const { rows: updatedNotes } = await db.query(
+      'UPDATE wedding_notes SET action_items = $1::jsonb, updated_by = $2, updated_at = NOW() WHERE id = $3 RETURNING *',
+      [JSON.stringify(items), req.user.id, note.id]
+    );
+
+    res.status(201).json({ note: updatedNotes[0], task: taskRows[0] });
+  } catch (err) {
+    console.error('Sync meeting action to checklist error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/wedding/notes/:id/attachments — Upload a photo or PDF pricelist/floorplan to a meeting or note
+router.post('/notes/:id/attachments', [param('id').isInt().toInt()], attachmentUpload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT * FROM wedding_notes WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Note not found' });
+
+    const relPath = await saveMedia('wedding', req.file.originalname, req.file.buffer);
+    const currentAtts = Array.isArray(curRows[0].attachments) ? curRows[0].attachments : [];
+    const newAtt = {
+      url: relPath,
+      name: String(req.file.originalname || 'Attachment').slice(0, 120),
+      mime: String(req.file.mimetype || 'application/octet-stream').slice(0, 80)
+    };
+    const nextAtts = [...currentAtts, newAtt].slice(0, 12);
+
+    const { rows } = await db.query(
+      'UPDATE wedding_notes SET attachments = $1::jsonb, updated_by = $2, updated_at = NOW() WHERE id = $3 RETURNING *',
+      [JSON.stringify(nextAtts), req.user.id, req.params.id]
+    );
+
+    res.status(201).json({ note: rows[0], attachment: newAtt });
+  } catch (err) {
+    console.error('Upload note attachment error:', err);
+    res.status(500).json({ error: 'Could not upload attachment' });
+  }
+});
+
+// DELETE /api/wedding/notes/:id/attachments — Remove an attachment by URL
+router.delete('/notes/:id/attachments', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const targetUrl = String(req.body?.url || req.query?.url || '').trim();
+    if (!targetUrl) return res.status(400).json({ error: 'Attachment URL is required' });
+
+    const { rows: curRows } = await db.query('SELECT * FROM wedding_notes WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Note not found' });
+
+    const currentAtts = Array.isArray(curRows[0].attachments) ? curRows[0].attachments : [];
+    const nextAtts = currentAtts.filter((a) => a.url !== targetUrl);
+
+    const { rows } = await db.query(
+      'UPDATE wedding_notes SET attachments = $1::jsonb, updated_by = $2, updated_at = NOW() WHERE id = $3 RETURNING *',
+      [JSON.stringify(nextAtts), req.user.id, req.params.id]
+    );
+    await deleteMedia(targetUrl).catch(() => {});
+
+    res.json({ note: rows[0] });
+  } catch (err) {
+    console.error('Delete note attachment error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.delete('/notes/:id', [param('id').isInt().toInt()], async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query('DELETE FROM wedding_notes WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await db.query('DELETE FROM wedding_notes WHERE id = $1 RETURNING id, attachments', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Note not found' });
+    const atts = Array.isArray(rows[0].attachments) ? rows[0].attachments : [];
+    for (const a of atts) {
+      if (a?.url) await deleteMedia(a.url).catch(() => {});
+    }
     res.json({ message: 'Note deleted' });
   } catch (err) {
     console.error('Delete wedding note error:', err);

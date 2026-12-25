@@ -362,7 +362,18 @@ async function initializeSchema(sql) {
       "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS lamaran_budget BIGINT NOT NULL DEFAULT 0",
       "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS event_phase TEXT NOT NULL DEFAULT 'wedding'",
       "ALTER TABLE wedding_tasks DROP CONSTRAINT IF EXISTS wedding_tasks_stage_check",
-      "ALTER TABLE wedding_tasks ADD CONSTRAINT wedding_tasks_stage_check CHECK (stage IN ('lamaran', '12-6m', '6-3m', '3-1m', 'final-month'))"
+      "ALTER TABLE wedding_tasks ADD CONSTRAINT wedding_tasks_stage_check CHECK (stage IN ('lamaran', '12-6m', '6-3m', '3-1m', 'final-month'))",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'General'",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS note_type TEXT NOT NULL DEFAULT 'agreement'",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS event_phase TEXT NOT NULL DEFAULT 'wedding'",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS meeting_date TEXT DEFAULT NULL",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS location TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS attendees TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS decisions TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS action_items JSONB NOT NULL DEFAULT '[]'::jsonb",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS vendor_id INTEGER DEFAULT NULL REFERENCES wedding_vendors(id) ON DELETE SET NULL",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS attachments JSONB NOT NULL DEFAULT '[]'::jsonb",
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT FALSE"
     ];
 
     for (const migQuery of migrations) {

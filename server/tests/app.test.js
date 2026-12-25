@@ -919,12 +919,58 @@ test('Our Space Full Application Test Suite', async (t) => {
     assert.equal(updSesRes.status, 200);
     assert.equal(updSesRes.data.item.status, 'wrapped');
 
+    // 5b. Meeting Minutes (MoM), AI Summarizer, Pin, 1-Tap Action -> Checklist Sync & Attachments
+    const sumRes = await request('POST', '/api/wedding/notes/summarize', {
+      body: { rawText: 'Meeting keluarga\nSepakat tanggal lamaran 15 Juni 2027\nPerlu hubungi vendor catering minggu ini' }
+    });
+    assert.equal(sumRes.status, 200);
+    assert.ok(sumRes.data.topic && sumRes.data.decisions);
+
+    const momRes = await request('POST', '/api/wedding/notes', {
+      body: {
+        topic: 'Meeting Keluarga Lamaran',
+        note_type: 'meeting',
+        event_phase: 'lamaran',
+        category: 'Family',
+        meeting_date: '2026-12-25',
+        location: 'Rumah Lila',
+        attendees: 'Hafi, Lila, Orang Tua',
+        decisions: 'Lamaran disepakati 15 Juni 2027',
+        content: 'Bahas konsep acara lamaran dan konsumsi.',
+        action_items: [{ id: 'act-1', text: 'Hubungi catering lamaran', assigned_to: 'Hafi', done: false }]
+      }
+    });
+    assert.equal(momRes.status, 201, `Create MoM failed: ${JSON.stringify(momRes.data)}`);
+    const momId = momRes.data.note.id;
+
+    const pinMomRes = await request('PATCH', `/api/wedding/notes/${momId}/pin`, { body: {} });
+    assert.equal(pinMomRes.status, 200);
+    assert.equal(pinMomRes.data.note.is_pinned, true);
+
+    const syncActRes = await request('POST', `/api/wedding/notes/${momId}/sync-action`, {
+      body: { action_id: 'act-1' }
+    });
+    assert.equal(syncActRes.status, 201, `Sync action failed: ${JSON.stringify(syncActRes.data)}`);
+    assert.ok(syncActRes.data.task?.id);
+
+    const attForm = new FormData();
+    attForm.append('file', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'venue-plan.png');
+    const attRes = await request('POST', `/api/wedding/notes/${momId}/attachments`, {
+      body: attForm,
+      isFormData: true
+    });
+    assert.equal(attRes.status, 201, `Attachment upload failed: ${JSON.stringify(attRes.data)}`);
+    assert.ok(attRes.data.attachment?.url?.startsWith('wedding/'));
+
+    await request('DELETE', `/api/wedding/notes/${momId}`);
+
     // 6. Clean up test records
     await request('DELETE', `/api/wedding/finance/${wedIncId}`);
     await request('DELETE', `/api/wedding/finance/${wedExpId}`);
     await getDb().query('DELETE FROM wedding_transactions');
     await getDb().query('DELETE FROM wedding_seserahan');
     await getDb().query('DELETE FROM wedding_tasks');
+    await getDb().query('DELETE FROM wedding_notes');
     await getDb().query('UPDATE wedding_settings SET engagement_date = NULL, lamaran_budget = 0, target_budget = 0');
   });
 

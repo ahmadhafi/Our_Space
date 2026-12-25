@@ -7,6 +7,7 @@ import { useUi } from '../components/UiProvider';
 import { FloatingHearts, HeartBurst } from '../components/LoveAnimations';
 import WeddingFinanceTab from '../components/WeddingFinanceTab';
 import AiCoachChatModal from '../components/AiCoachChatModal';
+import WeddingNotesHub from '../components/WeddingNotesHub';
 
 const formatRp = (amount) => `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
 
@@ -124,7 +125,7 @@ export default function WeddingPage() {
           { id: 'checklist', label: 'Checklist' },
           { id: 'vendors', label: 'Vendors' },
           { id: 'guests', label: 'Guests' },
-          { id: 'notes', label: 'Notes' }
+          { id: 'notes', label: 'Notes & MoM' }
         ].map(tab => {
           const active = activeTab === tab.id;
           return (
@@ -189,9 +190,12 @@ export default function WeddingPage() {
       )}
 
       {activeTab === 'notes' && (
-        <NotesTab
+        <WeddingNotesHub
           notes={notesData?.notes || []}
+          vendors={vendorsData?.vendors || []}
+          users={overview?.users || []}
           onRefresh={refreshAll}
+          onCelebrate={triggerBurst}
         />
       )}
 
