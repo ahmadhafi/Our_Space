@@ -41,7 +41,7 @@ function buildWhatsappWeeklySummary(r) {
     '',
     `✅ *Progres Wedding*`,
     `• Checklist: ${r.progress.tasksDone}/${r.progress.tasksTotal} (${r.progress.tasksPct}%) · +${r.progress.tasksCompletedThisWeekCount} selesai minggu ini`,
-    `• Seserahan: ${r.progress.seserahanReady}/${r.progress.seserahanTotal} siap`,
+    `• Planner Items: ${r.progress.seserahanReady}/${r.progress.seserahanTotal} siap`,
     `• Backup Server: ${r.backupHealth.totalDiskSnapshots} snapshot aman`,
     '',
     `_Semangat menuju hari bahagia!_`
@@ -150,7 +150,7 @@ export default function WeeklyReportModal({ isOpen, onClose }) {
     <li>Investment Vault: <strong>${formatRp(report.investments.totalValue)}</strong> (${report.investments.gainPct >= 0 ? '+' : ''}${report.investments.gainPct}%, Wedding allocated: ${formatRp(report.investments.weddingAllocated)})</li>
     <li>Checklist Progress: <strong>${report.progress.tasksDone}/${report.progress.tasksTotal}</strong> (${report.progress.tasksPct}%) — ${report.progress.tasksCompletedThisWeekCount} completed this week</li>
     <li>Vendors Paid: <strong>${formatRp(report.progress.vendorsPaid)}</strong> of ${formatRp(report.progress.vendorsCommitted)} committed (${report.progress.vendorsCount} vendors)</li>
-    <li>Seserahan Ready: <strong>${report.progress.seserahanReady}/${report.progress.seserahanTotal}</strong> bought or wrapped</li>
+    <li>Planner Items Ready: <strong>${report.progress.seserahanReady}/${report.progress.seserahanTotal}</strong> bought or wrapped</li>
   </ul>
   ${report.progress.recentMeetings.length > 0 ? `<h2>Meetings & Decisions This Week</h2><ul>${report.progress.recentMeetings.map((m) => `<li><strong>${m.topic}</strong>: ${m.decisions || 'Notes recorded'}</li>`).join('')}</ul>` : ''}
   <script>window.onload = function() { window.print(); }</script>
@@ -324,9 +324,9 @@ export default function WeeklyReportModal({ isOpen, onClose }) {
                     </span>
                   </div>
                   <div className="rounded-xl bg-black/25 p-2.5">
-                    <span className="text-[10px] uppercase text-zinc-500 block">Seserahan & Vendors</span>
+                    <span className="text-[10px] uppercase text-zinc-500 block">Planner & Vendors</span>
                     <span className="font-bold text-white text-sm tabular-nums">
-                      {report.progress.seserahanReady}/{report.progress.seserahanTotal} Seserahan
+                      {report.progress.seserahanReady}/{report.progress.seserahanTotal} Items
                     </span>
                     <span className="text-[10px] text-zinc-400 block">
                       {report.progress.vendorsCount} vendors tracked
