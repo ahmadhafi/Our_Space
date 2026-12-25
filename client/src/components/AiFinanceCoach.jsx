@@ -1,8 +1,11 @@
-import { Sparkles, RefreshCw, TrendingUp, AlertTriangle, Info } from 'lucide-react';
+import { useState } from 'react';
+import { Sparkles, RefreshCw, TrendingUp, AlertTriangle, Info, MessageCircle } from 'lucide-react';
+import AiCoachChatModal from './AiCoachChatModal';
 
 const formatRp = (n) => `Rp ${Math.round(Number(n || 0)).toLocaleString('id-ID')}`;
 
 export default function AiFinanceCoach({ insights, loading, hideBalance, onRefresh }) {
+  const [chatOpen, setChatOpen] = useState(false);
   const displayAmount = (amt) => (hideBalance ? 'Rp ••••••' : formatRp(amt));
 
   if (loading && !insights) {
@@ -53,6 +56,30 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
             <span className="text-[8px] text-zinc-500 uppercase tracking-wider mt-0.5">Score</span>
           </div>
         </div>
+      </div>
+
+      {/* Interactive AI Coach Chat CTA */}
+      <div
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl border"
+        style={{
+          background: 'linear-gradient(135deg, var(--color-accent-light), rgba(255,255,255,0.02))',
+          borderColor: 'var(--color-accent-border)'
+        }}
+      >
+        <div className="space-y-0.5">
+          <p className="text-xs font-semibold text-white">Ask OurSpace AI Coach Anything</p>
+          <p className="text-[11px] text-zinc-400">
+            Chat live about your savings, Bibit/Bareksa investments, Lamaran & Wedding roadmap.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setChatOpen(true)}
+          className="btn-primary text-xs py-2 px-4 shrink-0 inline-flex items-center justify-center gap-1.5"
+        >
+          <MessageCircle className="w-3.5 h-3.5" />
+          <span>Chat with AI Coach</span>
+        </button>
       </div>
 
       {/* Equal-proportion Key Metrics */}
@@ -118,6 +145,8 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
           })}
         </div>
       )}
+
+      <AiCoachChatModal isOpen={chatOpen} onClose={() => setChatOpen(false)} />
     </div>
   );
 }

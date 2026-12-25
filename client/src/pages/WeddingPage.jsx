@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Settings } from 'lucide-react';
+import { Heart, Settings, Sparkles } from 'lucide-react';
 import useSWR from 'swr';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { useUi } from '../components/UiProvider';
 import { FloatingHearts, HeartBurst } from '../components/LoveAnimations';
 import WeddingFinanceTab from '../components/WeddingFinanceTab';
+import AiCoachChatModal from '../components/AiCoachChatModal';
 
 const formatRp = (amount) => `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
 
@@ -44,6 +45,7 @@ const INVITE_STATUS_LABELS = {
 export default function WeddingPage() {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'budget' | 'checklist' | 'vendors' | 'guests' | 'notes'
   const [showSettings, setShowSettings] = useState(false);
+  const [showAiCoach, setShowAiCoach] = useState(false);
   const [showBurst, setShowBurst] = useState(false);
 
   const triggerBurst = () => {
@@ -94,14 +96,24 @@ export default function WeddingPage() {
           <p className="text-xs text-zinc-500">Lamaran to Wedding — separate budget, diagrams, checklist & vendors</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowSettings(true)}
-          className="btn-secondary text-xs py-2 px-3.5"
-        >
-          <Settings className="w-3.5 h-3.5" />
-          <span>Plan Settings</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAiCoach(true)}
+            className="btn-primary text-xs py-2 px-3.5"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>AI Coach</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSettings(true)}
+            className="btn-secondary text-xs py-2 px-3.5"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span>Plan Settings</span>
+          </button>
+        </div>
       </div>
 
       {/* Scrollable 6-Tab Navigation */}
@@ -194,6 +206,8 @@ export default function WeddingPage() {
           }}
         />
       )}
+
+      <AiCoachChatModal isOpen={showAiCoach} onClose={() => setShowAiCoach(false)} />
     </div>
   );
 }

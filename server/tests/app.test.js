@@ -843,6 +843,16 @@ test('Our Space Full Application Test Suite', async (t) => {
     assert.ok(Array.isArray(aiRes.data.tips) && aiRes.data.tips.length > 0);
     assert.ok(aiRes.data.metrics.totalInvestmentValue >= 17000000);
 
+    // 5b. Verify Interactive AI Coach Chat endpoint
+    const aiChatRes = await request('POST', '/api/investments/ai-chat', {
+      body: {
+        message: 'Berapa total dana investasi nikah kita saat ini?',
+        history: [{ role: 'model', text: 'Halo!' }]
+      }
+    });
+    assert.equal(aiChatRes.status, 200, `AI chat failed: ${JSON.stringify(aiChatRes.data)}`);
+    assert.ok(typeof aiChatRes.data.reply === 'string' && aiChatRes.data.reply.length > 0);
+
     // 6. Clean up test investment
     const delInvRes = await request('DELETE', `/api/investments/${invId}`);
     assert.equal(delInvRes.status, 200);

@@ -468,13 +468,16 @@ Given their live snapshot:
 Respond in JSON ONLY with this exact schema:
 {"headline": "one warm, encouraging 1-2 sentence summary", "tips": [{"title": "short title", "tone": "positive|warning|info", "detail": "concise 2 sentence actionable advice in English"}]}`;
 
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
+        const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 8000);
         try {
           const gRes = await fetch(geminiUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': process.env.GEMINI_API_KEY
+            },
             signal: controller.signal,
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
@@ -526,5 +529,155 @@ Respond in JSON ONLY with this exact schema:
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// POST /api/investments/ai-chat — Interactive in-app conversation with Gemini AI Coach using live couple data
+router.post(
+  '/ai-chat',
+  [
+    body('message').trim().isLength({ min: 1, max: 1500 }).withMessage('Message is required')
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+
+    try {
+      const db = getDb();
+      const userMessage = req.body.message.trim();
+      const history = Array.isArray(req.body.history) ? req.body.history.slice(-8) : [];
+      const now = new Date();
+      const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+      const [
+        monthEntriesRes,
+        investmentsRes,
+        goalsRes,
+        weddingSettingsRes,
+        weddingTxRes,
+        vendorsRes,
+        tasksRes,
+        seserahanRes
+      ] = await Promise.all([
+        db.query('SELECT type, category, amount, split_type FROM finance_entries WHERE date LIKE $1', [`${currentMonth}%`]),
+        db.query('SELECT platform, name, asset_type, invested_amount, current_value, include_in_wedding FROM investments'),
+        db.query('SELECT id, title, target_amount, current_amount FROM finance_goals'),
+        db.query('SELECT * FROM wedding_settings LIMIT 1'),
+        db.query('SELECT type, event_phase, category, amount FROM wedding_transactions'),
+        db.query("SELECT name, category, status, total_price, paid_amount FROM wedding_vendors WHERE status != 'cancelled'"),
+        db.query('SELECT stage, is_completed FROM wedding_tasks'),
+        db.query('SELECT status, estimated_price, actual_price FROM wedding_seserahan')
+      ]);
+
+      const entries = monthEntriesRes.rows;
+      const dailyIncome = entries.filter((e) => e.type === 'income').reduce((s, e) => s + Number(e.amount || 0), 0);
+      const dailyExpense = entries.filter((e) => e.type === 'expense').reduce((s, e) => s + Number(e.amount || 0), 0);
+      const catTotals = {};
+      entries.filter((e) => e.type === 'expense').forEach((e) => {
+        catTotals[e.category || 'Other'] = (catTotals[e.category || 'Other'] || 0) + Number(e.amount || 0);
+      });
+      const topCats = Object.entries(catTotals)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([k, v]) => `${k}: ${formatRp(v)}`)
+        .join(', ');
+
+      const investments = investmentsRes.rows;
+      const totalInv = investments.reduce((s, i) => s + Number(i.current_value || 0), 0);
+      const weddingInv = investments.filter((i) => i.include_in_wedding).reduce((s, i) => s + Number(i.current_value || 0), 0);
+      const invBreakdown = investments
+        .map((i) => `${i.platform} - ${i.name}: ${formatRp(i.current_value)}${i.include_in_wedding ? ' (Wedding)' : ''}`)
+        .join('; ');
+
+      const settings = weddingSettingsRes.rows[0] || {};
+      const lamaranBudget = Number(settings.lamaran_budget || 0);
+      const weddingBudget = Number(settings.target_budget || 0);
+      const totalTarget = lamaranBudget + weddingBudget;
+
+      const wedTx = weddingTxRes.rows;
+      const wedIncome = wedTx.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const wedExpense = wedTx.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const lamaranSpent = wedTx.filter((t) => t.type === 'expense' && t.event_phase === 'lamaran').reduce((s, t) => s + Number(t.amount || 0), 0);
+
+      const linkedGoal = goalsRes.rows.find((g) => g.id === settings.linked_goal_id);
+      const goalSaved = linkedGoal ? Number(linkedGoal.current_amount || 0) : 0;
+      const combinedWeddingFund = goalSaved + weddingInv + wedIncome;
+
+      const tasksDone = tasksRes.rows.filter((t) => t.is_completed).length;
+      const tasksTotal = tasksRes.rows.length;
+      const seserahanDone = seserahanRes.rows.filter((s) => s.status === 'bought' || s.status === 'wrapped').length;
+      const seserahanTotal = seserahanRes.rows.length;
+
+      const systemContext = `You are "OurSpace AI Coach", a warm, supportive, practical personal financial & wedding planning advisor for a loving Indonesian couple (${req.user.display_name || req.user.username} and their partner) preparing from Lamaran (Engagement) to Wedding (Akad & Resepsi).
+Reply in the SAME language the user writes in (Indonesian or English). Keep answers concise, warm, encouraging, well-structured with short bullet points, and grounded in their REAL live data below:
+
+LIVE COUPLE DATA (${currentMonth}):
+- Daily Finance (this month): Income ${formatRp(dailyIncome)}, Expense ${formatRp(dailyExpense)}, Surplus ${formatRp(Math.max(0, dailyIncome - dailyExpense))}. Top daily categories: ${topCats || 'None yet'}.
+- Investment Vault (Bibit/Bareksa/Gold/etc): Total ${formatRp(totalInv)}, allocated to Wedding: ${formatRp(weddingInv)}. Pockets: ${invBreakdown || 'None yet'}.
+- Lamaran Plan: Date ${settings.engagement_date || 'Not set'}, Budget ${formatRp(lamaranBudget)}, Spent ${formatRp(lamaranSpent)}.
+- Wedding Plan (Akad & Resepsi): Date ${settings.wedding_date || 'Not set'}, Budget ${formatRp(weddingBudget)}, Combined Target ${formatRp(totalTarget)}.
+- Separate Wedding Finance Ledger: Total Deposits/Income ${formatRp(wedIncome)}, Total Wedding Expense ${formatRp(wedExpense)}, Cash Left ${formatRp(wedIncome - wedExpense)}.
+- Combined Wedding Fund (Wedding Deposits + Wedding Investments + Linked Goal): ${formatRp(combinedWeddingFund)} / Target ${formatRp(totalTarget)} (Gap: ${formatRp(Math.max(0, totalTarget - combinedWeddingFund))}).
+- Vendors booked/listed: ${vendorsRes.rows.length}. Checklist progress: ${tasksDone}/${tasksTotal} done. Seserahan: ${seserahanDone}/${seserahanTotal} bought/wrapped.`;
+
+      // Fallback reply when GEMINI_API_KEY is not configured or in test mode
+      if (!process.env.GEMINI_API_KEY || process.env.NODE_ENV === 'test') {
+        const gap = Math.max(0, totalTarget - combinedWeddingFund);
+        return res.json({
+          aiPowered: false,
+          reply: `Berdasarkan data live Our Space bulan ${currentMonth}:\n• Pemasukan harian: ${formatRp(dailyIncome)} | Pengeluaran harian: ${formatRp(dailyExpense)}\n• Total Investasi (Bibit/Bareksa/dll): ${formatRp(totalInv)} (${formatRp(weddingInv)} untuk dana nikah)\n• Dana Lamaran & Nikah terkumpul: ${formatRp(combinedWeddingFund)} dari target ${formatRp(totalTarget)} (sisa target: ${formatRp(gap)}).\n\nTips cepat: Fokuskan surplus bulanan ke instrumen rendah risiko (RDPU/Obligasi) dan catat setiap setoran di tab Wedding → Budget agar progres kalian selalu terpantau!`
+        });
+      }
+
+      // Build multi-turn Gemini payload
+      const contents = [
+        ...history
+          .filter((h) => h && (h.role === 'user' || h.role === 'model') && typeof h.text === 'string' && h.text.trim())
+          .map((h) => ({
+            role: h.role,
+            parts: [{ text: h.text.trim().slice(0, 1500) }]
+          })),
+        { role: 'user', parts: [{ text: userMessage }] }
+      ];
+
+      const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+
+      try {
+        const gRes = await fetch(geminiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': process.env.GEMINI_API_KEY
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemContext }] },
+            contents,
+            generationConfig: { temperature: 0.65, maxOutputTokens: 700 }
+          })
+        });
+
+        const gData = await gRes.json().catch(() => ({}));
+        if (!gRes.ok) {
+          throw new Error(gData?.error?.message || `Gemini HTTP ${gRes.status}`);
+        }
+
+        const reply = gData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (!reply) throw new Error('Empty response from Gemini');
+
+        return res.json({ aiPowered: true, reply });
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (err) {
+      console.error('AI chat error:', err.message);
+      res.status(500).json({
+        error: `AI Coach sedang sibuk (${err.message}). Coba kirim ulang sebentar lagi ya.`
+      });
+    }
+  }
+);
 
 module.exports = router;
