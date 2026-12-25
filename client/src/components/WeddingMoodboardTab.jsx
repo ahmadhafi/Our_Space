@@ -5,7 +5,7 @@ import { apiPost, apiDelete } from '../hooks/useApi';
 import { compressImage } from '../hooks/useImageCompress';
 import { getMediaUrl } from '../utils/media';
 import { useUi } from './UiProvider';
-import { useT } from '../i18n';
+import { useLanguage } from '../i18n';
 
 const MOODBOARD_CATEGORIES = [
   'Decor',
@@ -18,11 +18,25 @@ const MOODBOARD_CATEGORIES = [
   'Other'
 ];
 
+function getMoodboardCategoryLabel(cat, tr) {
+  const map = {
+    'Decor': tr('Decor', 'Dekorasi'),
+    'Kebaya & Attire': tr('Attire & Outfits', 'Kebaya & Busana'),
+    'Ring & Mahar': tr('Rings & Dowry', 'Cincin & Mahar'),
+    'Seserahan': tr('Gift Trays', 'Seserahan'),
+    'Makeup': tr('Makeup', 'Riasan / MUA'),
+    'Venue': tr('Venue', 'Lokasi / Gedung'),
+    'Color Palette': tr('Color Palette', 'Palet Warna'),
+    'Other': tr('Other', 'Lainnya')
+  };
+  return map[cat] || cat;
+}
+
 const QUICK_PALETTES = ['#f472b6', '#e11d48', '#d4af37', '#f5f0e6', '#8b5cf6', '#10b981', '#0f172a', '#a16207'];
 
 export default function WeddingMoodboardTab({ items = [], onRefresh }) {
   const { toast, confirm, openLightbox } = useUi();
-  const t = useT();
+  const { t, tr } = useLanguage();
   const fileRef = useRef(null);
 
   const [phaseFilter, setPhaseFilter] = useState('all'); // 'all' | 'lamaran' | 'wedding'
@@ -87,7 +101,7 @@ export default function WeddingMoodboardTab({ items = [], onRefresh }) {
       fd.append('notes', form.notes.trim());
 
       await apiPost('/api/wedding/moodboard', fd);
-      toast.success(t('common.save'));
+      toast.success(tr('Inspiration saved!', 'Inspirasi disimpan!'));
       resetModal();
       await onRefresh();
     } catch (err) {
@@ -107,7 +121,7 @@ export default function WeddingMoodboardTab({ items = [], onRefresh }) {
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/moodboard/${item.id}`);
-      toast.success(t('common.delete'));
+      toast.success(tr('Inspiration deleted', 'Inspirasi dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -143,7 +157,7 @@ export default function WeddingMoodboardTab({ items = [], onRefresh }) {
               key={ph}
               type="button"
               onClick={() => setPhaseFilter(ph)}
-              className={`chip text-[11px] capitalize ${phaseFilter === ph ? 'chip-active' : ''}`}
+              className={`chip text-[11px] ${phaseFilter === ph ? 'chip-active' : ''}`}
             >
               {ph === 'all' ? t('common.all') : ph === 'lamaran' ? t('seserahan.phaseLamaran') : t('seserahan.phaseWedding')}
             </button>
@@ -166,7 +180,7 @@ export default function WeddingMoodboardTab({ items = [], onRefresh }) {
                 onClick={() => setCatFilter(c)}
                 className={`chip text-[11px] ${catFilter === c ? 'chip-active' : ''}`}
               >
-                {c}{count > 0 ? ` (${count})` : ''}
+                {getMoodboardCategoryLabel(c, tr)}{count > 0 ? ` (${count})` : ''}
               </button>
             );
           })}
@@ -202,7 +216,7 @@ export default function WeddingMoodboardTab({ items = [], onRefresh }) {
                 />
                 <div className="absolute top-2 left-2 flex items-center gap-1">
                   <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-black/70 backdrop-blur-md text-white border border-white/15">
-                    {item.event_phase}
+                    {item.event_phase === 'lamaran' ? t('seserahan.phaseLamaran') : t('seserahan.phaseWedding')}
                   </span>
                 </div>
                 {item.palette_hex && (
@@ -229,7 +243,7 @@ export default function WeddingMoodboardTab({ items = [], onRefresh }) {
               <div className="p-3 space-y-1 flex-1 flex flex-col justify-between">
                 <div>
                   <span className="text-[10px] font-semibold" style={{ color: 'var(--color-accent)' }}>
-                    {item.category}
+                    {getMoodboardCategoryLabel(item.category, tr)}
                   </span>
                   <h4 className="font-bold text-xs text-white line-clamp-2 mt-0.5">{item.title}</h4>
                   {item.notes && (
@@ -269,7 +283,7 @@ export default function WeddingMoodboardTab({ items = [], onRefresh }) {
                 />
                 {previewUrl ? (
                   <div className="relative rounded-2xl overflow-hidden bg-black/40 border border-white/10 max-h-56 flex items-center justify-center">
-                    <img src={previewUrl} alt="Preview" className="max-h-56 object-contain" />
+                    <img src={previewUrl} alt={tr('Preview', 'Pratinjau')} className="max-h-56 object-contain" />
                     <button
                       type="button"
                       onClick={() => fileRef.current?.click()}
@@ -305,7 +319,9 @@ export default function WeddingMoodboardTab({ items = [], onRefresh }) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Phase</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Event Phase', 'Tahap Acara')}
+                  </label>
                   <select
                     value={form.event_phase}
                     onChange={(e) => setForm({ ...form, event_phase: e.target.value })}
@@ -323,7 +339,7 @@ export default function WeddingMoodboardTab({ items = [], onRefresh }) {
                     className="input-field text-xs"
                   >
                     {MOODBOARD_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                      <option key={c} value={c}>{getMoodboardCategoryLabel(c, tr)}</option>
                     ))}
                   </select>
                 </div>

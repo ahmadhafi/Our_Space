@@ -8,10 +8,12 @@ import {
   ChevronRight,
   Download
 } from 'lucide-react';
+import { useLanguage } from '../i18n';
 
 const UiContext = createContext(null);
 
 export function UiProvider({ children }) {
+  const { t, tr } = useLanguage();
   const [toasts, setToasts] = useState([]);
   const [confirmState, setConfirmState] = useState(null);
   const [lightbox, setLightbox] = useState(null); // { items: [{ url, caption? }], index: number }
@@ -19,7 +21,7 @@ export function UiProvider({ children }) {
   const touchStartXRef = useRef(null);
 
   const dismissToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
   const pushToast = useCallback((type, message, duration = 3200) => {
@@ -27,7 +29,7 @@ export function UiProvider({ children }) {
     setToasts((prev) => [...prev.slice(-3), { id, type, message }]);
     if (duration > 0) {
       setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
+        setToasts((prev) => prev.filter((item) => item.id !== id));
       }, duration);
     }
     return id;
@@ -49,18 +51,24 @@ export function UiProvider({ children }) {
 
   const confirm = useCallback(
     ({
-      title = 'Are you sure?',
+      title,
       message = '',
-      confirmText = 'Confirm',
-      cancelText = 'Cancel',
+      confirmText,
+      cancelText,
       danger = false
     } = {}) => {
       return new Promise((resolve) => {
         confirmResolveRef.current = resolve;
-        setConfirmState({ title, message, confirmText, cancelText, danger });
+        setConfirmState({
+          title: title ?? tr('Are you sure?', 'Apakah kamu yakin?'),
+          message,
+          confirmText: confirmText ?? tr('Confirm', 'Konfirmasi'),
+          cancelText: cancelText ?? t('common.cancel'),
+          danger
+        });
       });
     },
-    []
+    [t, tr]
   );
 
   const handleConfirmClose = useCallback((result) => {
@@ -226,7 +234,7 @@ export function UiProvider({ children }) {
             <span className="text-xs font-semibold text-zinc-400">
               {lightbox.items.length > 1
                 ? `${lightbox.index + 1} / ${lightbox.items.length}`
-                : 'Photo'}
+                : tr('Photo', 'Foto')}
             </span>
             <div className="flex items-center gap-2">
               <a
@@ -235,7 +243,7 @@ export function UiProvider({ children }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
-                title="Download image"
+                title={tr('Download image', 'Unduh gambar')}
               >
                 <Download className="w-4 h-4" />
               </a>
@@ -243,7 +251,7 @@ export function UiProvider({ children }) {
                 type="button"
                 onClick={closeLightbox}
                 className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
-                aria-label="Close lightbox"
+                aria-label={tr('Close lightbox', 'Tutup pratinjau')}
               >
                 <X className="w-5 h-5" />
               </button>

@@ -1,8 +1,18 @@
 import { useState, useRef } from 'react';
 import { scanReceiptImage } from '../utils/receiptOcr';
 import { apiPost } from '../hooks/useApi';
+import { useLanguage } from '../i18n';
+
+const OCR_STATUS_ID = {
+  'Optimizing receipt image...': 'Mengoptimalkan gambar struk...',
+  'Initializing OCR engine...': 'Menyiapkan mesin OCR...',
+  'Recognizing text and prices...': 'Mengenali teks dan nominal...',
+  'Extracting amount and store name...': 'Mengekstrak nominal dan nama toko...',
+  'Complete!': 'Selesai!'
+};
 
 export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, defaultSplitType = 'personal' }) {
+  const { lang, tr } = useLanguage();
   const [imageSrc, setImageSrc] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -16,6 +26,12 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
   const cameraInputRef = useRef(null);
 
   if (!isOpen) return null;
+
+  const getLocalizedProgressStatus = (status) => {
+    if (!status) return tr('Scanning receipt...', 'Memindai struk...');
+    if (lang === 'id' && OCR_STATUS_ID[status]) return OCR_STATUS_ID[status];
+    return status;
+  };
 
   const handleImageSelected = async (file) => {
     if (!file) return;
@@ -57,12 +73,17 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
             rawText: result.rawText || '',
             date: result.date || new Date().toISOString().split('T')[0],
             category: result.category || 'Food',
-            note: result.note || 'Receipt Expense',
+            note: result.note || tr('Receipt Expense', 'Pengeluaran Struk'),
             splitType: defaultSplitType || 'personal'
           });
         } catch (err) {
           console.warn('OCR Scan warning:', err);
-          setError('Could not auto-detect all fields. Please confirm details below:');
+          setError(
+            tr(
+              'Could not auto-detect all fields. Please confirm details below:',
+              'Tidak dapat mendeteksi semua kolom secara otomatis. Silakan periksa detail di bawah:'
+            )
+          );
           // Provide fallback fields so user is never blocked
           setScanResult({
             amount: '',
@@ -70,7 +91,7 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
             rawText: '',
             date: new Date().toISOString().split('T')[0],
             category: 'Food',
-            note: 'Receipt Expense',
+            note: tr('Receipt Expense', 'Pengeluaran Struk'),
             splitType: defaultSplitType || 'personal'
           });
         } finally {
@@ -80,7 +101,7 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
       reader.readAsDataURL(fileToProcess);
     } catch (err) {
       console.error('File load error:', err);
-      setError('Could not load image. Please try again.');
+      setError(tr('Could not load image. Please try again.', 'Gagal memuat gambar. Silakan coba lagi.'));
     }
   };
 
@@ -90,7 +111,7 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
 
     const amountInt = parseInt(scanResult.amount, 10);
     if (isNaN(amountInt) || amountInt <= 0) {
-      setError('Please enter a valid amount');
+      setError(tr('Please enter a valid amount', 'Masukkan nominal yang valid'));
       return;
     }
 
@@ -102,19 +123,19 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
         amount: amountInt,
         type: 'expense',
         category: (scanResult.category || 'Food').trim(),
-        note: (scanResult.note || 'Receipt Expense').trim(),
+        note: (scanResult.note || tr('Receipt Expense', 'Pengeluaran Struk')).trim(),
         date: scanResult.date || new Date().toISOString().split('T')[0],
         split_type: scanResult.splitType || defaultSplitType || 'personal'
       });
 
-      setSuccessMsg('Transaction recorded successfully!');
+      setSuccessMsg(tr('Transaction recorded successfully!', 'Transaksi berhasil dicatat!'));
       setTimeout(() => {
         if (onEntrySaved) onEntrySaved(response.entry);
         onClose();
       }, 600);
     } catch (err) {
       console.error('Save transaction error:', err);
-      setError(err.message || 'Failed to save transaction');
+      setError(err.message || tr('Failed to save transaction', 'Gagal menyimpan transaksi'));
     } finally {
       setIsSaving(false);
     }
@@ -135,11 +156,15 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
           <div>
-            <h3 className="font-semibold text-base text-white">Receipt Scanner</h3>
-            <p className="text-xs text-gray-400">Capture or upload to record expense</p>
+            <h3 className="font-semibold text-base text-white">{tr('Receipt Scanner', 'Pemindai Struk')}</h3>
+            <p className="text-xs text-gray-400">
+              {tr('Capture or upload to record expense', 'Foto atau unggah struk untuk mencatat pengeluaran')}
+            </p>
           </div>
           <button 
+            type="button"
             onClick={onClose}
+            aria-label={tr('Close', 'Tutup')}
             className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-gray-400 hover:text-white transition-colors"
           >
             ✕
@@ -159,9 +184,14 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
                   </svg>
                 </div>
                 <div>
-                  <h4 className="font-medium text-white text-sm">Upload or capture receipt</h4>
+                  <h4 className="font-medium text-white text-sm">
+                    {tr('Upload or capture receipt', 'Unggah atau foto struk')}
+                  </h4>
                   <p className="text-xs text-gray-400 mt-0.5">
-                    Amount, store name, and date will be recognized automatically.
+                    {tr(
+                      'Amount, store name, and date will be recognized automatically.',
+                      'Nominal, nama toko, dan tanggal akan terdeteksi secara otomatis.'
+                    )}
                   </p>
                 </div>
 
@@ -171,14 +201,14 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
                     onClick={() => cameraInputRef.current?.click()}
                     className="flex-1 py-2.5 px-4 rounded-xl bg-white text-black font-semibold text-xs transition-all hover:bg-gray-200"
                   >
-                    Camera
+                    {tr('Camera', 'Kamera')}
                   </button>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     className="flex-1 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs transition-all"
                   >
-                    Gallery / File
+                    {tr('Gallery / File', 'Galeri / Berkas')}
                   </button>
                 </div>
               </div>
@@ -206,12 +236,16 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
           {imageSrc && (
             <div className="space-y-4">
               <div className="relative rounded-2xl overflow-hidden max-h-48 bg-black border border-white/10 flex items-center justify-center">
-                <img src={imageSrc} alt="Receipt preview" className="w-full h-full object-contain max-h-48 opacity-80" />
+                <img
+                  src={imageSrc}
+                  alt={tr('Receipt preview', 'Pratinjau struk')}
+                  className="w-full h-full object-contain max-h-48 opacity-80"
+                />
                 
                 {isScanning && (
                   <div className="absolute inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center p-4">
                     <div className="w-8 h-8 rounded-full border-2 border-white border-t-transparent animate-spin mb-2" />
-                    <p className="text-xs font-medium text-white">{progressInfo.status || 'Scanning receipt...'}</p>
+                    <p className="text-xs font-medium text-white">{getLocalizedProgressStatus(progressInfo.status)}</p>
                     <div className="w-36 bg-white/20 h-1.5 rounded-full mt-2.5 overflow-hidden">
                       <div 
                         className="bg-white h-full transition-all duration-300 rounded-full"
@@ -238,19 +272,23 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
               {scanResult && !isScanning && !successMsg && (
                 <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between border-b border-white/5 pb-2">
-                    <span className="text-xs font-semibold text-gray-300">Transaction Details</span>
+                    <span className="text-xs font-semibold text-gray-300">
+                      {tr('Transaction Details', 'Detail Transaksi')}
+                    </span>
                     <button
                       type="button"
                       onClick={resetScanner}
                       className="text-xs text-gray-400 hover:text-white"
                     >
-                      Scan another photo
+                      {tr('Scan another photo', 'Pindai foto lain')}
                     </button>
                   </div>
 
                   {/* Amount Field */}
                   <div>
-                    <label className="text-[11px] font-medium text-gray-400 block mb-1">Total Amount (IDR)</label>
+                    <label className="text-[11px] font-medium text-gray-400 block mb-1">
+                      {tr('Total Amount (IDR)', 'Total Nominal (Rp)')}
+                    </label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-medium">Rp</span>
                       <input
@@ -266,7 +304,12 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
                     {/* Candidate numbers detected on receipt */}
                     {scanResult.allAmounts && scanResult.allAmounts.length > 1 && (
                       <div className="mt-2 pt-2 border-t border-white/5 space-y-1">
-                        <span className="text-[10px] text-gray-400 block">Detected numbers on receipt (tap to select):</span>
+                        <span className="text-[10px] text-gray-400 block">
+                          {tr(
+                            'Detected numbers on receipt (tap to select):',
+                            'Angka terdeteksi di struk (ketuk untuk memilih):'
+                          )}
+                        </span>
                         <div className="flex flex-wrap gap-1.5">
                           {scanResult.allAmounts.map((amt) => {
                             const isSelected = String(scanResult.amount) === String(amt);
@@ -293,7 +336,9 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
                   {/* Date & Category Grid */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[11px] font-medium text-gray-400 block mb-1">Date</label>
+                      <label className="text-[11px] font-medium text-gray-400 block mb-1">
+                        {tr('Date', 'Tanggal')}
+                      </label>
                       <input
                         type="date"
                         value={scanResult.date}
@@ -303,39 +348,43 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-medium text-gray-400 block mb-1">Category</label>
+                      <label className="text-[11px] font-medium text-gray-400 block mb-1">
+                        {tr('Category', 'Kategori')}
+                      </label>
                       <select
                         value={scanResult.category || 'Food'}
                         onChange={(e) => setScanResult({ ...scanResult, category: e.target.value })}
                         className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/30"
                       >
-                        <option value="Food">🍱 Food</option>
-                        <option value="Bills">🧾 Bills / Laundry</option>
-                        <option value="Transport">🚗 Transport</option>
-                        <option value="Healthcare">💊 Healthcare</option>
-                        <option value="Entertainment">🎮 Entertainment</option>
-                        <option value="Rent">🏠 Rent</option>
-                        <option value="Education">📚 Education</option>
-                        <option value="Other">🛍️ Other</option>
+                        <option value="Food">🍱 {tr('Food', 'Makanan')}</option>
+                        <option value="Bills">🧾 {tr('Bills / Laundry', 'Tagihan / Laundry')}</option>
+                        <option value="Transport">🚗 {tr('Transport', 'Transportasi')}</option>
+                        <option value="Healthcare">💊 {tr('Healthcare', 'Kesehatan')}</option>
+                        <option value="Entertainment">🎮 {tr('Entertainment', 'Hiburan')}</option>
+                        <option value="Rent">🏠 {tr('Rent', 'Sewa / Kost')}</option>
+                        <option value="Education">📚 {tr('Education', 'Pendidikan')}</option>
+                        <option value="Other">🛍️ {tr('Other', 'Lainnya')}</option>
                       </select>
                     </div>
                   </div>
 
                   {/* Note / Merchant */}
                   <div>
-                    <label className="text-[11px] font-medium text-gray-400 block mb-1">Store / Note</label>
+                    <label className="text-[11px] font-medium text-gray-400 block mb-1">
+                      {tr('Store / Note', 'Toko / Catatan')}
+                    </label>
                     <input
                       type="text"
                       value={scanResult.note}
                       onChange={(e) => setScanResult({ ...scanResult, note: e.target.value })}
-                      placeholder="e.g. Laundry, Superindo, etc."
+                      placeholder={tr('e.g. Supermarket, Coffee Shop, Laundry', 'cth. Superindo, Kedai Kopi, Laundry')}
                       className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/30"
                     />
                   </div>
 
                   {/* Account / Split Selection */}
                   <div className="flex items-center justify-between pt-1 border-t border-white/5 text-xs">
-                    <span className="text-gray-400 text-[11px]">Save as:</span>
+                    <span className="text-gray-400 text-[11px]">{tr('Save as:', 'Simpan sebagai:')}</span>
                     <div className="flex rounded-lg p-0.5 bg-black/40 border border-white/10">
                       <button
                         type="button"
@@ -344,7 +393,7 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
                           scanResult.splitType === 'personal' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'
                         }`}
                       >
-                        Personal
+                        {tr('Personal', 'Pribadi')}
                       </button>
                       <button
                         type="button"
@@ -353,7 +402,7 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
                           scanResult.splitType === 'shared' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'
                         }`}
                       >
-                        Shared
+                        {tr('Shared', 'Bersama')}
                       </button>
                     </div>
                   </div>
@@ -366,7 +415,11 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
                         onClick={() => setShowRawText(!showRawText)}
                         className="text-[10px] text-gray-400 hover:text-white flex items-center gap-1 font-medium transition-colors"
                       >
-                        <span>{showRawText ? '▼ Hide' : '▶ Show'} Recognized OCR Text ({scanResult.rawText.length} chars)</span>
+                        <span>
+                          {showRawText
+                            ? tr('▼ Hide Recognized OCR Text ({count} chars)', '▼ Sembunyikan Teks OCR Terdeteksi ({count} karakter)', { count: scanResult.rawText.length })
+                            : tr('▶ Show Recognized OCR Text ({count} chars)', '▶ Tampilkan Teks OCR Terdeteksi ({count} karakter)', { count: scanResult.rawText.length })}
+                        </span>
                       </button>
                       {showRawText && (
                         <pre className="mt-1.5 p-2.5 bg-black/60 rounded-xl text-[10px] text-gray-300 font-mono whitespace-pre-wrap max-h-36 overflow-y-auto border border-white/10">
@@ -390,7 +443,7 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-medium transition-colors"
           >
-            Cancel
+            {tr('Cancel', 'Batal')}
           </button>
           
           {scanResult && !isScanning && !successMsg && (
@@ -400,7 +453,7 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
               disabled={isSaving || !scanResult.amount}
               className="px-5 py-2 rounded-xl bg-white text-black font-semibold text-xs flex items-center gap-1.5 transition-all hover:bg-gray-200 disabled:opacity-50"
             >
-              {isSaving ? 'Saving...' : 'Save to Finance'}
+              {isSaving ? tr('Saving...', 'Menyimpan...') : tr('Save to Finance', 'Simpan ke Keuangan')}
             </button>
           )}
         </div>

@@ -10,7 +10,7 @@ import { apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { compressImage } from '../hooks/useImageCompress';
 import { getMediaUrl } from '../utils/media';
 import { useUi } from './UiProvider';
-import { useT } from '../i18n';
+import { useLanguage } from '../i18n';
 
 const formatRp = (n) => `Rp ${Math.round(Number(n || 0)).toLocaleString('id-ID')}`;
 
@@ -34,19 +34,46 @@ function detectStoreLabel(url, fallbackLabel) {
 
 function getCategoryIcon(name = '') {
   const n = name.toLowerCase();
-  if (n.includes('ibadah') || n.includes('quran') || n.includes('sholat')) return BookOpen;
-  if (n.includes('pakaian') || n.includes('fashion') || n.includes('busana') || n.includes('baju')) return Shirt;
-  if (n.includes('makeup') || n.includes('perhiasan') || n.includes('mahar')) return Sparkles;
+  if (n.includes('ibadah') || n.includes('quran') || n.includes('sholat') || n.includes('prayer')) return BookOpen;
+  if (n.includes('pakaian') || n.includes('fashion') || n.includes('busana') || n.includes('baju') || n.includes('attire') || n.includes('cloth')) return Shirt;
+  if (n.includes('makeup') || n.includes('riasan') || n.includes('perhiasan') || n.includes('mahar') || n.includes('jewelry') || n.includes('dowry')) return Sparkles;
   if (n.includes('skincare') || n.includes('bodycare') || n.includes('haircare') || n.includes('parfum') || n.includes('perawatan')) return Droplets;
-  if (n.includes('aksesoris') || n.includes('jam') || n.includes('sepatu') || n.includes('tas')) return Watch;
-  if (n.includes('box') || n.includes('hias') || n.includes('kotak')) return Package;
-  if (n.includes('dalam') || n.includes('piyama')) return Heart;
+  if (n.includes('aksesoris') || n.includes('accessories') || n.includes('jam') || n.includes('watch') || n.includes('sepatu') || n.includes('tas')) return Watch;
+  if (n.includes('box') || n.includes('hias') || n.includes('kotak') || n.includes('wrap')) return Package;
+  if (n.includes('dalam') || n.includes('piyama') || n.includes('loungewear') || n.includes('sleepwear')) return Heart;
   return Gift;
+}
+
+function getSectionDisplayName(name, tr) {
+  const map = {
+    'Pakaian': tr('Attire', 'Pakaian'),
+    'Attire': tr('Attire', 'Pakaian'),
+    'Perlengkapan Ibadah': tr('Prayer Essentials', 'Perlengkapan Ibadah'),
+    'Prayer Essentials': tr('Prayer Essentials', 'Perlengkapan Ibadah'),
+    'Makeup': tr('Makeup', 'Riasan'),
+    'Riasan': tr('Makeup', 'Riasan'),
+    'Skincare': tr('Skincare', 'Perawatan Kulit'),
+    'Perawatan Kulit': tr('Skincare', 'Perawatan Kulit'),
+    'Bodycare & Haircare': tr('Bodycare & Haircare', 'Perawatan Tubuh & Rambut'),
+    'Perawatan Tubuh & Rambut': tr('Bodycare & Haircare', 'Perawatan Tubuh & Rambut'),
+    'Skincare, Bodycare & Haircare': tr('Skincare, Bodycare & Haircare', 'Perawatan Kulit, Tubuh & Rambut'),
+    'Perawatan Kulit, Tubuh & Rambut': tr('Skincare, Bodycare & Haircare', 'Perawatan Kulit, Tubuh & Rambut'),
+    'Pakaian Dalam': tr('Loungewear & Essentials', 'Pakaian Dalam'),
+    'Loungewear & Essentials': tr('Loungewear & Essentials', 'Pakaian Dalam'),
+    'Aksesoris': tr('Accessories', 'Aksesoris'),
+    'Accessories': tr('Accessories', 'Aksesoris'),
+    'Hias Box': tr('Gift Box Styling', 'Hias Kotak'),
+    'Hias Kotak': tr('Gift Box Styling', 'Hias Kotak'),
+    'Gift Box Styling': tr('Gift Box Styling', 'Hias Kotak'),
+    'Seserahan': tr('Gifts & Essentials', 'Seserahan'),
+    'General': tr('General', 'Umum')
+  };
+  return map[name] || name;
 }
 
 export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate }) {
   const { toast, confirm, openLightbox } = useUi();
-  const t = useT();
+  const { lang, t, tr } = useLanguage();
   const photoInputRef = useRef(null);
   const [photoTargetId, setPhotoTargetId] = useState(null);
   const [uploadingPhotoId, setUploadingPhotoId] = useState(null);
@@ -175,12 +202,16 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     if (names.size === 0) {
       const defaults =
         itemForm.recipient === 'groom'
-          ? ['Pakaian', 'Perlengkapan Ibadah', 'Skincare, Bodycare & Haircare', 'Aksesoris', 'Hias Box']
-          : ['Pakaian', 'Perlengkapan Ibadah', 'Makeup', 'Skincare', 'Bodycare & Haircare', 'Pakaian Dalam'];
+          ? (lang === 'id'
+              ? ['Pakaian', 'Perlengkapan Ibadah', 'Perawatan Kulit, Tubuh & Rambut', 'Aksesoris', 'Hias Kotak']
+              : ['Attire', 'Prayer Essentials', 'Skincare, Bodycare & Haircare', 'Accessories', 'Gift Box Styling'])
+          : (lang === 'id'
+              ? ['Pakaian', 'Perlengkapan Ibadah', 'Riasan', 'Perawatan Kulit', 'Perawatan Tubuh & Rambut', 'Pakaian Dalam']
+              : ['Attire', 'Prayer Essentials', 'Makeup', 'Skincare', 'Bodycare & Haircare', 'Loungewear & Essentials']);
       defaults.forEach((n) => names.add(n));
     }
     return Array.from(names);
-  }, [savedSections, allItems, itemForm.event_phase, itemForm.recipient]);
+  }, [savedSections, allItems, itemForm.event_phase, itemForm.recipient, lang]);
 
   const phaseLabel = activePhase === 'wedding' ? t('seserahan.phaseWedding') : t('seserahan.phaseLamaran');
   const recipientLabel =
@@ -202,7 +233,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
       });
       setNewSectionName('');
       setShowSectionModal(false);
-      toast.success(t('seserahan.addSection'));
+      toast.success(tr('Category added', 'Kategori ditambahkan'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -215,7 +246,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     if (!sec?.id) return;
     try {
       await apiDelete(`/api/wedding/seserahan/sections/${sec.id}`);
-      toast.success(t('common.delete'));
+      toast.success(tr('Category deleted', 'Kategori dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -224,7 +255,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
 
   const openAddItemModal = (defaultSection = '', defaultRec = null) => {
     const rec = defaultRec || (activeRecipient === 'groom' ? 'groom' : 'bride');
-    const firstSec = defaultSection || categoryGroups[0]?.name || 'Pakaian';
+    const firstSec = defaultSection || categoryGroups[0]?.name || tr('Attire', 'Pakaian');
     setItemForm({
       event_phase: activePhase,
       recipient: rec,
@@ -267,8 +298,8 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     if (!itemForm.item_name.trim()) return;
     const resolvedSection =
       itemForm.section === '__new__'
-        ? itemForm.customSection.trim() || 'Seserahan'
-        : itemForm.section.trim() || 'Seserahan';
+        ? itemForm.customSection.trim() || tr('General', 'Seserahan')
+        : itemForm.section.trim() || tr('General', 'Seserahan');
 
     setSavingItem(true);
     try {
@@ -295,7 +326,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
       }
 
       setItemModal(null);
-      toast.success(t('common.save'));
+      toast.success(tr('Item saved', 'Item disimpan'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -326,9 +357,13 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     try {
       const res = await apiPost(`/api/wedding/seserahan/${item.id}/sync-expense`, {});
       if (res?.alreadySynced) {
-        toast.info('Already recorded in Wedding Cashflow');
+        toast.info(tr('Already recorded in Wedding Cashflow', 'Sudah tercatat di Arus Kas Pernikahan'));
       } else {
-        toast.success(`Recorded ${formatRp(res?.transaction?.amount || item.actual_price || item.estimated_price)} to Wedding Cashflow!`);
+        toast.success(
+          tr('Recorded {amount} to Wedding Cashflow!', '{amount} dicatat ke Arus Kas Pernikahan!', {
+            amount: formatRp(res?.transaction?.amount || item.actual_price || item.estimated_price)
+          })
+        );
         if (onCelebrate) onCelebrate();
       }
       await onRefresh();
@@ -354,7 +389,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
       const fd = new FormData();
       fd.append('file', compressed, compressed.name || 'product.jpg');
       await apiPost(`/api/wedding/seserahan/${photoTargetId}/photo`, fd);
-      toast.success('Photo saved!');
+      toast.success(tr('Photo saved!', 'Foto tersimpan!'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -374,7 +409,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/seserahan/${item.id}`);
-      toast.success(t('common.delete'));
+      toast.success(tr('Item deleted', 'Item dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -388,7 +423,11 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
         event_phase: activePhase,
         recipient: targetRecipient
       });
-      toast.success(`Loaded ${res?.count || ''} items!`);
+      toast.success(
+        tr('Loaded {count} starter items!', '{count} item templat berhasil dimuat!', {
+          count: res?.count || ''
+        })
+      );
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -453,7 +492,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
             </span>
             <div className="flex items-center gap-2 tabular-nums">
               <span className="text-[11px] text-zinc-400">
-                Realisasi: <strong className="text-emerald-400">{formatRp(summary.overall.totalActual)}</strong>
+                {tr('Actual', 'Realisasi')}: <strong className="text-emerald-400">{formatRp(summary.overall.totalActual)}</strong>
               </span>
               <span className="text-zinc-600">/</span>
               <span className="text-sm font-bold whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
@@ -505,7 +544,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
           })}
         </div>
 
-        {/* Row 2: Seserahan Wanita vs Seserahan Pria Switcher + Cards/Sheet View Toggle */}
+        {/* Row 2: Bride vs Groom Switcher + Cards/Sheet View Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08] overflow-x-auto scrollbar-hide">
             {[
@@ -557,7 +596,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
           </div>
         </div>
 
-        {/* Budget vs Realisasi vs Variance 3-Metric Cards (Zero Overflow) */}
+        {/* Budget vs Actual vs Variance 3-Metric Cards (Zero Overflow) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5 text-xs">
           <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
             <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">
@@ -634,7 +673,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
         </div>
       </div>
 
-      {/* Empty State with 1-Tap Curated Wanita / Pria Template Loader */}
+      {/* Empty State with 1-Tap Curated Bride / Groom Template Loader */}
       {categoryGroups.length === 0 ? (
         <div className="app-card p-8 text-center space-y-3.5">
           <div className="w-12 h-12 rounded-2xl bg-white/[0.06] flex items-center justify-center mx-auto">
@@ -645,7 +684,10 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
               {t('seserahan.emptyPhase', { phase: phaseLabel, recipient: recipientLabel })}
             </h4>
             <p className="text-xs text-zinc-500 mt-1 max-w-md mx-auto">
-              Start instantly with our curated Indonesian checklist (Pakaian, Ibadah, Makeup, Skincare, Aksesoris, Hias Box) or add your own custom categories.
+              {tr(
+                'Start instantly with our curated starter checklist (Attire, Prayer Essentials, Makeup, Skincare, Accessories, Gift Box Styling) or add your own custom categories.',
+                'Mulai cepat dengan templat daftar kebutuhan pilihan (Pakaian, Perlengkapan Ibadah, Riasan, Perawatan Kulit, Aksesoris, Hias Kotak) atau tambahkan kategori sendiri.'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -689,13 +731,13 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
               <thead>
                 <tr className="bg-white/[0.05] text-[10px] uppercase tracking-wider text-zinc-400 border-b border-white/[0.08]">
                   <th className="py-3 px-3 w-10 text-center">#</th>
-                  <th className="py-3 px-3">Detail</th>
-                  <th className="py-3 px-3 w-28">Status</th>
+                  <th className="py-3 px-3">{tr('Detail', 'Detail')}</th>
+                  <th className="py-3 px-3 w-28">{tr('Status', 'Status')}</th>
                   <th className="py-3 px-3 w-32">{t('seserahan.brand')}</th>
-                  <th className="py-3 px-3 text-right w-28">Budget</th>
-                  <th className="py-3 px-3 text-right w-28">Realisasi</th>
-                  <th className="py-3 px-3 w-28">Link / Toko</th>
-                  <th className="py-3 px-2 w-16 text-right">Act</th>
+                  <th className="py-3 px-3 text-right w-28">{tr('Budget', 'Anggaran')}</th>
+                  <th className="py-3 px-3 text-right w-28">{tr('Actual', 'Realisasi')}</th>
+                  <th className="py-3 px-3 w-28">{tr('Link / Store', 'Tautan / Toko')}</th>
+                  <th className="py-3 px-2 w-16 text-right">{tr('Act', 'Aksi')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -707,6 +749,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                   const secDone = sec.items.filter((i) => i.status === 'bought' || i.status === 'wrapped').length;
                   const allBoxDone = sec.items.length > 0 && secDone === sec.items.length;
                   const IconComp = getCategoryIcon(sec.name);
+                  const secDisplayName = getSectionDisplayName(sec.name, tr);
 
                   return [
                     <tr key={`hdr-${sec.recipient}-${sec.name}`} className="bg-white/[0.03] border-t border-b border-white/[0.08]">
@@ -722,10 +765,10 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                       <td colSpan={6} className="py-2.5 px-3">
                         <div className="flex items-center gap-2">
                           <IconComp className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--color-accent)' }} />
-                          <span className="font-bold text-white">{sec.name}</span>
+                          <span className="font-bold text-white">{secDisplayName}</span>
                           {activeRecipient === 'all' && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
-                              {sec.recipient === 'groom' ? 'Pria' : 'Wanita'}
+                              {sec.recipient === 'groom' ? tr('Groom', 'Pria') : tr('Bride', 'Wanita')}
                             </span>
                           )}
                           <span className="text-[10px] text-zinc-400 tabular-nums">({secDone}/{sec.items.length})</span>
@@ -784,7 +827,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                           <td className="py-2 px-3">
                             {item.purchase_type === 'offline' ? (
                               <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-white/[0.08] text-zinc-300">
-                                <Store className="w-3 h-3" /> Offline
+                                <Store className="w-3 h-3" /> {tr('Offline', 'Toko Langsung')}
                               </span>
                             ) : item.link ? (
                               <a
@@ -802,10 +845,10 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                           </td>
                           <td className="py-2 px-2 text-right">
                             <div className="inline-flex items-center gap-0.5">
-                              <button type="button" onClick={() => openEditItemModal(item)} className="p-1 text-zinc-500 hover:text-white">
+                              <button type="button" onClick={() => openEditItemModal(item)} className="p-1 text-zinc-500 hover:text-white" aria-label={t('common.edit')}>
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
-                              <button type="button" onClick={() => handleDeleteItem(item)} className="p-1 text-zinc-500 hover:text-rose-400">
+                              <button type="button" onClick={() => handleDeleteItem(item)} className="p-1 text-zinc-500 hover:text-rose-400" aria-label={t('common.delete')}>
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
@@ -815,7 +858,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                     }),
                     <tr key={`tot-${sec.recipient}-${sec.name}`} className="bg-amber-500/[0.07] border-b border-white/[0.08] font-bold">
                       <td colSpan={4} className="py-2 px-3 text-right text-[11px] text-amber-200/90">
-                        Total {sec.name}
+                        {t('seserahan.sectionSubtotal')} {secDisplayName}
                       </td>
                       <td className="py-2 px-3 text-right tabular-nums text-amber-100 whitespace-nowrap">
                         {formatRp(secBudget)}
@@ -826,7 +869,9 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                       <td colSpan={2} className="py-2 px-3 text-[10px] tabular-nums text-zinc-400">
                         {secActual > 0 && (
                           <span className={secBudget - secActual >= 0 ? 'text-emerald-300' : 'text-rose-400'}>
-                            {secBudget - secActual >= 0 ? `Hemat ${formatRp(secBudget - secActual)}` : `Over ${formatRp(secActual - secBudget)}`}
+                            {secBudget - secActual >= 0
+                              ? tr('Saved {amt}', 'Hemat {amt}', { amt: formatRp(secBudget - secActual) })
+                              : tr('Over {amt}', 'Lebih {amt}', { amt: formatRp(secActual - secBudget) })}
                           </span>
                         )}
                       </td>
@@ -837,7 +882,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
               <tfoot>
                 <tr className="bg-white/[0.08] font-extrabold text-white border-t-2 border-white/15">
                   <td colSpan={4} className="py-3 px-3 text-right uppercase tracking-wider text-[11px]">
-                    Total Semua ({recipientLabel})
+                    {tr('Grand Total ({recipient})', 'Total Semua ({recipient})', { recipient: recipientLabel })}
                   </td>
                   <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatRp(scopeStats.totalPlanned)}</td>
                   <td className="py-3 px-3 text-right tabular-nums text-emerald-400 whitespace-nowrap">{formatRp(scopeStats.totalActual)}</td>
@@ -870,6 +915,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
             const secDiff = secRealizedBudget - secActual;
             const allBoxDone = sec.items.length > 0 && secDone === sec.items.length;
             const IconComp = getCategoryIcon(sec.name);
+            const secDisplayName = getSectionDisplayName(sec.name, tr);
 
             return (
               <div key={`${sec.recipient}-${sec.name}`} className="app-card overflow-hidden">
@@ -890,16 +936,16 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-zinc-400 tabular-nums">
                           #{secIdx + 1}
                         </span>
-                        <h4 className="font-bold text-sm text-white truncate">{sec.name}</h4>
+                        <h4 className="font-bold text-sm text-white truncate">{secDisplayName}</h4>
                         {activeRecipient === 'all' && (
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.07] text-zinc-300">
-                            {sec.recipient === 'groom' ? 'Pria' : 'Wanita'}
+                            {sec.recipient === 'groom' ? tr('Groom', 'Pria') : tr('Bride', 'Wanita')}
                           </span>
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-zinc-400 tabular-nums">
-                        <span>{secDone}/{sec.items.length} Done</span>
-                        {secOrdered > 0 && <span className="text-amber-300">· {secOrdered} Order</span>}
+                        <span>{t('seserahan.doneCount', { done: secDone, total: sec.items.length })}</span>
+                        {secOrdered > 0 && <span className="text-amber-300">· {t('seserahan.inOrder', { count: secOrdered })}</span>}
                       </div>
                     </div>
                   </div>
@@ -947,7 +993,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                                 ? { background: 'var(--color-accent)', borderColor: 'var(--color-accent)', color: '#09090b' }
                                 : { borderColor: 'rgba(255,255,255,0.22)', background: 'transparent' }
                             }
-                            aria-label="Toggle seserahan item"
+                            aria-label={tr('Toggle item status', 'Ubah status item')}
                           >
                             {isDone && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                           </button>
@@ -958,7 +1004,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                               type="button"
                               onClick={() => openLightbox(getMediaUrl(item.photo_url))}
                               className="w-12 h-12 rounded-xl overflow-hidden border border-white/15 shrink-0 bg-black/40 hover:scale-105 transition-transform"
-                              title="View product photo"
+                              title={tr('View product photo', 'Lihat foto produk')}
                             >
                               <img
                                 src={getMediaUrl(item.photo_url)}
@@ -1027,15 +1073,15 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                               </p>
                             )}
 
-                            {/* Budget vs Realisasi + Inline Status Dropdown + Link/Offline + 1-Tap Expense Sync */}
+                            {/* Budget vs Actual + Inline Status Dropdown + Link/Offline + 1-Tap Expense Sync */}
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-zinc-400 tabular-nums">
                                 <span>
-                                  Budget: <strong className="text-zinc-200">{formatRp(item.estimated_price)}</strong>
+                                  {tr('Budget', 'Anggaran')}: <strong className="text-zinc-200">{formatRp(item.estimated_price)}</strong>
                                 </span>
                                 {item.actual_price > 0 && (
                                   <span>
-                                    Realisasi: <strong className="text-emerald-400">{formatRp(item.actual_price)}</strong>
+                                    {tr('Actual', 'Realisasi')}: <strong className="text-emerald-400">{formatRp(item.actual_price)}</strong>
                                   </span>
                                 )}
                               </div>
@@ -1052,7 +1098,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                                     disabled={syncingItemId === item.id}
                                     onClick={() => handleSyncExpense(item)}
                                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-pink-500/15 text-pink-200 border border-pink-500/30 hover:bg-pink-500/25 transition-colors disabled:opacity-50"
-                                    title="Record to Wedding Cashflow"
+                                    title={tr('Record to Wedding Cashflow', 'Catat ke Arus Kas Pernikahan')}
                                   >
                                     <Wallet className="w-3 h-3" />
                                     <span>{syncingItemId === item.id ? '...' : t('seserahan.syncExpense')}</span>
@@ -1062,7 +1108,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                                 {item.purchase_type === 'offline' ? (
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-white/[0.07] text-zinc-300 border border-white/10">
                                     <Store className="w-3 h-3" />
-                                    <span>Offline</span>
+                                    <span>{tr('Offline', 'Toko Langsung')}</span>
                                   </span>
                                 ) : item.link ? (
                                   <a
@@ -1076,13 +1122,13 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                                   </a>
                                 ) : null}
 
-                                {/* 1-Tap Inline Status Dropdown Pill (Planned / Order / Done / Wrapped) */}
+                                {/* 1-Tap Inline Status Dropdown Pill */}
                                 <select
                                   value={item.status}
                                   onChange={(e) => handleStatusChange(item, e.target.value)}
                                   className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border cursor-pointer focus:outline-none ${stMeta.cls}`}
                                   style={{ backgroundColor: 'rgba(20,18,25,0.92)' }}
-                                  aria-label="Status"
+                                  aria-label={tr('Status', 'Status')}
                                 >
                                   <option value="planned">{t('seserahan.statusPlanned')}</option>
                                   <option value="ordered">{t('seserahan.statusOrdered')}</option>
@@ -1098,17 +1144,17 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                   </div>
                 )}
 
-                {/* Category Subtotal Footer (Inspired by the spreadsheet's golden Total row) */}
+                {/* Category Subtotal Footer */}
                 <div className="px-4 py-2.5 bg-amber-500/[0.06] border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
                   <span className="font-bold text-amber-200/90">
-                    {t('seserahan.sectionSubtotal')} {sec.name}
+                    {t('seserahan.sectionSubtotal')} {secDisplayName}
                   </span>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span className="text-zinc-300">
-                      Budget: <strong className="text-white">{formatRp(secBudget)}</strong>
+                      {tr('Budget', 'Anggaran')}: <strong className="text-white">{formatRp(secBudget)}</strong>
                     </span>
                     <span className="text-zinc-300">
-                      Realisasi: <strong className="text-emerald-400">{formatRp(secActual)}</strong>
+                      {tr('Actual', 'Realisasi')}: <strong className="text-emerald-400">{formatRp(secActual)}</strong>
                     </span>
                     {secActual > 0 && (
                       <span
@@ -1116,7 +1162,9 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                           secDiff >= 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
                         }`}
                       >
-                        {secDiff >= 0 ? `Hemat ${formatRp(secDiff)}` : `Over ${formatRp(Math.abs(secDiff))}`}
+                        {secDiff >= 0
+                          ? tr('Saved {amt}', 'Hemat {amt}', { amt: formatRp(secDiff) })
+                          : tr('Over {amt}', 'Lebih {amt}', { amt: formatRp(Math.abs(secDiff)) })}
                       </span>
                     )}
                   </div>
@@ -1133,7 +1181,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
           <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
               <h3 className="font-bold text-base text-white">
-                {t('seserahan.addSection')} ({phaseLabel} · {activeRecipient === 'groom' ? 'Pria' : 'Wanita'})
+                {t('seserahan.addSection')} ({phaseLabel} · {activeRecipient === 'groom' ? tr('Groom', 'Pria') : tr('Bride', 'Wanita')})
               </h3>
               <button
                 type="button"
@@ -1193,7 +1241,9 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
             <form onSubmit={handleSaveItem} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Phase</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Event Phase', 'Tahap Acara')}
+                  </label>
                   <select
                     value={itemForm.event_phase}
                     onChange={(e) => setItemForm({ ...itemForm, event_phase: e.target.value })}
@@ -1204,7 +1254,9 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">For</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('For', 'Untuk')}
+                  </label>
                   <select
                     value={itemForm.recipient}
                     onChange={(e) => setItemForm({ ...itemForm, recipient: e.target.value })}
@@ -1233,7 +1285,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                   className="input-field text-xs"
                 >
                   {sectionNamesForForm.map((name) => (
-                    <option key={name} value={name}>{name}</option>
+                    <option key={name} value={name}>{getSectionDisplayName(name, tr)}</option>
                   ))}
                   <option value="__new__">+ {t('seserahan.addSection')}...</option>
                 </select>

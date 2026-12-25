@@ -38,7 +38,7 @@ const DICTIONARY = {
     'layout.taglineMobile': 'Private Space for Two',
     'layout.taglineDesktop': 'Private Couples App',
     'layout.activityLog': 'Activity Log',
-    'layout.logoutConfirmTitle': 'Log out of OurSpace?',
+    'layout.logoutConfirmTitle': 'Log out of Our Space?',
     'layout.logoutConfirmMsg': 'You can sign back in anytime.',
 
     // Stories
@@ -61,7 +61,7 @@ const DICTIONARY = {
     'feed.shareFirst': 'Share your first moment together!',
 
     // Profile & Settings
-    'profile.title': 'Profile',
+    'profile.title': 'Profile & Settings',
     'profile.editProfile': 'Edit Profile',
     'profile.changePassword': 'Change Password',
     'profile.cancelPassword': 'Cancel Password Change',
@@ -80,8 +80,8 @@ const DICTIONARY = {
     'profile.newPassword': 'New Password',
     'profile.updatePassword': 'Update Password',
     'profile.languageTitle': 'App Language',
-    'profile.languageDesc': 'Switch the interface between English and Bahasa Indonesia',
-    'profile.languageSaved': 'Language updated to English',
+    'profile.languageDesc': 'Switch the entire app between English and Indonesian',
+    'profile.languageSaved': 'Language switched to English',
     'profile.pushTitle': 'Push Notifications',
     'profile.pushDesc': 'Receive alerts for messages, posts, & finances',
     'profile.enablePush': 'Enable Push Notifications',
@@ -97,7 +97,7 @@ const DICTIONARY = {
     'profile.noPosts': 'No posts yet.',
 
     // Wedding Hub
-    'wedding.subtitle': 'Lamaran to Wedding — budget, item planner, checklist & vendors',
+    'wedding.subtitle': 'Engagement to Wedding — budget, item planner, checklist & vendors',
     'wedding.aiCoach': 'AI Coach',
     'wedding.reportExcel': 'Report & Excel',
     'wedding.settings': 'Settings',
@@ -107,16 +107,18 @@ const DICTIONARY = {
     'wedding.tabSeserahan': 'Planner',
     'wedding.tabChecklist': 'Checklist',
     'wedding.tabVendors': 'Vendors',
+    'wedding.tabMoodboard': 'Moodboard',
+    'wedding.tabRundown': 'Rundown',
     'wedding.tabGuests': 'Guests',
     'wedding.tabNotes': 'Notes & MoM',
     'wedding.daysToWedding': 'days to Wedding ({months} months)',
     'wedding.happyDay': 'Happy Wedding Day!',
     'wedding.marriedBegun': 'Married life has begun!',
-    'wedding.setDates': 'Set your Lamaran & Wedding dates',
+    'wedding.setDates': 'Set your Engagement & Wedding dates',
     'wedding.configurePlan': 'Configure Plan',
     'wedding.ready': 'Ready',
-    'wedding.step1Lamaran': 'Step 1 · Lamaran:',
-    'wedding.setLamaranDate': 'Set Lamaran date',
+    'wedding.step1Lamaran': 'Step 1 · Engagement:',
+    'wedding.setLamaranDate': 'Set engagement date',
     'wedding.openBudget': 'Open Budget & Breakdown →',
     'wedding.combinedFund': 'Combined Fund & Monthly Pace',
     'wedding.saved': 'Saved',
@@ -129,13 +131,13 @@ const DICTIONARY = {
     'wedding.vendorsPaid': 'Vendors Paid',
     'wedding.guestsPax': 'Guests (Pax)',
     'wedding.seserahanCard': 'Wedding Planner',
-    'wedding.settingsTitle': 'Lamaran & Wedding Settings',
+    'wedding.settingsTitle': 'Engagement & Wedding Settings',
 
     // Budget Customizer
     'budget.title': 'Budget Customization & Breakdown',
-    'budget.subtitle': 'Adjust Lamaran & Wedding budgets freely or build a per-item plan',
-    'budget.lamaranBudget': 'Lamaran Budget',
-    'budget.weddingBudget': 'Wedding Budget (Akad & Resepsi)',
+    'budget.subtitle': 'Adjust Engagement & Wedding budgets freely or build a per-item plan',
+    'budget.lamaranBudget': 'Engagement Budget',
+    'budget.weddingBudget': 'Wedding Budget (Ceremony & Reception)',
     'budget.editBudget': 'Edit Budget',
     'budget.breakdown': 'Per-Item Breakdown',
     'budget.hideBreakdown': 'Hide Breakdown',
@@ -154,8 +156,8 @@ const DICTIONARY = {
     'budget.overWarning': 'Breakdown exceeds your manual target by {diff}',
     'budget.emptyPhase': 'No breakdown items for {phase} yet. Add items or load a starter template.',
     'budget.cashflowBadge': '100% Separate from Daily Finance',
-    'budget.cashflowTitle': 'Lamaran & Wedding Cashflow',
-    'budget.cashflowDesc': 'Dedicated ledger for deposits, lamaran, planner items & vendors',
+    'budget.cashflowTitle': 'Engagement & Wedding Cashflow',
+    'budget.cashflowDesc': 'Dedicated ledger for deposits, engagement, planner items & vendors',
     'budget.addEntry': 'Add Entry',
     'budget.income': 'Income',
     'budget.expense': 'Expense',
@@ -163,58 +165,58 @@ const DICTIONARY = {
     'budget.ledger': 'Wedding Ledger',
     'budget.noTx': 'No wedding transactions yet.',
 
-    // Planner (Lamaran & Wedding Needs, Budget, Items, Seserahan)
-    'seserahan.title': 'Lamaran & Wedding Planner',
+    // Planner (Engagement & Wedding Needs, Budget, Items, Gifts)
+    'seserahan.title': 'Engagement & Wedding Planner',
     'seserahan.subtitle': 'Customize everything you need — categories, items, brand, budget vs actual, photos & store links',
-    'seserahan.phaseLamaran': 'Lamaran',
+    'seserahan.phaseLamaran': 'Engagement',
     'seserahan.phaseWedding': 'Wedding',
-    'seserahan.bride': 'Wanita (Bride)',
-    'seserahan.groom': 'Pria (Groom)',
-    'seserahan.brideShort': 'Wanita (Bride)',
-    'seserahan.groomShort': 'Pria (Groom)',
+    'seserahan.bride': 'Bride List',
+    'seserahan.groom': 'Groom List',
+    'seserahan.brideShort': 'Bride',
+    'seserahan.groomShort': 'Groom',
     'seserahan.allRecipients': 'All',
     'seserahan.cardView': 'Cards',
     'seserahan.tableView': 'Sheet View',
     'seserahan.totalNeeded': 'Total Budget',
-    'seserahan.totalSpent': 'Total Realisasi',
+    'seserahan.totalSpent': 'Actual Spent',
     'seserahan.stillNeeded': 'Remaining Needed',
     'seserahan.savingsLabel': 'Saved vs Budget',
     'seserahan.overLabel': 'Over Budget',
-    'seserahan.checkedProgress': 'Checklist Progress',
-    'seserahan.combinedOverview': 'Grand Total (Lamaran + Wedding)',
+    'seserahan.checkedProgress': 'Completion Progress',
+    'seserahan.combinedOverview': 'Grand Total (Engagement + Wedding)',
     'seserahan.addSection': 'Add Category',
     'seserahan.addItem': 'Add Item',
     'seserahan.editItem': 'Edit Item',
     'seserahan.sectionName': 'Category / Section',
-    'seserahan.sectionPlaceholder': 'e.g. Seserahan, Pakaian, Skincare, Mahar, Souvenir, Dekorasi',
+    'seserahan.sectionPlaceholder': 'e.g. Gifts, Attire, Skincare, Rings, Favors, Decor',
     'seserahan.itemName': 'Detail / Item Name',
-    'seserahan.itemPlaceholder': 'e.g. Foundation / Cushion, Mukena, Jam Tangan',
+    'seserahan.itemPlaceholder': 'e.g. Foundation, Prayer Set, Watch, Perfume',
     'seserahan.brand': 'Brand',
-    'seserahan.brandPlaceholder': 'e.g. Skintific, Cosrx, Hijab Chic, Wardah',
+    'seserahan.brandPlaceholder': 'e.g. Brand name or store',
     'seserahan.quantity': 'Qty',
     'seserahan.estimatedPrice': 'Budget (IDR)',
-    'seserahan.actualPrice': 'Realisasi / Actual (IDR)',
+    'seserahan.actualPrice': 'Actual Price (IDR)',
     'seserahan.channel': 'Purchase Channel',
     'seserahan.online': 'Online Link',
     'seserahan.offline': 'Offline Store',
-    'seserahan.ecommerceLink': 'E-Commerce Link (Shopee / Tokopedia / etc.)',
+    'seserahan.ecommerceLink': 'Store / E-Commerce Link',
     'seserahan.linkPlaceholder': 'https://shopee.co.id/... or https://tokopedia.com/...',
     'seserahan.remarkPlaceholder': 'Shade, size, color, store note, promo target...',
     'seserahan.statusPlanned': 'Planned',
-    'seserahan.statusOrdered': 'Order',
+    'seserahan.statusOrdered': 'Ordered',
     'seserahan.statusBought': 'Done',
     'seserahan.statusWrapped': 'Wrapped',
     'seserahan.openLink': 'Buy Link',
-    'seserahan.loadTemplateBride': 'Load Starter Wanita Template (6 Categories)',
-    'seserahan.loadTemplateGroom': 'Load Starter Pria Template (5 Categories)',
+    'seserahan.loadTemplateBride': 'Load Starter Bride Template (6 Categories)',
+    'seserahan.loadTemplateGroom': 'Load Starter Groom Template (5 Categories)',
     'seserahan.emptyPhase': 'No {recipient} items for {phase} yet.',
     'seserahan.emptySection': 'No items in this category yet.',
     'seserahan.sectionSubtotal': 'Total',
     'seserahan.doneCount': '{done}/{total} done',
-    'seserahan.inOrder': '{count} on order',
+    'seserahan.inOrder': '{count} ordered',
     'seserahan.filterAll': 'All',
     'seserahan.filterUnchecked': 'Pending',
-    'seserahan.filterOrdered': 'Order',
+    'seserahan.filterOrdered': 'Ordered',
     'seserahan.filterDone': 'Done',
     'seserahan.syncExpense': 'Sync Expense',
     'seserahan.syncedBadge': 'Synced',
@@ -223,41 +225,39 @@ const DICTIONARY = {
     'seserahan.removePhoto': 'Remove Photo',
 
     // Moodboard
-    'wedding.tabMoodboard': 'Moodboard',
-    'wedding.tabRundown': 'Rundown',
-    'moodboard.title': 'Wedding Moodboard & Inspo',
-    'moodboard.subtitle': 'Save kebaya, decor, ring, makeup & color palette inspiration together',
+    'moodboard.title': 'Wedding Moodboard & Inspiration',
+    'moodboard.subtitle': 'Save attire, decor, ring, makeup & color palette inspiration together',
     'moodboard.addBtn': 'Add Inspiration',
     'moodboard.pickPhoto': 'Tap to upload inspiration photo',
     'moodboard.changePhoto': 'Change Photo',
     'moodboard.itemTitle': 'Title',
-    'moodboard.titlePlaceholder': 'e.g. Sage Green Pelaminan, Kebaya Akad Inspo',
+    'moodboard.titlePlaceholder': 'e.g. Sage Green Stage Decor, Ceremony Attire Inspo',
     'moodboard.attachColor': 'Attach color palette swatch',
     'moodboard.notesPlaceholder': 'Why we like this, vendor reference, fabric note...',
     'moodboard.emptyTitle': 'Your moodboard is empty',
-    'moodboard.emptyDesc': 'Upload screenshots of decor, kebaya, rings, and color palettes to stay aligned.',
+    'moodboard.emptyDesc': 'Upload screenshots of decor, attire, rings, and color palettes to stay aligned.',
     'moodboard.deleteMsg': 'This inspiration photo will be permanently deleted.',
 
     // Rundown
-    'rundown.title': 'Hari-H Event Rundown',
-    'rundown.subtitle': 'Minute-by-minute schedule for Lamaran, Akad & Resepsi with PICs',
-    'rundown.phaseLamaran': 'Lamaran',
-    'rundown.phaseAkad': 'Akad Nikah',
-    'rundown.phaseResepsi': 'Resepsi',
+    'rundown.title': 'Event Day Rundown',
+    'rundown.subtitle': 'Minute-by-minute schedule for Engagement, Ceremony & Reception with PICs',
+    'rundown.phaseLamaran': 'Engagement',
+    'rundown.phaseAkad': 'Ceremony',
+    'rundown.phaseResepsi': 'Reception',
     'rundown.addSlot': 'Add Slot',
     'rundown.editSlot': 'Edit Rundown Slot',
     'rundown.startTime': 'Start Time',
     'rundown.endTime': 'End Time',
     'rundown.activity': 'Activity / Agenda',
-    'rundown.activityPlaceholder': 'e.g. Prosesi Ijab Qobul, Penyerahan Seserahan',
+    'rundown.activityPlaceholder': 'e.g. Vow Ceremony, Gift Exchange, Family Photos',
     'rundown.location': 'Location',
     'rundown.notesPlaceholder': 'Audio cue, props needed, family reminder...',
-    'rundown.shareWa': 'Copy for WA',
+    'rundown.shareWa': 'Copy for WhatsApp',
     'rundown.printPdf': 'Print / Save PDF',
     'rundown.copiedWa': 'Rundown copied — ready to paste to WhatsApp!',
     'rundown.loadStarter': 'Load Starter {phase} Rundown',
     'rundown.emptyTitle': 'No {phase} rundown slots yet',
-    'rundown.emptyDesc': 'Load a classic Indonesian timeline template or build your own schedule slot by slot.',
+    'rundown.emptyDesc': 'Load a starter timeline template or build your own schedule slot by slot.',
 
     // Vendors Compare & Reminders
     'vendor.compare': 'Compare Shortlist',
@@ -273,7 +273,7 @@ const DICTIONARY = {
     'vendor.noCompare': 'Add at least 2 vendors in the same category to compare side-by-side.',
     'vendor.addVendor': '+ Add Vendor',
     'vendor.committed': 'Committed',
-    'vendor.paidDp': 'Paid (DP/Full)',
+    'vendor.paidDp': 'Paid (Deposit/Full)',
 
     // Checklist & Guests
     'checklist.allStages': 'All Stages',
@@ -287,8 +287,8 @@ const DICTIONARY = {
     'finance.title': 'Finance',
     'finance.subtitle': 'Cashflow, investments & wedding roadmap',
     'finance.tabOverview': 'Overview',
-    'finance.tabHistory': 'History',
-    'finance.tabAnalytics': 'Analytics',
+    'finance.tabHistory': 'Transactions',
+    'finance.tabAnalytics': 'AI Insights',
     'finance.tabInvestments': 'Investments',
     'finance.tabPlanning': 'Planning',
     'finance.scan': 'Scan',
@@ -301,7 +301,7 @@ const DICTIONARY = {
   },
 
   id: {
-    // Common
+    // Umum
     'common.loading': 'Memuat...',
     'common.save': 'Simpan',
     'common.saving': 'Menyimpan...',
@@ -318,12 +318,12 @@ const DICTIONARY = {
     'common.planned': 'Rencana',
     'common.spent': 'Terpakai',
     'common.notes': 'Catatan',
-    'common.remark': 'Catatan / Remark',
+    'common.remark': 'Catatan Tambahan',
     'common.optional': 'opsional',
     'common.loadMore': 'Muat Lebih Banyak',
     'common.logout': 'Keluar',
 
-    // Navigation & Layout
+    // Navigasi & Tata Letak
     'nav.feed': 'Beranda',
     'nav.wedding': 'Pernikahan',
     'nav.chat': 'Obrolan',
@@ -332,13 +332,13 @@ const DICTIONARY = {
     'nav.profile': 'Profil',
     'layout.taglineMobile': 'Ruang Pribadi Berdua',
     'layout.taglineDesktop': 'Aplikasi Pribadi Pasangan',
-    'layout.activityLog': 'Log Aktivitas',
-    'layout.logoutConfirmTitle': 'Keluar dari OurSpace?',
+    'layout.activityLog': 'Riwayat Aktivitas',
+    'layout.logoutConfirmTitle': 'Keluar dari Our Space?',
     'layout.logoutConfirmMsg': 'Kamu bisa masuk kembali kapan saja.',
 
-    // Stories
-    'story.yourStory': 'Story Kamu',
-    'story.newStory': 'Story Baru',
+    // Cerita / Status
+    'story.yourStory': 'Cerita Kamu',
+    'story.newStory': 'Cerita Baru',
     'story.openCamera': 'Buka Kamera',
     'story.photoVideo': 'Foto / Video',
     'story.chooseLibrary': 'Pilih dari Galeri',
@@ -347,22 +347,22 @@ const DICTIONARY = {
     'story.send': 'Kirim',
     'story.seenByPartner': 'Dilihat pasangan',
     'story.notSeenYet': 'Belum dilihat',
-    'story.deleteConfirm': 'Yakin ingin menghapus story ini?',
+    'story.deleteConfirm': 'Yakin ingin menghapus cerita ini?',
     'story.unseen': 'Baru',
     'story.seen': 'Dilihat',
 
-    // Feed
-    'feed.noPosts': 'Belum ada postingan',
+    // Beranda
+    'feed.noPosts': 'Belum ada kiriman',
     'feed.shareFirst': 'Bagikan momen pertama kalian bersama!',
 
-    // Profile & Settings
+    // Profil & Pengaturan
     'profile.title': 'Profil & Pengaturan',
-    'profile.editProfile': 'Edit Profil',
-    'profile.changePassword': 'Ganti Password',
-    'profile.cancelPassword': 'Batal Ganti Password',
+    'profile.editProfile': 'Ubah Profil',
+    'profile.changePassword': 'Ganti Kata Sandi',
+    'profile.cancelPassword': 'Batal Ganti Kata Sandi',
     'profile.displayName': 'Nama Tampilan',
-    'profile.username': 'Username',
-    'profile.emailRecovery': 'Email (untuk pemulihan Lupa Password)',
+    'profile.username': 'Nama Pengguna',
+    'profile.emailRecovery': 'Email (untuk pemulihan Lupa Kata Sandi)',
     'profile.bio': 'Bio',
     'profile.link': 'Tautan',
     'profile.splitRatio': 'Persentase Pembagian Pengeluaran Bersama',
@@ -370,40 +370,42 @@ const DICTIONARY = {
     'profile.youPay': 'Kamu bayar {pct}%',
     'profile.partnerPays': 'Pasangan bayar {pct}%',
     'profile.joined': 'Bergabung',
-    'profile.noEmailWarn': 'Belum ada email recovery — klik Edit Profil untuk menambahkan email.',
-    'profile.currentPassword': 'Password Saat Ini',
-    'profile.newPassword': 'Password Baru',
-    'profile.updatePassword': 'Simpan Password Baru',
+    'profile.noEmailWarn': 'Belum ada email pemulihan — ketuk Ubah Profil untuk menambahkan email.',
+    'profile.currentPassword': 'Kata Sandi Saat Ini',
+    'profile.newPassword': 'Kata Sandi Baru',
+    'profile.updatePassword': 'Simpan Kata Sandi Baru',
     'profile.languageTitle': 'Bahasa Aplikasi',
-    'profile.languageDesc': 'Pilih bahasa tampilan aplikasi (Bahasa Indonesia / English)',
+    'profile.languageDesc': 'Ubah seluruh bahasa tampilan aplikasi antara Bahasa Indonesia dan Bahasa Inggris',
     'profile.languageSaved': 'Bahasa diubah ke Bahasa Indonesia',
     'profile.pushTitle': 'Notifikasi Push',
-    'profile.pushDesc': 'Terima notifikasi pesan, postingan, dan keuangan',
+    'profile.pushDesc': 'Terima pemberitahuan pesan, kiriman, dan keuangan',
     'profile.enablePush': 'Aktifkan Notifikasi Push',
     'profile.sendTestPush': 'Kirim Tes Notifikasi',
     'profile.resyncDevice': 'Sinkron Ulang Perangkat',
     'profile.turnOff': 'Matikan',
     'profile.installIos': 'Pasang di iPhone / iPad',
-    'profile.posts': 'Postingan',
+    'profile.posts': 'Kiriman',
     'profile.saved': 'Tersimpan',
     'profile.savedMemories': 'Kenangan Tersimpan',
-    'profile.postsBy': 'Postingan {name}',
-    'profile.noSaved': 'Belum ada kenangan tersimpan. Ketuk ikon bookmark di postingan mana saja!',
-    'profile.noPosts': 'Belum ada postingan.',
+    'profile.postsBy': 'Kiriman {name}',
+    'profile.noSaved': 'Belum ada kenangan tersimpan. Ketuk ikon simpan di kiriman mana saja!',
+    'profile.noPosts': 'Belum ada kiriman.',
 
-    // Wedding Hub
-    'wedding.subtitle': 'Lamaran hingga Pernikahan — anggaran, planner kebutuhan, checklist & vendor',
-    'wedding.aiCoach': 'AI Coach',
+    // Pusat Pernikahan
+    'wedding.subtitle': 'Lamaran hingga Pernikahan — anggaran, planner kebutuhan, daftar tugas & vendor',
+    'wedding.aiCoach': 'Asisten AI',
     'wedding.reportExcel': 'Laporan & Excel',
     'wedding.settings': 'Pengaturan',
     'wedding.loading': 'Memuat pusat persiapan pernikahan...',
     'wedding.tabOverview': 'Ringkasan',
     'wedding.tabBudget': 'Anggaran',
     'wedding.tabSeserahan': 'Planner',
-    'wedding.tabChecklist': 'Checklist',
+    'wedding.tabChecklist': 'Daftar Tugas',
     'wedding.tabVendors': 'Vendor',
+    'wedding.tabMoodboard': 'Inspirasi',
+    'wedding.tabRundown': 'Susunan Acara',
     'wedding.tabGuests': 'Tamu',
-    'wedding.tabNotes': 'Catatan & MoM',
+    'wedding.tabNotes': 'Catatan & Rapat',
     'wedding.daysToWedding': 'hari menuju Pernikahan ({months} bulan)',
     'wedding.happyDay': 'Selamat Hari Pernikahan!',
     'wedding.marriedBegun': 'Hidup baru bersama telah dimulai!',
@@ -419,19 +421,19 @@ const DICTIONARY = {
     'wedding.fundingProgress': 'Progres Dana',
     'wedding.monthlyNeeded': 'Target Tabungan / Bulan',
     'wedding.upcomingDeadlines': 'Tenggat Waktu Mendatang',
-    'wedding.noDeadlines': 'Belum ada tenggat waktu. Tambahkan tanggal jatuh tempo di checklist atau vendor.',
+    'wedding.noDeadlines': 'Belum ada tenggat waktu. Tambahkan tanggal jatuh tempo di daftar tugas atau vendor.',
     'wedding.openFinanceGoals': 'Buka Target Keuangan untuk Setor →',
     'wedding.vendorsPaid': 'Vendor Terbayar',
-    'wedding.guestsPax': 'Tamu (Pax)',
+    'wedding.guestsPax': 'Tamu (Orang)',
     'wedding.seserahanCard': 'Planner Kebutuhan',
     'wedding.settingsTitle': 'Pengaturan Lamaran & Pernikahan',
 
-    // Budget Customizer
+    // Kustomisasi Anggaran
     'budget.title': 'Kustomisasi & Rincian Anggaran',
     'budget.subtitle': 'Sesuaikan anggaran Lamaran & Pernikahan bebas atau buat rincian per item',
     'budget.lamaranBudget': 'Anggaran Lamaran',
-    'budget.weddingBudget': 'Anggaran Wedding (Akad & Resepsi)',
-    'budget.editBudget': 'Ubah Budget',
+    'budget.weddingBudget': 'Anggaran Pernikahan (Akad & Resepsi)',
+    'budget.editBudget': 'Ubah Anggaran',
     'budget.breakdown': 'Rincian Per Item',
     'budget.hideBreakdown': 'Tutup Rincian',
     'budget.showBreakdown': 'Atur Rincian Item',
@@ -439,15 +441,15 @@ const DICTIONARY = {
     'budget.manualMode': 'Total anggaran manual',
     'budget.addItem': 'Tambah Item Anggaran',
     'budget.editItem': 'Ubah Item Anggaran',
-    'budget.loadTemplate': 'Muat Template Rincian',
+    'budget.loadTemplate': 'Muat Templat Rincian',
     'budget.itemName': 'Nama Item / Kebutuhan',
     'budget.category': 'Kategori',
     'budget.plannedAmount': 'Rencana Anggaran (Rp)',
     'budget.breakdownTotal': 'Total Rincian',
     'budget.manualTarget': 'Target Anggaran Tahap',
-    'budget.syncedAuto': 'Otomatis tersinkron ke budget utama',
+    'budget.syncedAuto': 'Otomatis tersinkron ke anggaran utama',
     'budget.overWarning': 'Total rincian melebihi target manual sebesar {diff}',
-    'budget.emptyPhase': 'Belum ada rincian anggaran untuk {phase}. Tambah item atau muat template.',
+    'budget.emptyPhase': 'Belum ada rincian anggaran untuk {phase}. Tambah item atau muat templat.',
     'budget.cashflowBadge': '100% Terpisah dari Keuangan Harian',
     'budget.cashflowTitle': 'Arus Kas Lamaran & Pernikahan',
     'budget.cashflowDesc': 'Buku kas khusus setoran, lamaran, item planner & vendor',
@@ -458,9 +460,9 @@ const DICTIONARY = {
     'budget.ledger': 'Riwayat Transaksi Pernikahan',
     'budget.noTx': 'Belum ada transaksi pernikahan.',
 
-    // Planner (Kebutuhan Lamaran & Pernikahan, Budget, Item, Seserahan)
+    // Planner (Kebutuhan Lamaran & Pernikahan, Anggaran, Item, Seserahan)
     'seserahan.title': 'Planner Lamaran & Pernikahan',
-    'seserahan.subtitle': 'Atur semua kebutuhan — kategori, item, brand, budget vs realisasi, foto & link toko',
+    'seserahan.subtitle': 'Atur semua kebutuhan — kategori, item, merek, anggaran vs realisasi, foto & tautan toko',
     'seserahan.phaseLamaran': 'Lamaran',
     'seserahan.phaseWedding': 'Pernikahan',
     'seserahan.bride': 'Kebutuhan Wanita',
@@ -469,13 +471,13 @@ const DICTIONARY = {
     'seserahan.groomShort': 'Pria (Mempelai Pria)',
     'seserahan.allRecipients': 'Semua',
     'seserahan.cardView': 'Kartu',
-    'seserahan.tableView': 'Tabel Sheet',
-    'seserahan.totalNeeded': 'Total Budget',
+    'seserahan.tableView': 'Tabel',
+    'seserahan.totalNeeded': 'Total Anggaran',
     'seserahan.totalSpent': 'Total Realisasi',
     'seserahan.stillNeeded': 'Sisa Dana Dibutuhkan',
-    'seserahan.savingsLabel': 'Hemat vs Budget',
-    'seserahan.overLabel': 'Over Budget',
-    'seserahan.checkedProgress': 'Progres Checklist',
+    'seserahan.savingsLabel': 'Hemat vs Anggaran',
+    'seserahan.overLabel': 'Melebihi Anggaran',
+    'seserahan.checkedProgress': 'Progres Penyelesaian',
     'seserahan.combinedOverview': 'Total Semua (Lamaran + Pernikahan)',
     'seserahan.addSection': 'Tambah Kategori',
     'seserahan.addItem': 'Tambah Item',
@@ -483,86 +485,84 @@ const DICTIONARY = {
     'seserahan.sectionName': 'Nama Kategori / Bagian',
     'seserahan.sectionPlaceholder': 'cth. Seserahan, Pakaian, Skincare, Mahar, Souvenir, Dekorasi',
     'seserahan.itemName': 'Detail / Nama Barang',
-    'seserahan.itemPlaceholder': 'cth. Foundation / Cushion, Mukena, Jam Tangan',
-    'seserahan.brand': 'Brand',
-    'seserahan.brandPlaceholder': 'cth. Skintific, Cosrx, Hijab Chic, Wardah',
+    'seserahan.itemPlaceholder': 'cth. Foundation, Mukena, Jam Tangan, Parfum',
+    'seserahan.brand': 'Merek',
+    'seserahan.brandPlaceholder': 'cth. Skintific, Cosrx, Wardah, nama toko',
     'seserahan.quantity': 'Jml',
-    'seserahan.estimatedPrice': 'Budget (Rp)',
+    'seserahan.estimatedPrice': 'Anggaran (Rp)',
     'seserahan.actualPrice': 'Realisasi / Harga Beli (Rp)',
     'seserahan.channel': 'Cara Pembelian',
-    'seserahan.online': 'Link Online',
-    'seserahan.offline': 'Beli Offline',
-    'seserahan.ecommerceLink': 'Link E-Commerce (Shopee / Tokopedia / dll)',
+    'seserahan.online': 'Belanja Daring',
+    'seserahan.offline': 'Toko Langsung',
+    'seserahan.ecommerceLink': 'Tautan Toko Daring (Shopee / Tokopedia / dll)',
     'seserahan.linkPlaceholder': 'https://shopee.co.id/... atau https://tokopedia.com/...',
-    'seserahan.remarkPlaceholder': 'Shade, ukuran, warna, catatan toko, target promo...',
+    'seserahan.remarkPlaceholder': 'Warna, ukuran, varian, catatan toko, target promo...',
     'seserahan.statusPlanned': 'Rencana',
-    'seserahan.statusOrdered': 'Order',
-    'seserahan.statusBought': 'Done',
+    'seserahan.statusOrdered': 'Dipesan',
+    'seserahan.statusBought': 'Selesai',
     'seserahan.statusWrapped': 'Dihias',
-    'seserahan.openLink': 'Link Toko',
-    'seserahan.loadTemplateBride': 'Muat Template Kebutuhan Wanita (6 Kategori)',
-    'seserahan.loadTemplateGroom': 'Muat Template Kebutuhan Pria (5 Kategori)',
+    'seserahan.openLink': 'Tautan Toko',
+    'seserahan.loadTemplateBride': 'Muat Templat Kebutuhan Wanita (6 Kategori)',
+    'seserahan.loadTemplateGroom': 'Muat Templat Kebutuhan Pria (5 Kategori)',
     'seserahan.emptyPhase': 'Belum ada item {recipient} untuk {phase}.',
     'seserahan.emptySection': 'Belum ada item di kategori ini.',
     'seserahan.sectionSubtotal': 'Total',
     'seserahan.doneCount': '{done}/{total} selesai',
-    'seserahan.inOrder': '{count} sedang di-order',
+    'seserahan.inOrder': '{count} sedang dipesan',
     'seserahan.filterAll': 'Semua',
     'seserahan.filterUnchecked': 'Belum',
-    'seserahan.filterOrdered': 'Order',
-    'seserahan.filterDone': 'Done',
+    'seserahan.filterOrdered': 'Dipesan',
+    'seserahan.filterDone': 'Selesai',
     'seserahan.syncExpense': 'Catat ke Kas',
     'seserahan.syncedBadge': 'Tercatat',
     'seserahan.addPhoto': 'Foto',
     'seserahan.changePhoto': 'Ganti Foto',
     'seserahan.removePhoto': 'Hapus Foto',
 
-    // Moodboard
-    'wedding.tabMoodboard': 'Moodboard',
-    'wedding.tabRundown': 'Rundown',
-    'moodboard.title': 'Moodboard & Inspirasi Pernikahan',
-    'moodboard.subtitle': 'Simpan inspirasi kebaya, dekorasi, cincin, makeup & palet warna bersama',
+    // Papan Inspirasi
+    'moodboard.title': 'Papan Inspirasi Pernikahan',
+    'moodboard.subtitle': 'Simpan inspirasi busana, dekorasi, cincin, riasan & palet warna bersama',
     'moodboard.addBtn': 'Tambah Inspirasi',
     'moodboard.pickPhoto': 'Ketuk untuk unggah foto inspirasi',
     'moodboard.changePhoto': 'Ganti Foto',
     'moodboard.itemTitle': 'Judul',
-    'moodboard.titlePlaceholder': 'cth. Pelaminan Sage Green, Kebaya Akad',
+    'moodboard.titlePlaceholder': 'cth. Pelaminan Hijau Sage, Kebaya Akad',
     'moodboard.attachColor': 'Tambahkan warna palet',
     'moodboard.notesPlaceholder': 'Alasan suka, referensi vendor, catatan bahan...',
-    'moodboard.emptyTitle': 'Moodboard masih kosong',
-    'moodboard.emptyDesc': 'Unggah referensi dekor, kebaya, cincin, dan palet warna agar konsep kalian selalu selaras.',
+    'moodboard.emptyTitle': 'Papan inspirasi masih kosong',
+    'moodboard.emptyDesc': 'Unggah referensi dekorasi, busana, cincin, dan palet warna agar konsep kalian selalu selaras.',
     'moodboard.deleteMsg': 'Foto inspirasi ini akan dihapus permanen.',
 
-    // Rundown
-    'rundown.title': 'Rundown Acara Hari-H',
-    'rundown.subtitle': 'Susunan acara menit demi menit untuk Lamaran, Akad & Resepsi lengkap dengan PIC',
+    // Susunan Acara
+    'rundown.title': 'Susunan Acara Hari-H',
+    'rundown.subtitle': 'Jadwal acara menit demi menit untuk Lamaran, Akad & Resepsi lengkap dengan penanggung jawab',
     'rundown.phaseLamaran': 'Lamaran',
     'rundown.phaseAkad': 'Akad Nikah',
     'rundown.phaseResepsi': 'Resepsi',
     'rundown.addSlot': 'Tambah Sesi',
-    'rundown.editSlot': 'Ubah Sesi Rundown',
+    'rundown.editSlot': 'Ubah Sesi Acara',
     'rundown.startTime': 'Jam Mulai',
     'rundown.endTime': 'Jam Selesai',
     'rundown.activity': 'Agenda / Kegiatan',
     'rundown.activityPlaceholder': 'cth. Prosesi Ijab Qobul, Penyerahan Seserahan',
     'rundown.location': 'Lokasi',
     'rundown.notesPlaceholder': 'Catatan audio, perlengkapan, pengingat keluarga...',
-    'rundown.shareWa': 'Salin ke WA',
+    'rundown.shareWa': 'Salin ke WhatsApp',
     'rundown.printPdf': 'Cetak / Simpan PDF',
-    'rundown.copiedWa': 'Rundown disalin — siap tempel ke grup WhatsApp!',
-    'rundown.loadStarter': 'Muat Template Rundown {phase}',
-    'rundown.emptyTitle': 'Belum ada sesi rundown {phase}',
-    'rundown.emptyDesc': 'Muat contoh susunan acara pernikahan Indonesia atau susun jadwal kalian sendiri.',
+    'rundown.copiedWa': 'Susunan acara disalin — siap tempel ke grup WhatsApp!',
+    'rundown.loadStarter': 'Muat Templat Susunan {phase}',
+    'rundown.emptyTitle': 'Belum ada sesi susunan acara {phase}',
+    'rundown.emptyDesc': 'Muat contoh susunan acara pernikahan atau susun jadwal kalian sendiri.',
 
-    // Vendors Compare & Reminders
-    'vendor.compare': 'Bandingkan Vendor',
+    // Vendor & Pengingat
+    'vendor.compare': 'Bandingkan Pilihan',
     'vendor.listView': 'Daftar Vendor',
     'vendor.dueSoonTitle': 'Tagihan Vendor Jatuh Tempo (≤ 7 hari)',
     'vendor.sendReminders': 'Kirim Pengingat Push',
-    'vendor.pickVendor': 'Pilih & Booking',
-    'vendor.pricePerPax': 'Harga / Pax',
-    'vendor.paxIncluded': 'Kapasitas Pax',
-    'vendor.rating': 'Rating (1-5)',
+    'vendor.pickVendor': 'Pilih & Pesan',
+    'vendor.pricePerPax': 'Harga / Orang',
+    'vendor.paxIncluded': 'Kapasitas (Orang)',
+    'vendor.rating': 'Penilaian (1-5)',
     'vendor.pros': 'Kelebihan',
     'vendor.cons': 'Kekurangan',
     'vendor.noCompare': 'Tambahkan minimal 2 vendor di kategori yang sama untuk membandingkan berdampingan.',
@@ -570,25 +570,25 @@ const DICTIONARY = {
     'vendor.committed': 'Total Komitmen',
     'vendor.paidDp': 'Terbayar (DP/Lunas)',
 
-    // Checklist & Guests
+    // Daftar Tugas & Tamu
     'checklist.allStages': 'Semua Tahap',
     'checklist.addTask': '+ Tambah Tugas',
-    'guests.totalPax': 'Total Tamu (Pax)',
-    'guests.confirmed': 'Hadir / Konfirmasi',
-    'guests.estCatering': 'Est. Catering',
+    'guests.totalPax': 'Total Tamu (Orang)',
+    'guests.confirmed': 'Konfirmasi Hadir',
+    'guests.estCatering': 'Est. Katering',
     'guests.allSides': 'Semua Pihak',
 
-    // Finance, Chat, Activity headers & tabs
+    // Keuangan, Obrolan, Aktivitas
     'finance.title': 'Keuangan',
     'finance.subtitle': 'Arus kas, investasi & rencana pernikahan',
     'finance.tabOverview': 'Ringkasan',
-    'finance.tabHistory': 'Riwayat',
-    'finance.tabAnalytics': 'Analitik',
+    'finance.tabHistory': 'Transaksi',
+    'finance.tabAnalytics': 'Wawasan AI',
     'finance.tabInvestments': 'Investasi',
     'finance.tabPlanning': 'Perencanaan',
     'finance.scan': 'Pindai',
     'chat.title': 'Obrolan',
-    'activity.title': 'Log Aktivitas',
+    'activity.title': 'Riwayat Aktivitas',
     'activity.user': 'Pengguna',
     'activity.action': 'Jenis Aktivitas',
     'activity.from': 'Dari Tanggal',
@@ -596,10 +596,21 @@ const DICTIONARY = {
   }
 };
 
+function interpolate(str, params) {
+  if (!params || typeof str !== 'string') return str;
+  let out = str;
+  for (const [k, v] of Object.entries(params)) {
+    out = out.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v ?? ''));
+  }
+  return out;
+}
+
 const LanguageContext = createContext({
   lang: 'en',
+  locale: 'en-US',
   setLanguage: async () => {},
-  t: (key) => key
+  t: (key) => key,
+  tr: (en) => en
 });
 
 export function LanguageProvider({ children }) {
@@ -654,17 +665,19 @@ export function LanguageProvider({ children }) {
 
   const t = useCallback((key, params = {}) => {
     const table = DICTIONARY[lang] || DICTIONARY.en;
-    let str = table[key] ?? DICTIONARY.en[key] ?? key;
-    if (params && typeof str === 'string') {
-      for (const [k, v] of Object.entries(params)) {
-        str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v ?? ''));
-      }
-    }
-    return str;
+    const str = table[key] ?? DICTIONARY.en[key] ?? key;
+    return interpolate(str, params);
   }, [lang]);
 
+  const tr = useCallback((en, id, params = null) => {
+    const chosen = lang === 'id' ? id : en;
+    return params ? interpolate(chosen, params) : chosen;
+  }, [lang]);
+
+  const locale = lang === 'id' ? 'id-ID' : 'en-US';
+
   return (
-    <LanguageContext.Provider value={{ lang, setLanguage, t }}>
+    <LanguageContext.Provider value={{ lang, locale, setLanguage, t, tr }}>
       {children}
     </LanguageContext.Provider>
   );
@@ -676,4 +689,8 @@ export function useLanguage() {
 
 export function useT() {
   return useContext(LanguageContext).t;
+}
+
+export function useTr() {
+  return useContext(LanguageContext).tr;
 }

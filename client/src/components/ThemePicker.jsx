@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useTheme } from '../hooks/useTheme';
+import { useLanguage } from '../i18n';
 
 export default function ThemePicker() {
   const { theme, setTheme, PRESETS } = useTheme();
+  const { t, tr } = useLanguage();
   const [customAccent, setCustomAccent] = useState(theme.accent);
   const [customBg, setCustomBg] = useState(theme.bg);
   const [saving, setSaving] = useState(false);
@@ -28,7 +30,7 @@ export default function ThemePicker() {
         <svg className="w-5 h-5" style={{ color: 'var(--color-accent)' }} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" d="M4.098 19.902a3.75 3.75 0 005.304 0l6.401-6.402M6.75 21A3.75 3.75 0 013 17.25V4.125C3 3.504 3.504 3 4.125 3h5.25c.621 0 1.125.504 1.125 1.125v4.072M6.75 21a3.75 3.75 0 003.75-3.75V8.197M6.75 21h13.125c.621 0 1.125-.504 1.125-1.125v-5.25c0-.621-.504-1.125-1.125-1.125h-4.072M10.5 8.197l2.88-2.88c.438-.439 1.15-.439 1.59 0l3.712 3.713c.44.44.44 1.152 0 1.59l-2.879 2.88M6.75 17.25h.008v.008H6.75v-.008z" />
         </svg>
-        Theme
+        {tr('Theme', 'Tema')}
       </h3>
 
       {/* Presets */}
@@ -56,7 +58,7 @@ export default function ThemePicker() {
             </div>
             {theme.preset === key && (
               <div className="mt-1.5 text-[10px] font-semibold" style={{ color: preset.accent }}>
-                ✓ Active
+                ✓ {tr('Active', 'Aktif')}
               </div>
             )}
           </button>
@@ -65,10 +67,10 @@ export default function ThemePicker() {
 
       {/* Custom colors */}
       <div className="border-t border-gray-200/50 pt-4">
-        <h4 className="text-sm font-medium mb-3">Custom Colors</h4>
+        <h4 className="text-sm font-medium mb-3">{tr('Custom Colors', 'Warna Kustom')}</h4>
         <div className="flex gap-4 mb-3">
           <div className="flex-1">
-            <label className="text-xs text-gray-500 mb-1 block">Accent Color</label>
+            <label className="text-xs text-gray-500 mb-1 block">{tr('Accent Color', 'Warna Aksen')}</label>
             <div className="flex items-center gap-2">
               <input
                 type="color"
@@ -86,7 +88,7 @@ export default function ThemePicker() {
             </div>
           </div>
           <div className="flex-1">
-            <label className="text-xs text-gray-500 mb-1 block">Background Color</label>
+            <label className="text-xs text-gray-500 mb-1 block">{tr('Background Color', 'Warna Latar')}</label>
             <div className="flex items-center gap-2">
               <input
                 type="color"
@@ -112,8 +114,10 @@ export default function ThemePicker() {
         >
           <div className="w-8 h-8 rounded-full" style={{ background: customAccent }} />
           <div>
-            <div className="text-sm font-semibold" style={{ color: customAccent }}>Preview</div>
-            <div className="text-xs" style={{ color: customAccent, opacity: 0.7 }}>Your theme will look like this</div>
+            <div className="text-sm font-semibold" style={{ color: customAccent }}>{tr('Preview', 'Pratinjau')}</div>
+            <div className="text-xs" style={{ color: customAccent, opacity: 0.7 }}>
+              {tr('Your theme will look like this', 'Tampilan tema Anda akan seperti ini')}
+            </div>
           </div>
         </div>
 
@@ -122,7 +126,7 @@ export default function ThemePicker() {
           disabled={saving}
           className="btn-primary w-full text-sm disabled:opacity-50"
         >
-          {saving ? 'Saving...' : 'Apply Custom Theme'}
+          {saving ? t('common.saving') : tr('Apply Custom Theme', 'Terapkan Tema Kustom')}
         </button>
       </div>
     </div>

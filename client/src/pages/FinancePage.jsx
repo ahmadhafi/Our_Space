@@ -16,7 +16,7 @@ import {
 import { apiGet, apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import FinanceForm from '../components/FinanceForm';
-import { getCategoryColor } from '../components/CategoryPickerModal';
+import { getCategoryColor, getCategoryLabel } from '../components/CategoryPickerModal';
 import ReceiptScannerModal from '../components/ReceiptScannerModal';
 import InvestmentVault from '../components/InvestmentVault';
 import AiFinanceCoach from '../components/AiFinanceCoach';
@@ -24,7 +24,7 @@ import WeeklyReportModal from '../components/WeeklyReportModal';
 import { HeartBurst } from '../components/LoveAnimations';
 import { useAuth } from '../hooks/useAuth';
 import { useUi } from '../components/UiProvider';
-import { useT } from '../i18n';
+import { useLanguage } from '../i18n';
 
 const EXPENSE_CATEGORIES = [
   'Food', 'Groceries', 'Restaurant', 'Cafe & Coffee',
@@ -58,7 +58,7 @@ const formatDateStr = (dateVal) => {
 export default function FinancePage() {
   const { user } = useAuth();
   const { toast, confirm } = useUi();
-  const t = useT();
+  const { lang, locale, t, tr } = useLanguage();
   const [data, setData] = useState(null);
   const [investmentsData, setInvestmentsData] = useState(null);
   const [aiInsights, setAiInsights] = useState(null);
@@ -180,23 +180,42 @@ export default function FinancePage() {
     }
   }, [activeTab, aiInsights, fetchAiInsights]);
 
+  const getInstrumentLabel = (inst) => {
+    const map = {
+      Cash: tr('Cash', 'Tunai'),
+      Bank: tr('Bank', 'Bank'),
+      Gold: tr('Gold', 'Emas'),
+      'Mutual Fund': tr('Mutual Fund', 'Reksa Dana'),
+      Stocks: tr('Stocks', 'Saham'),
+      Crypto: tr('Crypto', 'Kripto'),
+      Other: tr('Other', 'Lainnya')
+    };
+    return map[inst] || inst;
+  };
+
+  const getSplitLabel = (splitType) => {
+    if (splitType === 'shared') return tr('Shared', 'Bersama');
+    if (splitType === 'personal') return tr('Personal', 'Pribadi');
+    return splitType || '';
+  };
+
   const handleEntryCreated = () => {
     fetchData();
     setShowForm(false);
-    toast.success('Transaction saved');
+    toast.success(tr('Transaction saved', 'Transaksi tersimpan'));
   };
 
   const handleDelete = async (id) => {
     const ok = await confirm({
-      title: 'Delete transaction?',
-      message: 'This financial entry will be permanently removed.',
-      confirmText: 'Delete',
+      title: tr('Delete transaction?', 'Hapus transaksi?'),
+      message: tr('This financial entry will be permanently removed.', 'Catatan keuangan ini akan dihapus secara permanen.'),
+      confirmText: tr('Delete', 'Hapus'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/finance/${id}`);
-      toast.success('Transaction deleted');
+      toast.success(tr('Transaction deleted', 'Transaksi dihapus'));
       fetchData();
     } catch (err) {
       toast.error(err.message);
@@ -227,7 +246,7 @@ export default function FinancePage() {
         date: editEntryInput.date
       });
       setEditingEntryId(null);
-      toast.success('Transaction updated');
+      toast.success(tr('Transaction updated', 'Transaksi diperbarui'));
       fetchData();
     } catch (err) {
       toast.error(err.message);
@@ -238,9 +257,18 @@ export default function FinancePage() {
     const s = data?.settlement;
     if (!s || !s.owedAmount || settling) return;
     const ok = await confirm({
-      title: 'Mark balance as settled?',
-      message: `Confirm that ${s.debtorName} has settled ${formatRp(s.owedAmount)} with ${s.creditorName} for ${getMonthLabel()}?`,
-      confirmText: 'Mark Settled'
+      title: tr('Mark balance as settled?', 'Tandai saldo sebagai lunas?'),
+      message: tr(
+        'Confirm that {debtor} has settled {amount} with {creditor} for {month}?',
+        'Konfirmasi bahwa {debtor} telah melunasi {amount} kepada {creditor} untuk {month}?',
+        {
+          debtor: s.debtorName,
+          amount: formatRp(s.owedAmount),
+          creditor: s.creditorName,
+          month: getMonthLabel()
+        }
+      ),
+      confirmText: tr('Mark Settled', 'Tandai Lunas')
     });
     if (!ok) return;
 
@@ -252,9 +280,9 @@ export default function FinancePage() {
         creditorName: s.creditorName,
         month
       });
-      toast.success('Settlement recorded & partner notified!');
+      toast.success(tr('Settlement recorded & partner notified!', 'Pelunasan tercatat & pasangan telah diberi tahu!'));
     } catch (err) {
-      toast.error(err.message || 'Failed to record settlement');
+      toast.error(err.message || tr('Failed to record settlement', 'Gagal mencatat pelunasan'));
     } finally {
       setSettling(false);
     }
@@ -273,34 +301,39 @@ export default function FinancePage() {
       });
       setShowRecurringForm(false);
       setRecurringInput({ title: '', amount: '', category: 'Bills', due_day: '1', split_type: 'shared' });
-      toast.success('Recurring bill added');
+      toast.success(tr('Recurring bill added', 'Tagihan rutin ditambahkan'));
       fetchData();
     } catch (err) {
-      toast.error(err.message || 'Failed to add recurring bill');
+      toast.error(err.message || tr('Failed to add recurring bill', 'Gagal menambahkan tagihan rutin'));
     }
   };
 
   const handleRecordRecurring = async (item) => {
     try {
       await apiPost(`/api/finance/recurring/${item.id}/record`, { month });
-      toast.success(`Recorded "${item.title}" for ${getMonthLabel()}`);
+      toast.success(
+        tr('Recorded "{title}" for {month}', 'Berhasil mencatat "{title}" untuk {month}', {
+          title: item.title,
+          month: getMonthLabel()
+        })
+      );
       fetchData();
     } catch (err) {
-      toast.error(err.message || 'Failed to record bill');
+      toast.error(err.message || tr('Failed to record bill', 'Gagal mencatat tagihan'));
     }
   };
 
   const handleDeleteRecurring = async (id) => {
     const ok = await confirm({
-      title: 'Delete recurring bill?',
-      message: 'Past recorded transactions will remain untouched.',
-      confirmText: 'Delete',
+      title: tr('Delete recurring bill?', 'Hapus tagihan rutin?'),
+      message: tr('Past recorded transactions will remain untouched.', 'Transaksi yang sudah tercatat sebelumnya tidak akan terhapus.'),
+      confirmText: tr('Delete', 'Hapus'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/finance/recurring/${id}`);
-      toast.success('Recurring bill removed');
+      toast.success(tr('Recurring bill removed', 'Tagihan rutin dihapus'));
       fetchData();
     } catch (err) {
       toast.error(err.message);
@@ -321,18 +354,21 @@ export default function FinancePage() {
       setShowBudgetForm(false);
       setBudgetInput('');
       setBudgetError('');
-      toast.success('Budget saved');
+      toast.success(tr('Budget saved', 'Anggaran tersimpan'));
       fetchData();
     } catch (err) {
-      setBudgetError(err.message || 'Failed to update budget');
+      setBudgetError(err.message || tr('Failed to update budget', 'Gagal memperbarui anggaran'));
     }
   };
 
   const handleCopyPreviousBudget = async () => {
     const ok = await confirm({
-      title: 'Copy previous month budgets?',
-      message: 'Category budgets from last month will be copied to this month.',
-      confirmText: 'Copy Budgets'
+      title: tr('Copy previous month budgets?', 'Salin anggaran bulan lalu?'),
+      message: tr(
+        'Category budgets from last month will be copied to this month.',
+        'Anggaran per kategori dari bulan lalu akan disalin ke bulan ini.'
+      ),
+      confirmText: tr('Copy Budgets', 'Salin Anggaran')
     });
     if (!ok) return;
     setBudgetError('');
@@ -342,10 +378,10 @@ export default function FinancePage() {
         month,
         type: view === 'all' ? 'shared' : view
       });
-      toast.success(res.message || 'Budgets copied successfully!');
+      toast.success(res.message || tr('Budgets copied successfully!', 'Anggaran berhasil disalin!'));
       fetchData();
     } catch (err) {
-      toast.error(err.message || 'Failed to copy previous budgets');
+      toast.error(err.message || tr('Failed to copy previous budgets', 'Gagal menyalin anggaran bulan lalu'));
     } finally {
       setCopyingBudget(false);
     }
@@ -353,15 +389,18 @@ export default function FinancePage() {
 
   const handleDeleteBudget = async (id) => {
     const ok = await confirm({
-      title: 'Delete this budget?',
-      message: 'Category spending limit will be removed for this month.',
-      confirmText: 'Delete',
+      title: tr('Delete this budget?', 'Hapus anggaran ini?'),
+      message: tr(
+        'Category spending limit will be removed for this month.',
+        'Batas pengeluaran kategori ini akan dihapus untuk bulan ini.'
+      ),
+      confirmText: tr('Delete', 'Hapus'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/finance/budget/${id}`);
-      toast.success('Budget deleted');
+      toast.success(tr('Budget deleted', 'Anggaran dihapus'));
       fetchData();
     } catch (err) {
       toast.error(err.message);
@@ -380,7 +419,7 @@ export default function FinancePage() {
       });
       setShowGoalForm(false);
       setGoalInput({ title: '', target_amount: '', deadline: '' });
-      toast.success('Savings goal created');
+      toast.success(tr('Savings goal created', 'Target tabungan dibuat'));
       fetchData();
     } catch (err) {
       toast.error(err.message);
@@ -406,10 +445,10 @@ export default function FinancePage() {
         deadline: editGoalInput.deadline || null
       });
       setEditingGoalId(null);
-      toast.success('Savings goal updated');
+      toast.success(tr('Savings goal updated', 'Target tabungan diperbarui'));
       fetchData();
     } catch (err) {
-      toast.error(err.message || 'Failed to update goal');
+      toast.error(err.message || tr('Failed to update goal', 'Gagal memperbarui target'));
     }
   };
 
@@ -425,7 +464,7 @@ export default function FinancePage() {
       });
       setContributeGoalId(null);
       setContributeInput({ amount: '', instrument: 'Cash' });
-      toast.success('Deposit added to goal!');
+      toast.success(tr('Deposit added to goal!', 'Setoran ditambahkan ke target!'));
       triggerHeartBurst();
       fetchData();
     } catch (err) {
@@ -435,32 +474,32 @@ export default function FinancePage() {
 
   const handleDeleteContribution = async (goalId, contribId) => {
     const ok = await confirm({
-      title: 'Remove this deposit?',
-      message: 'The goal total will be reduced accordingly.',
-      confirmText: 'Remove',
+      title: tr('Remove this deposit?', 'Hapus setoran ini?'),
+      message: tr('The goal total will be reduced accordingly.', 'Total tabungan target akan dikurangi sesuai nominal setoran.'),
+      confirmText: tr('Remove', 'Hapus'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/finance/goals/contributions/${contribId}`);
-      toast.success('Deposit removed');
+      toast.success(tr('Deposit removed', 'Setoran dihapus'));
       fetchData();
     } catch (err) {
-      toast.error(err.message || 'Failed to remove deposit');
+      toast.error(err.message || tr('Failed to remove deposit', 'Gagal menghapus setoran'));
     }
   };
 
   const handleDeleteGoal = async (goalId) => {
     const ok = await confirm({
-      title: 'Delete savings goal?',
-      message: 'This goal and its deposit history will be removed.',
-      confirmText: 'Delete',
+      title: tr('Delete savings goal?', 'Hapus target tabungan?'),
+      message: tr('This goal and its deposit history will be removed.', 'Target ini beserta riwayat setorannya akan dihapus.'),
+      confirmText: tr('Delete', 'Hapus'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/finance/goals/${goalId}`);
-      toast.success('Savings goal deleted');
+      toast.success(tr('Savings goal deleted', 'Target tabungan dihapus'));
       fetchData();
     } catch (err) {
       toast.error(err.message);
@@ -475,7 +514,7 @@ export default function FinancePage() {
 
   const getMonthLabel = () => {
     const [y, m] = month.split('-').map(Number);
-    return new Date(y, m - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    return new Date(y, m - 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
   };
 
   const displayAmount = (amt) => {
@@ -518,6 +557,7 @@ export default function FinancePage() {
       entries = entries.filter(
         (e) =>
           (e.category || '').toLowerCase().includes(q) ||
+          getCategoryLabel(e.category, lang).toLowerCase().includes(q) ||
           (e.note || '').toLowerCase().includes(q) ||
           (e.display_name || e.username || '').toLowerCase().includes(q)
       );
@@ -538,19 +578,21 @@ export default function FinancePage() {
   const handleExportCsv = () => {
     const rows = sortedEntries();
     if (rows.length === 0) {
-      toast.info('No transactions to export');
+      toast.info(tr('No transactions to export', 'Tidak ada transaksi untuk diekspor'));
       return;
     }
-    const headers = ['Date', 'Type', 'Split', 'Category', 'Amount', 'Paid By', 'Note'];
+    const headers = lang === 'id'
+      ? ['Tanggal', 'Jenis', 'Pembagian', 'Kategori', 'Nominal', 'Dibayar Oleh', 'Catatan']
+      : ['Date', 'Type', 'Split', 'Category', 'Amount', 'Paid By', 'Note'];
     const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const csvLines = [
       headers.join(','),
       ...rows.map((e) =>
         [
           formatDateStr(e.date),
-          e.type,
-          e.split_type || 'personal',
-          e.category || '',
+          e.type === 'income' ? tr('Income', 'Pemasukan') : tr('Expense', 'Pengeluaran'),
+          getSplitLabel(e.split_type || 'personal'),
+          getCategoryLabel(e.category || '', lang),
           Number(e.amount || 0),
           e.display_name || e.username || '',
           e.note || ''
@@ -568,7 +610,11 @@ export default function FinancePage() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    toast.success(`Exported ${rows.length} transactions to CSV`);
+    toast.success(
+      tr('Exported {count} transactions to CSV', 'Berhasil mengekspor {count} transaksi ke CSV', {
+        count: rows.length
+      })
+    );
   };
 
   const getTopSpendings = () => {
@@ -598,7 +644,7 @@ export default function FinancePage() {
     let previousSpent = 0;
     const trendsList = Array.isArray(trendData?.trends) ? trendData.trends : [];
     if (trendsList.length >= 2) {
-      const currentMonthIndex = trendsList.findIndex(t => t.month === month);
+      const currentMonthIndex = trendsList.findIndex(item => item.month === month);
       if (currentMonthIndex > 0) {
         previousSpent = Number(trendsList[currentMonthIndex - 1]?.expense) || 0;
       } else if (currentMonthIndex === -1 && trendsList.length > 0) {
@@ -648,28 +694,51 @@ export default function FinancePage() {
         reviews.push({
           type: 'warning',
           icon: '🚨',
-          title: 'Budget Exceeded',
-          badge: 'Over Budget',
-          description: `Total expenses exceed your budgeted amount by ${formatRp(totalExpense - totalBudgeted)}.`,
-          recommendation: 'Pause all non-essential purchases for the rest of the month and adjust category limits.'
+          title: tr('Budget Exceeded', 'Anggaran Terlampaui'),
+          badge: tr('Over Budget', 'Melebihi Anggaran'),
+          description: tr(
+            'Total expenses exceed your budgeted amount by {diff}.',
+            'Total pengeluaran melebihi anggaran sebesar {diff}.',
+            { diff: formatRp(totalExpense - totalBudgeted) }
+          ),
+          recommendation: tr(
+            'Pause all non-essential purchases for the rest of the month and adjust category limits.',
+            'Tunda pembelian non-esensial selama sisa bulan ini dan sesuaikan batas kategori.'
+          )
         });
       } else if (budgetSpentPct > monthProgress + 15) {
         reviews.push({
           type: 'warning',
           icon: '⚡',
-          title: 'High Spending Velocity',
-          badge: 'Burn Rate Alert',
-          description: `You have spent ${budgetSpentPct}% of your budget, but only ${monthProgress}% of the month has passed (${daysRemaining} days left).`,
-          recommendation: `Recommended spending limit to finish within budget: ${formatRp(dailySafe)}/day.`
+          title: tr('High Spending Velocity', 'Laju Pengeluaran Tinggi'),
+          badge: tr('Burn Rate Alert', 'Peringatan Laju Belanja'),
+          description: tr(
+            'You have spent {spentPct}% of your budget, but only {monthPct}% of the month has passed ({days} days left).',
+            'Kamu sudah memakai {spentPct}% anggaran, padahal bulan baru berjalan {monthPct}% (sisa {days} hari).',
+            { spentPct: budgetSpentPct, monthPct: monthProgress, days: daysRemaining }
+          ),
+          recommendation: tr(
+            'Recommended spending limit to finish within budget: {daily}/day.',
+            'Batas pengeluaran harian yang disarankan agar tetap sesuai anggaran: {daily}/hari.',
+            { daily: formatRp(dailySafe) }
+          )
         });
       } else {
         reviews.push({
           type: 'good',
           icon: '🎯',
-          title: 'Healthy Spending Pace',
-          badge: 'On Track',
-          description: `You have used ${budgetSpentPct}% of your budget while ${monthProgress}% of the month has elapsed. Excellent pacing!`,
-          recommendation: `Safe daily spending allowance: ${formatRp(dailySafe)}/day.`
+          title: tr('Healthy Spending Pace', 'Ritme Pengeluaran Sehat'),
+          badge: tr('On Track', 'Sesuai Rencana'),
+          description: tr(
+            'You have used {spentPct}% of your budget while {monthPct}% of the month has elapsed. Excellent pacing!',
+            'Kamu telah menggunakan {spentPct}% anggaran sementara bulan sudah berjalan {monthPct}%. Ritme yang sangat baik!',
+            { spentPct: budgetSpentPct, monthPct: monthProgress }
+          ),
+          recommendation: tr(
+            'Safe daily spending allowance: {daily}/day.',
+            'Batas aman pengeluaran harian: {daily}/hari.',
+            { daily: formatRp(dailySafe) }
+          )
         });
       }
     }
@@ -680,38 +749,64 @@ export default function FinancePage() {
         reviews.push({
           type: 'tip',
           icon: '💰',
-          title: 'Unallocated Income',
-          badge: 'ZBB Opportunity',
-          description: `You have ${formatRp(unallocated)} of monthly income that has not been assigned a job yet.`,
-          recommendation: 'In Zero-Based Budgeting, give every Rupiah a purpose by assigning this to a Savings Goal or Emergency Reserve.'
+          title: tr('Unallocated Income', 'Pemasukan Belum Teralokasi'),
+          badge: tr('ZBB Opportunity', 'Peluang ZBB'),
+          description: tr(
+            'You have {amount} of monthly income that has not been assigned a job yet.',
+            'Kamu memiliki {amount} pemasukan bulanan yang belum dialokasikan.',
+            { amount: formatRp(unallocated) }
+          ),
+          recommendation: tr(
+            'In Zero-Based Budgeting, give every Rupiah a purpose by assigning this to a Savings Goal or Emergency Reserve.',
+            'Dalam Anggaran Berbasis Nol, beri setiap Rupiah tujuan dengan mengalokasikannya ke Target Tabungan atau Dana Darurat.'
+          )
         });
       } else if (unallocated < 0) {
         reviews.push({
           type: 'warning',
           icon: '⚠️',
-          title: 'Budget Exceeds Income',
-          badge: 'Over-allocated',
-          description: `Category budgets total ${formatRp(totalBudgeted)}, which is ${formatRp(Math.abs(unallocated))} higher than your actual income.`,
-          recommendation: 'Reduce category budgets so that total allocations do not exceed your earnings.'
+          title: tr('Budget Exceeds Income', 'Anggaran Melebihi Pemasukan'),
+          badge: tr('Over-allocated', 'Kelebihan Alokasi'),
+          description: tr(
+            'Category budgets total {budgeted}, which is {diff} higher than your actual income.',
+            'Total anggaran kategori mencapai {budgeted}, yaitu {diff} lebih tinggi dari pemasukan aktualmu.',
+            { budgeted: formatRp(totalBudgeted), diff: formatRp(Math.abs(unallocated)) }
+          ),
+          recommendation: tr(
+            'Reduce category budgets so that total allocations do not exceed your earnings.',
+            'Kurangi anggaran kategori agar total alokasi tidak melebihi pemasukanmu.'
+          )
         });
       } else {
         reviews.push({
           type: 'good',
           icon: '✨',
-          title: '100% Balanced Budget',
-          badge: 'ZBB Achieved',
-          description: 'Every single Rupiah of your income is assigned to a category budget! Zero money is leaking unaccounted.',
-          recommendation: 'Stick to your category limits to maintain full financial control.'
+          title: tr('100% Balanced Budget', 'Anggaran 100% Seimbang'),
+          badge: tr('ZBB Achieved', 'ZBB Tercapai'),
+          description: tr(
+            'Every single Rupiah of your income is assigned to a category budget! Zero money is leaking unaccounted.',
+            'Setiap Rupiah pemasukanmu telah dialokasikan ke anggaran kategori! Tidak ada dana yang terlewat.'
+          ),
+          recommendation: tr(
+            'Stick to your category limits to maintain full financial control.',
+            'Patuhi batas tiap kategori untuk menjaga kendali keuangan penuh.'
+          )
         });
       }
     } else {
       reviews.push({
         type: 'tip',
         icon: '💵',
-        title: 'Add Income to Enable Zero-Based Budgeting',
-        badge: 'Setup Tip',
-        description: 'Zero-Based Budgeting works by budgeting every Rupiah of your actual income down to zero.',
-        recommendation: 'Record your monthly salary or earnings in Transactions to unlock full income-bound budgeting.'
+        title: tr('Add Income to Enable Zero-Based Budgeting', 'Catat Pemasukan untuk Mengaktifkan ZBB'),
+        badge: tr('Setup Tip', 'Tips Pengaturan'),
+        description: tr(
+          'Zero-Based Budgeting works by budgeting every Rupiah of your actual income down to zero.',
+          'Anggaran Berbasis Nol bekerja dengan mengalokasikan setiap Rupiah pemasukan aktualmu hingga nol.'
+        ),
+        recommendation: tr(
+          'Record your monthly salary or earnings in Transactions to unlock full income-bound budgeting.',
+          'Catat gaji atau penghasilan bulananmu di tab Transaksi untuk mengaktifkan penganggaran berbasis pemasukan.'
+        )
       });
     }
 
@@ -730,10 +825,18 @@ export default function FinancePage() {
         reviews.push({
           type: 'tip',
           icon: '🍱',
-          title: 'Food & Dining Optimization',
-          badge: `${foodPct}% of Spent`,
-          description: `Food & beverage accounts for ${formatRp(foodAmt)} (${foodPct}% of your total spending).`,
-          recommendation: `Cooking at home or reducing 2 dining-out orders per week could save ~${formatRp(potentialSavings)} this month.`
+          title: tr('Food & Dining Optimization', 'Optimasi Pengeluaran Makan'),
+          badge: tr('{pct}% of Spent', '{pct}% Pengeluaran', { pct: foodPct }),
+          description: tr(
+            'Food & beverage accounts for {amount} ({pct}% of your total spending).',
+            'Makanan & minuman mencapai {amount} ({pct}% dari total pengeluaranmu).',
+            { amount: formatRp(foodAmt), pct: foodPct }
+          ),
+          recommendation: tr(
+            'Cooking at home or reducing 2 dining-out orders per week could save ~{savings} this month.',
+            'Memasak di rumah atau mengurangi 2 kali makan di luar per minggu dapat menghemat ~{savings} bulan ini.',
+            { savings: formatRp(potentialSavings) }
+          )
         });
       }
 
@@ -744,10 +847,17 @@ export default function FinancePage() {
         reviews.push({
           type: 'tip',
           icon: '🛍️',
-          title: 'Discretionary Spending Review',
-          badge: `${discPct}% of Spent`,
-          description: `Shopping & entertainment make up ${formatRp(discAmt)} (${discPct}% of total expenses).`,
-          recommendation: 'Use the 48-hour rule: wait 2 full days before buying non-essential items to curb impulse spending.'
+          title: tr('Discretionary Spending Review', 'Evaluasi Belanja Gaya Hidup'),
+          badge: tr('{pct}% of Spent', '{pct}% Pengeluaran', { pct: discPct }),
+          description: tr(
+            'Shopping & entertainment make up {amount} ({pct}% of total expenses).',
+            'Belanja & hiburan mencapai {amount} ({pct}% dari total pengeluaran).',
+            { amount: formatRp(discAmt), pct: discPct }
+          ),
+          recommendation: tr(
+            'Use the 48-hour rule: wait 2 full days before buying non-essential items to curb impulse spending.',
+            'Gunakan aturan 48 jam: tunggu 2 hari penuh sebelum membeli barang non-esensial untuk mencegah belanja impulsif.'
+          )
         });
       }
 
@@ -757,10 +867,17 @@ export default function FinancePage() {
         reviews.push({
           type: 'tip',
           icon: '🧾',
-          title: 'Recurring Bills & Utilities',
-          badge: 'Fixed Costs',
-          description: `Recurring bills and utilities total ${formatRp(billsAmt)}.`,
-          recommendation: 'Audit active streaming subscriptions and turn off appliances when not in use.'
+          title: tr('Recurring Bills & Utilities', 'Tagihan Rutin & Utilitas'),
+          badge: tr('Fixed Costs', 'Biaya Tetap'),
+          description: tr(
+            'Recurring bills and utilities total {amount}.',
+            'Total tagihan rutin dan utilitas sebesar {amount}.',
+            { amount: formatRp(billsAmt) }
+          ),
+          recommendation: tr(
+            'Audit active streaming subscriptions and turn off appliances when not in use.',
+            'Tinjau langganan streaming yang aktif dan matikan peralatan listrik saat tidak digunakan.'
+          )
         });
       }
     }
@@ -771,19 +888,37 @@ export default function FinancePage() {
         reviews.push({
           type: 'good',
           icon: '📉',
-          title: 'Spending Down vs Last Month',
-          badge: `${Math.abs(monthComp.diffPercent)}% Less`,
-          description: `Great job! Spending is down ${Math.abs(monthComp.diffPercent)}% compared to the same period last month.`,
-          recommendation: 'Direct any end-of-month surplus straight into your savings goals!'
+          title: tr('Spending Down vs Last Month', 'Pengeluaran Turun vs Bulan Lalu'),
+          badge: tr('{pct}% Less', 'Turun {pct}%', { pct: Math.abs(monthComp.diffPercent) }),
+          description: tr(
+            'Great job! Spending is down {pct}% compared to the same period last month.',
+            'Kerja bagus! Pengeluaran turun {pct}% dibandingkan periode yang sama bulan lalu.',
+            { pct: Math.abs(monthComp.diffPercent) }
+          ),
+          recommendation: tr(
+            'Direct any end-of-month surplus straight into your savings goals!',
+            'Alokasikan sisa dana akhir bulan langsung ke target tabungan kalian!'
+          )
         });
       } else if (monthComp.diffPercent > 20) {
         reviews.push({
           type: 'warning',
           icon: '📈',
-          title: 'Spending Up vs Last Month',
-          badge: `+${monthComp.diffPercent}% More`,
-          description: `Spending has increased by ${monthComp.diffPercent}% compared to last month (${formatRp(monthComp.currentSpent)} vs ${formatRp(monthComp.previousSpent)}).`,
-          recommendation: 'Review your largest transactions in Top Spending to identify what drove the sudden cost increase.'
+          title: tr('Spending Up vs Last Month', 'Pengeluaran Naik vs Bulan Lalu'),
+          badge: tr('+{pct}% More', 'Naik +{pct}%', { pct: monthComp.diffPercent }),
+          description: tr(
+            'Spending has increased by {pct}% compared to last month ({current} vs {previous}).',
+            'Pengeluaran meningkat sebesar {pct}% dibanding bulan lalu ({current} vs {previous}).',
+            {
+              pct: monthComp.diffPercent,
+              current: formatRp(monthComp.currentSpent),
+              previous: formatRp(monthComp.previousSpent)
+            }
+          ),
+          recommendation: tr(
+            'Review your largest transactions in Top Spending to identify what drove the sudden cost increase.',
+            'Tinjau transaksi terbesarmu untuk mengidentifikasi penyebab kenaikan pengeluaran.'
+          )
         });
       }
     }
@@ -800,7 +935,7 @@ export default function FinancePage() {
     return (
       <div className="flex flex-col items-center justify-center py-24">
         <div className="spinner !w-8 !h-8 mb-2.5" />
-        <p className="text-xs text-gray-500">Loading financial data...</p>
+        <p className="text-xs text-gray-500">{tr('Loading financial data...', 'Memuat data keuangan...')}</p>
       </div>
     );
   }
@@ -855,12 +990,14 @@ export default function FinancePage() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">Net Balance</span>
+            <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">
+              {tr('Net Balance', 'Saldo Bersih')}
+            </span>
             <button
               type="button"
               onClick={() => setHideBalance(!hideBalance)}
               className="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors"
-              aria-label={hideBalance ? 'Show amounts' : 'Hide amounts'}
+              aria-label={hideBalance ? tr('Show amounts', 'Tampilkan nominal') : tr('Hide amounts', 'Sembunyikan nominal')}
             >
               {hideBalance ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
             </button>
@@ -868,8 +1005,8 @@ export default function FinancePage() {
 
           <div className="flex rounded-xl p-0.5 bg-black/35 border border-white/[0.08] text-xs">
             {[
-              { id: 'personal', label: 'Personal' },
-              { id: 'shared', label: 'Shared' },
+              { id: 'personal', label: tr('Personal', 'Pribadi') },
+              { id: 'shared', label: tr('Shared', 'Bersama') },
               { id: 'all', label: t('common.all') }
             ].map((v) => (
               <button
@@ -922,23 +1059,36 @@ export default function FinancePage() {
         <div className="app-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
             <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400 block">
-              Couple Split Settlement
+              {tr('Couple Split Settlement', 'Penyelesaian Patungan Pasangan')}
             </span>
             {Number(data.settlement.owedAmount) > 0 ? (
               <p className="text-sm text-zinc-200">
-                <strong className="text-white">{data.settlement.debtorName}</strong> owes{' '}
-                <strong className="text-white">{data.settlement.creditorName}</strong>{' '}
-                <span className="font-bold" style={{ color: 'var(--color-accent)' }}>
-                  {displayAmount(data.settlement.owedAmount)}
-                </span>
+                {lang === 'id' ? (
+                  <>
+                    <strong className="text-white">{data.settlement.debtorName}</strong> perlu membayar ke{' '}
+                    <strong className="text-white">{data.settlement.creditorName}</strong>{' '}
+                    <span className="font-bold" style={{ color: 'var(--color-accent)' }}>
+                      {displayAmount(data.settlement.owedAmount)}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <strong className="text-white">{data.settlement.debtorName}</strong> owes{' '}
+                    <strong className="text-white">{data.settlement.creditorName}</strong>{' '}
+                    <span className="font-bold" style={{ color: 'var(--color-accent)' }}>
+                      {displayAmount(data.settlement.owedAmount)}
+                    </span>
+                  </>
+                )}
               </p>
             ) : (
               <p className="text-sm font-medium text-emerald-400">
-                All shared expenses are evenly settled.
+                {tr('All shared expenses are evenly settled.', 'Semua pengeluaran bersama sudah seimbang dan lunas.')}
               </p>
             )}
             <p className="text-[11px] text-zinc-500">
-              Total shared expenses this month: {displayAmount(data.settlement.totalShared)}
+              {tr('Total shared expenses this month:', 'Total pengeluaran bersama bulan ini:')}{' '}
+              {displayAmount(data.settlement.totalShared)}
             </p>
           </div>
 
@@ -950,7 +1100,7 @@ export default function FinancePage() {
               className="btn-primary px-4 py-2 rounded-xl text-xs font-bold shrink-0 disabled:opacity-50"
             >
               <Check className="w-3.5 h-3.5" />
-              {settling ? 'Recording...' : 'Mark Settled'}
+              {settling ? tr('Recording...', 'Mencatat...') : tr('Mark Settled', 'Tandai Lunas')}
             </button>
           )}
         </div>
@@ -1000,7 +1150,7 @@ export default function FinancePage() {
             className="text-zinc-400 hover:text-white font-semibold p-1 inline-flex items-center gap-1"
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>Prev</span>
+            <span>{tr('Prev', 'Sebelumnya')}</span>
           </button>
           <span className="font-bold text-zinc-100">{getMonthLabel()}</span>
           <button
@@ -1008,7 +1158,7 @@ export default function FinancePage() {
             onClick={() => changeMonth(1)}
             className="text-zinc-400 hover:text-white font-semibold p-1 inline-flex items-center gap-1"
           >
-            <span>Next</span>
+            <span>{tr('Next', 'Berikutnya')}</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
@@ -1023,8 +1173,8 @@ export default function FinancePage() {
         const expPct = inc > 0 ? Math.min(100, Math.round((exp / inc) * 100)) : (exp > 0 ? 100 : 0);
         const savedPct = inc > 0 ? Math.max(0, 100 - expPct) : 0;
         const ratioPie = [
-          { name: 'Expense', value: exp, color: '#fb7185' },
-          { name: 'Saved', value: Math.max(0, inc - exp), color: '#34d399' }
+          { name: tr('Expense', 'Pengeluaran'), value: exp, color: '#fb7185' },
+          { name: tr('Saved', 'Tersimpan'), value: Math.max(0, inc - exp), color: '#34d399' }
         ].filter((d) => d.value > 0);
 
         return (
@@ -1057,21 +1207,25 @@ export default function FinancePage() {
               </div>
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">Monthly Ratio</span>
-                  <span className="badge text-[10px]">{savedPct}% Saved</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                    {tr('Monthly Ratio', 'Rasio Bulanan')}
+                  </span>
+                  <span className="badge text-[10px]">
+                    {tr('{pct}% Saved', '{pct}% Tersimpan', { pct: savedPct })}
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
                     <span className="text-zinc-400 flex items-center gap-1.5 text-[11px]">
                       <span className="w-2 h-2 rounded-full bg-rose-400" />
-                      Expense ({expPct}%)
+                      {tr('Expense ({pct}%)', 'Pengeluaran ({pct}%)', { pct: expPct })}
                     </span>
                     <span className="font-bold text-rose-400 block">{displayAmount(exp)}</span>
                   </div>
                   <div>
                     <span className="text-zinc-400 flex items-center gap-1.5 text-[11px]">
                       <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                      Income left ({savedPct}%)
+                      {tr('Income left ({pct}%)', 'Sisa pemasukan ({pct}%)', { pct: savedPct })}
                     </span>
                     <span className="font-bold text-emerald-400 block">{displayAmount(Math.max(0, inc - exp))}</span>
                   </div>
@@ -1084,7 +1238,7 @@ export default function FinancePage() {
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/[0.06]">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-zinc-200 uppercase tracking-wider">
-                  {selectedCategory ? selectedCategory : 'Transactions'}
+                  {selectedCategory ? getCategoryLabel(selectedCategory, lang) : tr('Transactions', 'Transaksi')}
                 </span>
                 {selectedCategory && (
                   <button
@@ -1092,24 +1246,24 @@ export default function FinancePage() {
                     onClick={() => setSelectedCategory(null)}
                     className="text-[11px] text-zinc-400 hover:text-white underline"
                   >
-                    Clear
+                    {tr('Clear', 'Hapus Filter')}
                   </button>
                 )}
               </div>
 
               <div className="flex items-center gap-2.5 text-[11px] text-zinc-400">
                 <button type="button" onClick={() => toggleSort('date')} className="hover:text-white">
-                  Date {sortField === 'date' && (sortDir === 'asc' ? '↑' : '↓')}
+                  {tr('Date', 'Tanggal')} {sortField === 'date' && (sortDir === 'asc' ? '↑' : '↓')}
                 </button>
                 <span>•</span>
                 <button type="button" onClick={() => toggleSort('amount')} className="hover:text-white">
-                  Amount {sortField === 'amount' && (sortDir === 'asc' ? '↑' : '↓')}
+                  {tr('Amount', 'Nominal')} {sortField === 'amount' && (sortDir === 'asc' ? '↑' : '↓')}
                 </button>
                 <button
                   type="button"
                   onClick={handleExportCsv}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/15 text-zinc-200 font-medium transition-colors"
-                  title="Export filtered transactions as CSV"
+                  title={tr('Export filtered transactions as CSV', 'Ekspor transaksi tersaring sebagai CSV')}
                 >
                   <Download className="w-3 h-3" />
                   <span>CSV</span>
@@ -1123,20 +1277,24 @@ export default function FinancePage() {
                 type="text"
                 value={txSearch}
                 onChange={(e) => setTxSearch(e.target.value)}
-                placeholder="Search category, note, or payer..."
+                placeholder={tr('Search category, note, or payer...', 'Cari kategori, catatan, atau pembayar...')}
                 className="input-field text-xs py-2 flex-1"
               />
               <div className="flex items-center gap-1.5">
-                {['all', 'expense', 'income'].map((t) => (
+                {[
+                  { id: 'all', label: tr('All', 'Semua') },
+                  { id: 'expense', label: tr('Expense', 'Pengeluaran') },
+                  { id: 'income', label: tr('Income', 'Pemasukan') }
+                ].map((filterType) => (
                   <button
-                    key={t}
+                    key={filterType.id}
                     type="button"
-                    onClick={() => setTxTypeFilter(t)}
-                    className={`px-3 py-2 rounded-xl text-[11px] font-semibold capitalize transition-colors ${
-                      txTypeFilter === t ? 'bg-white text-black' : 'bg-white/[0.06] text-zinc-400 hover:text-white'
+                    onClick={() => setTxTypeFilter(filterType.id)}
+                    className={`px-3 py-2 rounded-xl text-[11px] font-semibold transition-colors ${
+                      txTypeFilter === filterType.id ? 'bg-white text-black' : 'bg-white/[0.06] text-zinc-400 hover:text-white'
                     }`}
                   >
-                    {t}
+                    {filterType.label}
                   </button>
                 ))}
                 {uniquePayers.length > 1 && (
@@ -1145,7 +1303,7 @@ export default function FinancePage() {
                     onChange={(e) => setTxPayerFilter(e.target.value)}
                     className="input-field text-[11px] py-2 w-auto"
                   >
-                    <option value="all">All Payers</option>
+                    <option value="all">{tr('All Payers', 'Semua Pembayar')}</option>
                     {uniquePayers.map((p) => (
                       <option key={p.id} value={p.id}>{p.name}</option>
                     ))}
@@ -1156,7 +1314,7 @@ export default function FinancePage() {
 
             {sortedEntries().length === 0 ? (
               <div className="py-10 text-center text-zinc-500 text-xs">
-                No transactions recorded for this period.
+                {tr('No transactions recorded for this period.', 'Belum ada transaksi tercatat pada periode ini.')}
               </div>
             ) : (
               <div className="divide-y divide-white/[0.06]">
@@ -1172,15 +1330,17 @@ export default function FinancePage() {
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-xs text-white truncate">{entry.category}</span>
+                          <span className="font-semibold text-xs text-white truncate">
+                            {getCategoryLabel(entry.category, lang)}
+                          </span>
                           {entry.split_type === 'shared' && (
                             <span className="text-[10px] px-1.5 py-0.5 bg-white/[0.08] text-zinc-300 rounded-md font-medium shrink-0">
-                              Shared
+                              {tr('Shared', 'Bersama')}
                             </span>
                           )}
                         </div>
                         <p className="text-[11px] text-zinc-500 truncate">
-                          {entry.note || (entry.type === 'income' ? 'Income' : 'Expense')} • {formatDateStr(entry.date)}
+                          {entry.note || (entry.type === 'income' ? tr('Income', 'Pemasukan') : tr('Expense', 'Pengeluaran'))} • {formatDateStr(entry.date)}
                         </p>
                       </div>
                     </div>
@@ -1198,7 +1358,7 @@ export default function FinancePage() {
                           type="button"
                           onClick={() => startEditEntry(entry)}
                           className="p-2 rounded-lg bg-white/5 sm:bg-transparent hover:bg-white/10 text-zinc-400 hover:text-white transition-all"
-                          aria-label="Edit entry"
+                          aria-label={tr('Edit entry', 'Ubah transaksi')}
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -1206,7 +1366,7 @@ export default function FinancePage() {
                           type="button"
                           onClick={() => handleDelete(entry.id)}
                           className="p-2 rounded-lg bg-rose-500/10 sm:bg-transparent hover:bg-rose-500/20 text-rose-400 transition-all"
-                          aria-label="Delete entry"
+                          aria-label={tr('Delete entry', 'Hapus transaksi')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1234,7 +1394,7 @@ export default function FinancePage() {
       )}
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* TAB 2: PLANNING */}
+      {/* TAB 3: PLANNING */}
       {/* ───────────────────────────────────────────────────────────── */}
       {activeTab === 'planning' && (
         <div className="space-y-4">
@@ -1244,32 +1404,37 @@ export default function FinancePage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/5 pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-white uppercase tracking-wider">Zero-Based Budgeting</span>
+                  <span className="text-xs font-bold text-white uppercase tracking-wider">
+                    {tr('Zero-Based Budgeting', 'Anggaran Berbasis Nol (ZBB)')}
+                  </span>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-gray-300 font-medium">
-                    Every Rupiah has a job
+                    {tr('Every Rupiah has a job', 'Setiap Rupiah punya tujuan')}
                   </span>
                 </div>
                 <p className="text-[11px] text-gray-400 mt-0.5">
-                  Allocate 100% of your income to category budgets until unallocated is IDR 0.
+                  {tr(
+                    'Allocate 100% of your income to category budgets until unallocated is IDR 0.',
+                    'Alokasikan 100% pemasukanmu ke anggaran kategori hingga sisa belum teralokasi Rp 0.'
+                  )}
                 </p>
               </div>
 
               <div>
                 {Number(data?.summary?.totalIncome || 0) === 0 ? (
                   <span className="px-3 py-1 rounded-full text-xs font-semibold bg-gray-500/20 text-gray-300 border border-gray-500/30 flex items-center gap-1.5">
-                    <span>⚪</span> No Income Recorded
+                    <span>⚪</span> {tr('No Income Recorded', 'Belum Ada Pemasukan')}
                   </span>
                 ) : Number(data?.zeroBasedBudget?.unallocated ?? (Number(data?.summary?.totalIncome || 0) - Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0))) === 0 ? (
                   <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
-                    <span>✓</span> Balanced (Goal Met: IDR 0 Left)
+                    <span>✓</span> {tr('Balanced (Goal Met: IDR 0 Left)', 'Seimbang (Target Tercapai: Sisa Rp 0)')}
                   </span>
                 ) : Number(data?.zeroBasedBudget?.unallocated ?? (Number(data?.summary?.totalIncome || 0) - Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0))) > 0 ? (
                   <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1.5">
-                    <span>⏳</span> {displayAmount(data?.zeroBasedBudget?.unallocated ?? (Number(data?.summary?.totalIncome || 0) - Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0)))} Left to Allocate
+                    <span>⏳</span> {displayAmount(data?.zeroBasedBudget?.unallocated ?? (Number(data?.summary?.totalIncome || 0) - Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0)))} {tr('Left to Allocate', 'Belum Teralokasi')}
                   </span>
                 ) : (
                   <span className="px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1.5">
-                    <span>⚠️</span> Over-allocated by {displayAmount(Math.abs(data?.zeroBasedBudget?.unallocated ?? (Number(data?.summary?.totalIncome || 0) - Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0))))}
+                    <span>⚠️</span> {tr('Over-allocated by', 'Melebihi pemasukan sebesar')} {displayAmount(Math.abs(data?.zeroBasedBudget?.unallocated ?? (Number(data?.summary?.totalIncome || 0) - Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0))))}
                   </span>
                 )}
               </div>
@@ -1278,11 +1443,11 @@ export default function FinancePage() {
             {/* Visual Allocation Bar */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs text-gray-400">
-                <span>Income Allocation</span>
+                <span>{tr('Income Allocation', 'Alokasi Pemasukan')}</span>
                 <span className="font-semibold text-white">
                   {Number(data?.summary?.totalIncome || 0) > 0 
                     ? Math.min(100, Math.round((Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0) / Number(data?.summary?.totalIncome || 1)) * 100)) 
-                    : 0}% Allocated
+                    : 0}% {tr('Allocated', 'Teralokasi')}
                 </span>
               </div>
               <div className="w-full bg-white/5 h-2.5 rounded-full overflow-hidden flex">
@@ -1294,7 +1459,7 @@ export default function FinancePage() {
                       key={b.id || idx}
                       style={{ width: `${catShare}%`, backgroundColor: getCategoryColor(b.category) }}
                       className="h-full first:rounded-l-full transition-all duration-300 relative group"
-                      title={`${b.category}: ${displayAmount(b.amount)} (${Math.round(catShare)}%)`}
+                      title={`${getCategoryLabel(b.category, lang)}: ${displayAmount(b.amount)} (${Math.round(catShare)}%)`}
                     />
                   );
                 })}
@@ -1304,15 +1469,21 @@ export default function FinancePage() {
             {/* Metrics Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 text-xs pt-1">
               <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5 min-w-0 overflow-hidden">
-                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">Total Income</span>
+                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">
+                  {tr('Total Income', 'Total Pemasukan')}
+                </span>
                 <span className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums block break-words">{displayAmount(data?.summary?.totalIncome || 0)}</span>
               </div>
               <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5 min-w-0 overflow-hidden">
-                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">Total Budgeted</span>
+                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">
+                  {tr('Total Budgeted', 'Total Dianggarkan')}
+                </span>
                 <span className="text-xs sm:text-sm font-bold text-white tabular-nums block break-words">{displayAmount(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0)}</span>
               </div>
               <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5 min-w-0 overflow-hidden">
-                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">Left to Allocate</span>
+                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">
+                  {tr('Left to Allocate', 'Belum Teralokasi')}
+                </span>
                 <span className={`text-xs sm:text-sm font-bold tabular-nums block break-words ${
                   (data?.zeroBasedBudget?.unallocated ?? 0) === 0 ? 'text-emerald-400' : ((data?.zeroBasedBudget?.unallocated ?? 0) > 0 ? 'text-amber-300' : 'text-rose-400')
                 }`}>
@@ -1320,7 +1491,9 @@ export default function FinancePage() {
                 </span>
               </div>
               <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5 min-w-0 overflow-hidden">
-                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">Remaining to Spend</span>
+                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">
+                  {tr('Remaining to Spend', 'Sisa Anggaran')}
+                </span>
                 <span className="text-xs sm:text-sm font-bold text-blue-400 tabular-nums block break-words">
                   {displayAmount(Math.max(0, Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0) - Number(data?.summary?.totalExpense || 0)))}
                 </span>
@@ -1333,12 +1506,14 @@ export default function FinancePage() {
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-sm shrink-0">📅</span>
                   <div className="min-w-0">
-                    <span className="text-gray-300 font-medium">Daily Safe-to-Spend:</span>
-                    <span className="text-gray-500 ml-1.5 text-[11px]">({pacingInfo.daysRemaining} days left)</span>
+                    <span className="text-gray-300 font-medium">{tr('Daily Safe-to-Spend:', 'Batas Aman Harian:')}</span>
+                    <span className="text-gray-500 ml-1.5 text-[11px]">
+                      ({tr('{days} days left', 'sisa {days} hari', { days: pacingInfo.daysRemaining })})
+                    </span>
                   </div>
                 </div>
                 <span className="font-bold text-white text-xs sm:text-sm tabular-nums whitespace-nowrap">
-                  {displayAmount(Math.max(0, Math.floor((Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0) - Number(data?.summary?.totalExpense || 0)) / pacingInfo.daysRemaining)))} / day
+                  {displayAmount(Math.max(0, Math.floor((Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0) - Number(data?.summary?.totalExpense || 0)) / pacingInfo.daysRemaining)))} / {tr('day', 'hari')}
                 </span>
               </div>
             )}
@@ -1348,8 +1523,12 @@ export default function FinancePage() {
           <div className="app-card p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-white/5 pb-2">
               <div>
-                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Category Budgets</span>
-                <p className="text-[10px] text-gray-500">Set limits bounded by your total monthly income</p>
+                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">
+                  {tr('Category Budgets', 'Anggaran Kategori')}
+                </span>
+                <p className="text-[10px] text-gray-500">
+                  {tr('Set limits bounded by your total monthly income', 'Atur batas pengeluaran sesuai total pemasukan bulanan')}
+                </p>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -1357,16 +1536,17 @@ export default function FinancePage() {
                   onClick={handleCopyPreviousBudget}
                   disabled={copyingBudget}
                   className="text-xs text-gray-400 hover:text-white transition-colors"
-                  title="Copy category budgets from the previous month"
+                  title={tr('Copy category budgets from the previous month', 'Salin anggaran kategori dari bulan sebelumnya')}
                 >
-                  {copyingBudget ? 'Copying...' : '↻ Copy Last Month'}
+                  {copyingBudget ? tr('Copying...', 'Menyalin...') : tr('↻ Copy Last Month', '↻ Salin Bulan Lalu')}
                 </button>
                 <span className="text-gray-600">•</span>
                 <button
+                  type="button"
                   onClick={() => { setShowBudgetForm(!showBudgetForm); setBudgetError(''); }}
                   className="text-xs text-white font-medium hover:underline"
                 >
-                  {showBudgetForm ? 'Cancel' : '+ Add Budget'}
+                  {showBudgetForm ? tr('Cancel', 'Batal') : tr('+ Add Budget', '+ Tambah Anggaran')}
                 </button>
               </div>
             </div>
@@ -1378,12 +1558,15 @@ export default function FinancePage() {
                 .reduce((s, b) => s + Number(b.amount || 0), 0);
               const maxAvailableForCat = Math.max(0, totalIncomeAmt - otherBudgetsTotal);
               const isOverLimit = Number(budgetInput || 0) > maxAvailableForCat;
+              const budgetCategoryLabel = getCategoryLabel(budgetCategory, lang);
 
               return (
                 <form onSubmit={handleSetBudget} className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[11px] text-gray-400 block mb-1">Expense Category</label>
+                      <label className="text-[11px] text-gray-400 block mb-1">
+                        {tr('Expense Category', 'Kategori Pengeluaran')}
+                      </label>
                       <select
                         value={budgetCategory}
                         onChange={(e) => { setBudgetCategory(e.target.value); setBudgetError(''); }}
@@ -1391,7 +1574,7 @@ export default function FinancePage() {
                       >
                         {EXPENSE_CATEGORIES.map(cat => (
                           <option key={cat} value={cat}>
-                            {cat}
+                            {getCategoryLabel(cat, lang)}
                           </option>
                         ))}
                       </select>
@@ -1399,16 +1582,16 @@ export default function FinancePage() {
 
                     <div>
                       <label className="text-[11px] text-gray-400 block mb-1">
-                        Budget Limit (IDR)
+                        {tr('Budget Limit (IDR)', 'Batas Anggaran (Rp)')}
                         <span className="text-gray-500 font-normal ml-1">
-                          (Max available: {displayAmount(maxAvailableForCat)})
+                          ({tr('Max available:', 'Maks. tersedia:')} {displayAmount(maxAvailableForCat)})
                         </span>
                       </label>
                       <input
                         type="number"
                         value={budgetInput}
                         onChange={(e) => { setBudgetInput(e.target.value); setBudgetError(''); }}
-                        placeholder={`e.g. ${maxAvailableForCat > 0 ? maxAvailableForCat : 1000000}`}
+                        placeholder={`${tr('e.g.', 'cth.')} ${maxAvailableForCat > 0 ? maxAvailableForCat : 1000000}`}
                         className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:border-white/30"
                         min="1"
                         max={maxAvailableForCat > 0 ? maxAvailableForCat : undefined}
@@ -1419,20 +1602,31 @@ export default function FinancePage() {
 
                   {/* Dynamic allocation capacity overview */}
                   <div className="flex flex-wrap items-center justify-between text-[11px] px-1 text-gray-400">
-                    <span>Monthly Income: <strong className="text-emerald-400">{displayAmount(totalIncomeAmt)}</strong></span>
-                    <span>Other Budgets: <strong className="text-white">{displayAmount(otherBudgetsTotal)}</strong></span>
-                    <span>Max for {budgetCategory}: <strong className="text-white">{displayAmount(maxAvailableForCat)}</strong></span>
+                    <span>{tr('Monthly Income:', 'Pemasukan Bulanan:')} <strong className="text-emerald-400">{displayAmount(totalIncomeAmt)}</strong></span>
+                    <span>{tr('Other Budgets:', 'Anggaran Lainnya:')} <strong className="text-white">{displayAmount(otherBudgetsTotal)}</strong></span>
+                    <span>{tr('Max for {category}:', 'Maks. untuk {category}:', { category: budgetCategoryLabel })} <strong className="text-white">{displayAmount(maxAvailableForCat)}</strong></span>
                   </div>
 
                   {isOverLimit && (
                     <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300">
-                      ⚠️ Total budget cannot exceed your income ({displayAmount(totalIncomeAmt)}). You can allocate at most {displayAmount(maxAvailableForCat)} for {budgetCategory}.
+                      ⚠️ {tr(
+                        'Total budget cannot exceed your income ({income}). You can allocate at most {max} for {category}.',
+                        'Total anggaran tidak boleh melebihi pemasukan ({income}). Kamu dapat mengalokasikan maksimal {max} untuk {category}.',
+                        {
+                          income: displayAmount(totalIncomeAmt),
+                          max: displayAmount(maxAvailableForCat),
+                          category: budgetCategoryLabel
+                        }
+                      )}
                     </div>
                   )}
 
                   {totalIncomeAmt === 0 && (
                     <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300">
-                      ⚠️ No income recorded yet for this month. Please record your income (Salary, Bonus) in Transactions first.
+                      ⚠️ {tr(
+                        'No income recorded yet for this month. Please record your income (Salary, Bonus) in Transactions first.',
+                        'Belum ada pemasukan tercatat bulan ini. Silakan catat pemasukan (Gaji, Bonus) di tab Transaksi terlebih dahulu.'
+                      )}
                     </div>
                   )}
 
@@ -1447,14 +1641,16 @@ export default function FinancePage() {
                     disabled={isOverLimit || totalIncomeAmt === 0}
                     className="w-full py-2 bg-white hover:bg-gray-200 disabled:opacity-40 text-black font-semibold rounded-lg text-xs transition-colors"
                   >
-                    Save Budget
+                    {tr('Save Budget', 'Simpan Anggaran')}
                   </button>
                 </form>
               );
             })()}
 
             {data?.budgetList?.length === 0 ? (
-              <p className="text-center py-4 text-xs text-gray-500">No category budgets set for this month.</p>
+              <p className="text-center py-4 text-xs text-gray-500">
+                {tr('No category budgets set for this month.', 'Belum ada anggaran kategori untuk bulan ini.')}
+              </p>
             ) : (
               <div className="space-y-2">
                 {data?.budgetList?.map(b => {
@@ -1469,10 +1665,10 @@ export default function FinancePage() {
                       <div className="flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2">
                           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: getCategoryColor(b.category) }} />
-                          <span className="font-medium text-white">{b.category}</span>
+                          <span className="font-medium text-white">{getCategoryLabel(b.category, lang)}</span>
                           {isOver && (
                             <span className="text-[9px] px-1.5 py-0.2 bg-rose-500/20 text-rose-300 rounded font-semibold">
-                              Overbudget
+                              {tr('Over Budget', 'Melebihi Anggaran')}
                             </span>
                           )}
                         </div>
@@ -1480,7 +1676,12 @@ export default function FinancePage() {
                           <span className={isOver ? 'text-rose-400 font-semibold' : 'text-gray-400'}>
                             {displayAmount(spent)} / {displayAmount(b.amount)}
                           </span>
-                          <button onClick={() => handleDeleteBudget(b.id)} className="text-red-400 hover:text-red-300 ml-1" title="Delete budget">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBudget(b.id)}
+                            className="text-red-400 hover:text-red-300 ml-1"
+                            title={tr('Delete budget', 'Hapus anggaran')}
+                          >
                             ✕
                           </button>
                         </div>
@@ -1501,12 +1702,15 @@ export default function FinancePage() {
           {/* Savings Goals */}
           <div className="app-card p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-white/5 pb-2">
-              <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Savings Goals</span>
+              <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">
+                {tr('Savings Goals', 'Target Tabungan')}
+              </span>
               <button
+                type="button"
                 onClick={() => setShowGoalForm(!showGoalForm)}
                 className="text-xs text-white font-medium hover:underline"
               >
-                {showGoalForm ? 'Cancel' : '+ New Goal'}
+                {showGoalForm ? tr('Cancel', 'Batal') : tr('+ New Goal', '+ Target Baru')}
               </button>
             </div>
 
@@ -1517,7 +1721,7 @@ export default function FinancePage() {
                     type="text"
                     value={goalInput.title}
                     onChange={(e) => setGoalInput({ ...goalInput, title: e.target.value })}
-                    placeholder="Goal title (e.g. Wedding, Travel)"
+                    placeholder={tr('Goal title (e.g. Wedding, Travel)', 'Nama target (cth. Pernikahan, Liburan)')}
                     className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
                     required
                   />
@@ -1525,7 +1729,7 @@ export default function FinancePage() {
                     type="number"
                     value={goalInput.target_amount}
                     onChange={(e) => setGoalInput({ ...goalInput, target_amount: e.target.value })}
-                    placeholder="Target amount (IDR)"
+                    placeholder={tr('Target amount (IDR)', 'Nominal target (Rp)')}
                     className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
                     min="1"
                     required
@@ -1538,13 +1742,15 @@ export default function FinancePage() {
                   />
                 </div>
                 <button type="submit" className="w-full py-1.5 bg-white text-black font-semibold rounded-lg text-xs">
-                  Create Goal
+                  {tr('Create Goal', 'Buat Target')}
                 </button>
               </form>
             )}
 
             {goals.length === 0 ? (
-              <p className="text-center py-4 text-xs text-gray-500">No savings goals created.</p>
+              <p className="text-center py-4 text-xs text-gray-500">
+                {tr('No savings goals created.', 'Belum ada target tabungan.')}
+              </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {goals.map(goal => {
@@ -1561,7 +1767,7 @@ export default function FinancePage() {
                           </p>
                           {goal.deadline && (
                             <p className="text-[10px] text-zinc-500 mt-0.5">
-                              Target: {formatDateStr(goal.deadline)}
+                              {tr('Target:', 'Target:')} {formatDateStr(goal.deadline)}
                             </p>
                           )}
                         </div>
@@ -1584,14 +1790,14 @@ export default function FinancePage() {
                             onClick={() => setContributeGoalId(contributeGoalId === goal.id ? null : goal.id)}
                             className="text-zinc-200 hover:text-white underline text-[11px] font-medium"
                           >
-                            + Deposit
+                            {tr('+ Deposit', '+ Setor')}
                           </button>
                           <button
                             type="button"
                             onClick={() => setExpandedGoalHistoryId(isHistoryOpen ? null : goal.id)}
                             className="text-zinc-400 hover:text-white text-[11px]"
                           >
-                            History ({historyList.length})
+                            {tr('History', 'Riwayat')} ({historyList.length})
                           </button>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1600,14 +1806,14 @@ export default function FinancePage() {
                             onClick={() => startEditGoal(goal)}
                             className="text-zinc-400 hover:text-white text-[11px]"
                           >
-                            Edit
+                            {tr('Edit', 'Ubah')}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteGoal(goal.id)}
                             className="text-red-400 hover:text-red-300 text-[11px]"
                           >
-                            Delete
+                            {tr('Delete', 'Hapus')}
                           </button>
                         </div>
                       </div>
@@ -1619,7 +1825,7 @@ export default function FinancePage() {
                               type="number"
                               value={contributeInput.amount}
                               onChange={(e) => setContributeInput({ ...contributeInput, amount: e.target.value })}
-                              placeholder="Amount (IDR)"
+                              placeholder={tr('Amount (IDR)', 'Nominal (Rp)')}
                               className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
                               min="1"
                               required
@@ -1627,15 +1833,15 @@ export default function FinancePage() {
                             <select
                               value={contributeInput.instrument}
                               onChange={(e) => setContributeInput({ ...contributeInput, instrument: e.target.value })}
-                              className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
+                              className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
                             >
                               {INSTRUMENTS.map((inst) => (
-                                <option key={inst} value={inst}>{inst}</option>
+                                <option key={inst} value={inst}>{getInstrumentLabel(inst)}</option>
                               ))}
                             </select>
                           </div>
                           <button type="submit" className="w-full py-1.5 bg-white text-black font-semibold text-xs rounded-lg">
-                            Save Deposit
+                            {tr('Save Deposit', 'Simpan Setoran')}
                           </button>
                         </form>
                       )}
@@ -1643,13 +1849,15 @@ export default function FinancePage() {
                       {isHistoryOpen && (
                         <div className="pt-2 border-t border-white/5 space-y-1.5 max-h-44 overflow-y-auto">
                           {historyList.length === 0 ? (
-                            <p className="text-[11px] text-zinc-500 text-center py-2">No deposits yet.</p>
+                            <p className="text-[11px] text-zinc-500 text-center py-2">
+                              {tr('No deposits yet.', 'Belum ada setoran.')}
+                            </p>
                           ) : (
                             historyList.map((h) => (
                               <div key={h.id} className="flex items-center justify-between text-[11px] bg-black/30 px-2.5 py-1.5 rounded-lg">
                                 <div className="min-w-0">
                                   <p className="text-zinc-200 font-medium truncate">
-                                    {displayAmount(h.amount)} <span className="text-zinc-500">• {h.instrument || 'Cash'}</span>
+                                    {displayAmount(h.amount)} <span className="text-zinc-500">• {getInstrumentLabel(h.instrument || 'Cash')}</span>
                                   </p>
                                   <p className="text-[10px] text-zinc-500">
                                     {h.display_name || h.username} • {formatDateStr(h.created_at)}
@@ -1659,7 +1867,7 @@ export default function FinancePage() {
                                   type="button"
                                   onClick={() => handleDeleteContribution(goal.id, h.id)}
                                   className="text-red-400 hover:text-red-300 px-1.5 py-0.5 text-xs"
-                                  title="Remove deposit"
+                                  title={tr('Remove deposit', 'Hapus setoran')}
                                 >
                                   ✕
                                 </button>
@@ -1679,15 +1887,19 @@ export default function FinancePage() {
           <div className="app-card p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-white/5 pb-2">
               <div>
-                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Recurring Bills</span>
-                <p className="text-[10px] text-gray-500">1-tap record monthly rent, internet, subscriptions</p>
+                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">
+                  {tr('Recurring Bills', 'Tagihan Rutin')}
+                </span>
+                <p className="text-[10px] text-gray-500">
+                  {tr('1-tap record monthly rent, internet, subscriptions', 'Catat sewa, internet, dan langganan bulanan dalam 1 ketukan')}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowRecurringForm((v) => !v)}
                 className="text-xs text-white font-medium hover:underline"
               >
-                {showRecurringForm ? 'Cancel' : '+ Add Bill'}
+                {showRecurringForm ? tr('Cancel', 'Batal') : tr('+ Add Bill', '+ Tambah Tagihan')}
               </button>
             </div>
 
@@ -1698,7 +1910,7 @@ export default function FinancePage() {
                     type="text"
                     value={recurringInput.title}
                     onChange={(e) => setRecurringInput({ ...recurringInput, title: e.target.value })}
-                    placeholder="Bill name (e.g. WiFi, Netflix, Kost)"
+                    placeholder={tr('Bill name (e.g. WiFi, Netflix, Rent)', 'Nama tagihan (cth. WiFi, Netflix, Kost)')}
                     className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
                     required
                   />
@@ -1706,7 +1918,7 @@ export default function FinancePage() {
                     type="number"
                     value={recurringInput.amount}
                     onChange={(e) => setRecurringInput({ ...recurringInput, amount: e.target.value })}
-                    placeholder="Amount (IDR)"
+                    placeholder={tr('Amount (IDR)', 'Nominal (Rp)')}
                     className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
                     min="1"
                     required
@@ -1717,7 +1929,7 @@ export default function FinancePage() {
                     className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
                   >
                     {EXPENSE_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>{cat}</option>
+                      <option key={cat} value={cat}>{getCategoryLabel(cat, lang)}</option>
                     ))}
                   </select>
                   <div className="grid grid-cols-2 gap-2">
@@ -1727,7 +1939,7 @@ export default function FinancePage() {
                       max="31"
                       value={recurringInput.due_day}
                       onChange={(e) => setRecurringInput({ ...recurringInput, due_day: e.target.value })}
-                      placeholder="Due day (1-31)"
+                      placeholder={tr('Due day (1-31)', 'Tgl jatuh tempo (1-31)')}
                       className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
                     />
                     <select
@@ -1735,19 +1947,21 @@ export default function FinancePage() {
                       onChange={(e) => setRecurringInput({ ...recurringInput, split_type: e.target.value })}
                       className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
                     >
-                      <option value="shared">Shared</option>
-                      <option value="personal">Personal</option>
+                      <option value="shared">{tr('Shared', 'Bersama')}</option>
+                      <option value="personal">{tr('Personal', 'Pribadi')}</option>
                     </select>
                   </div>
                 </div>
                 <button type="submit" className="w-full py-1.5 bg-white text-black font-semibold rounded-lg text-xs">
-                  Save Recurring Bill
+                  {tr('Save Recurring Bill', 'Simpan Tagihan Rutin')}
                 </button>
               </form>
             )}
 
             {recurring.length === 0 ? (
-              <p className="text-center py-4 text-xs text-gray-500">No recurring bills saved yet.</p>
+              <p className="text-center py-4 text-xs text-gray-500">
+                {tr('No recurring bills saved yet.', 'Belum ada tagihan rutin tersimpan.')}
+              </p>
             ) : (
               <div className="divide-y divide-white/5">
                 {recurring.map((item) => {
@@ -1760,11 +1974,11 @@ export default function FinancePage() {
                           <div className="flex items-center gap-1.5">
                             <span className="font-semibold text-white truncate">{item.title}</span>
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
-                              Day {item.due_day}
+                              {tr('Day {day}', 'Tgl {day}', { day: item.due_day })}
                             </span>
                           </div>
                           <p className="text-[11px] text-zinc-400">
-                            {displayAmount(item.amount)} • {item.category} • {item.split_type}
+                            {displayAmount(item.amount)} • {getCategoryLabel(item.category, lang)} • {getSplitLabel(item.split_type)}
                           </p>
                         </div>
                       </div>
@@ -1778,13 +1992,13 @@ export default function FinancePage() {
                               : 'bg-white text-black hover:bg-zinc-200'
                           }`}
                         >
-                          {alreadyRecorded ? '✓ Recorded' : 'Record'}
+                          {alreadyRecorded ? tr('✓ Recorded', '✓ Tercatat') : tr('Record', 'Catat')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteRecurring(item.id)}
                           className="p-1.5 text-red-400 hover:text-red-300 rounded-lg hover:bg-red-500/10"
-                          title="Delete recurring bill"
+                          title={tr('Delete recurring bill', 'Hapus tagihan rutin')}
                         >
                           ✕
                         </button>
@@ -1802,7 +2016,14 @@ export default function FinancePage() {
       {/* ───────────────────────────────────────────────────────────── */}
       {/* TAB 4: AI INSIGHTS & REPORTS */}
       {/* ───────────────────────────────────────────────────────────── */}
-      {activeTab === 'reports' && (
+      {activeTab === 'reports' && (() => {
+        const categoryPieData = (data?.charts?.categoryBreakdown || []).map((entry) => ({
+          ...entry,
+          rawName: entry.name,
+          name: getCategoryLabel(entry.name, lang)
+        }));
+
+        return (
         <div className="space-y-4">
           <AiFinanceCoach
             insights={aiInsights}
@@ -1815,8 +2036,12 @@ export default function FinancePage() {
           <div className="app-card p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Category Breakdown</span>
-                <p className="text-[10px] text-gray-500">Tap any pie slice to inspect detailed expenses</p>
+                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">
+                  {tr('Category Breakdown', 'Rincian Kategori')}
+                </span>
+                <p className="text-[10px] text-gray-500">
+                  {tr('Tap any pie slice to inspect detailed expenses', 'Ketuk irisan diagram untuk melihat detail pengeluaran')}
+                </p>
               </div>
               {selectedCategory && (
                 <button
@@ -1824,40 +2049,42 @@ export default function FinancePage() {
                   onClick={() => setSelectedCategory(null)}
                   className="text-xs text-gray-400 hover:text-white underline"
                 >
-                  Clear Selection
+                  {tr('Clear Selection', 'Hapus Pilihan')}
                 </button>
               )}
             </div>
             
-            {(!data?.charts?.categoryBreakdown || data.charts.categoryBreakdown.length === 0) ? (
-              <p className="text-center py-6 text-xs text-gray-500">No expense breakdown data available.</p>
+            {categoryPieData.length === 0 ? (
+              <p className="text-center py-6 text-xs text-gray-500">
+                {tr('No expense breakdown data available.', 'Belum ada data rincian pengeluaran.')}
+              </p>
             ) : (
               <div className="h-60 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={data.charts.categoryBreakdown}
+                      data={categoryPieData}
                       cx="50%"
                       cy="50%"
                       innerRadius={50}
                       outerRadius={80}
                       paddingAngle={3}
                       dataKey="value"
-                      onClick={(entry) => setSelectedCategory(selectedCategory === entry.name ? null : entry.name)}
+                      onClick={(entry) => setSelectedCategory(selectedCategory === entry.rawName ? null : entry.rawName)}
                       className="cursor-pointer"
                     >
-                      {data.charts.categoryBreakdown.map((entry, index) => (
+                      {categoryPieData.map((entry, index) => (
                         <Cell 
                           key={`cell-${index}`} 
-                          fill={getCategoryColor(entry.name)} 
+                          fill={getCategoryColor(entry.rawName)} 
                           className="cursor-pointer hover:opacity-85 transition-opacity"
-                          stroke={selectedCategory === entry.name ? '#ffffff' : 'none'}
-                          strokeWidth={selectedCategory === entry.name ? 2 : 0}
+                          stroke={selectedCategory === entry.rawName ? '#ffffff' : 'none'}
+                          strokeWidth={selectedCategory === entry.rawName ? 2 : 0}
                         />
                       ))}
                     </Pie>
                     <Tooltip 
-                      formatter={(val) => [formatRp(val), 'Amount']}
+                      formatter={(val) => [formatRp(val), tr('Amount', 'Nominal')]}
                       contentStyle={{ 
                         backgroundColor: '#181a20', 
                         border: '1px solid #444', 
@@ -1885,6 +2112,7 @@ export default function FinancePage() {
             const totalExp = Number(data?.summary?.totalExpense || 1);
             const catPercentage = Math.round((catSpent / totalExp) * 100);
             const isOverBudget = catBudget > 0 && catSpent > catBudget;
+            const selectedCategoryLabel = getCategoryLabel(selectedCategory, lang);
 
             return (
               <div className="bg-[#1c1e28] rounded-2xl p-5 border-2 border-white/20 shadow-2xl space-y-4 animate-fade-in relative overflow-hidden">
@@ -1908,16 +2136,21 @@ export default function FinancePage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-base text-white">{selectedCategory}</h3>
+                        <h3 className="font-bold text-base text-white">{selectedCategoryLabel}</h3>
                         <span 
                           className="text-[10px] px-2.5 py-0.5 rounded-full font-bold text-white shadow-sm"
                           style={{ backgroundColor: getCategoryColor(selectedCategory) }}
                         >
-                          {catPercentage}% of Expenses
+                          {tr('{pct}% of Expenses', '{pct}% dari Pengeluaran', { pct: catPercentage })}
                         </span>
                       </div>
                       <p className="text-xs text-gray-300 mt-0.5">
-                        {catTransactions.length} transaction{catTransactions.length !== 1 ? 's' : ''} in {getMonthLabel()}
+                        {catTransactions.length === 1
+                          ? tr('1 transaction in {month}', '1 transaksi pada {month}', { month: getMonthLabel() })
+                          : tr('{count} transactions in {month}', '{count} transaksi pada {month}', {
+                              count: catTransactions.length,
+                              month: getMonthLabel()
+                            })}
                       </p>
                     </div>
                   </div>
@@ -1927,36 +2160,42 @@ export default function FinancePage() {
                     onClick={() => setSelectedCategory(null)}
                     className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-colors shadow-sm"
                   >
-                    ✕ Close Details
+                    ✕ {tr('Close Details', 'Tutup Detail')}
                   </button>
                 </div>
 
                 {/* Spending vs Category Budget Comparison Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-black/50 rounded-xl p-3.5 border border-white/15">
                   <div>
-                    <span className="text-gray-400 block text-[10px] uppercase font-semibold">Total Spent</span>
+                    <span className="text-gray-400 block text-[10px] uppercase font-semibold">
+                      {tr('Total Spent', 'Total Terpakai')}
+                    </span>
                     <span className="text-base font-bold text-rose-400">{displayAmount(catSpent)}</span>
                   </div>
                   <div>
-                    <span className="text-gray-400 block text-[10px] uppercase font-semibold">Category Budget</span>
+                    <span className="text-gray-400 block text-[10px] uppercase font-semibold">
+                      {tr('Category Budget', 'Anggaran Kategori')}
+                    </span>
                     <span className="text-base font-bold text-white">
-                      {catBudget > 0 ? displayAmount(catBudget) : 'Not Budgeted'}
+                      {catBudget > 0 ? displayAmount(catBudget) : tr('Not Budgeted', 'Belum Dianggarkan')}
                     </span>
                   </div>
                   <div className="col-span-2 sm:col-span-1">
-                    <span className="text-gray-400 block text-[10px] uppercase font-semibold">Budget Status</span>
+                    <span className="text-gray-400 block text-[10px] uppercase font-semibold">
+                      {tr('Budget Status', 'Status Anggaran')}
+                    </span>
                     {catBudget > 0 ? (
                       isOverBudget ? (
                         <span className="text-xs font-bold text-rose-400 block mt-0.5">
-                          ⚠️ Over by {displayAmount(catSpent - catBudget)}
+                          ⚠️ {tr('Over by {amount}', 'Melebihi {amount}', { amount: displayAmount(catSpent - catBudget) })}
                         </span>
                       ) : (
                         <span className="text-xs font-bold text-emerald-400 block mt-0.5">
-                          ✓ {displayAmount(catBudget - catSpent)} left
+                          ✓ {tr('{amount} left', 'Sisa {amount}', { amount: displayAmount(catBudget - catSpent) })}
                         </span>
                       )
                     ) : (
-                      <span className="text-xs text-gray-400 block mt-0.5">No limit set</span>
+                      <span className="text-xs text-gray-400 block mt-0.5">{tr('No limit set', 'Belum ada batas')}</span>
                     )}
                   </div>
                 </div>
@@ -1965,7 +2204,7 @@ export default function FinancePage() {
                 {catBudget > 0 && (
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] text-gray-300">
-                      <span>Budget Usage</span>
+                      <span>{tr('Budget Usage', 'Penggunaan Anggaran')}</span>
                       <span className="font-semibold text-white">
                         {Math.round((catSpent / catBudget) * 100)}%
                       </span>
@@ -1984,20 +2223,22 @@ export default function FinancePage() {
                 {/* High Contrast Transactions List */}
                 <div className="space-y-2 pt-1">
                   <span className="text-xs font-semibold text-gray-200 uppercase tracking-wider block">
-                    Recorded Transactions
+                    {tr('Recorded Transactions', 'Transaksi Tercatat')}
                   </span>
                   {catTransactions.length === 0 ? (
-                    <p className="text-xs text-gray-400 py-3 text-center">No transactions recorded for this category.</p>
+                    <p className="text-xs text-gray-400 py-3 text-center">
+                      {tr('No transactions recorded for this category.', 'Belum ada transaksi untuk kategori ini.')}
+                    </p>
                   ) : (
                     <div className="max-h-52 overflow-y-auto divide-y divide-white/15 rounded-xl bg-black/40 border border-white/15 px-3">
-                      {catTransactions.map(t => (
-                        <div key={t.id} className="py-2.5 flex items-center justify-between text-xs">
+                      {catTransactions.map(tx => (
+                        <div key={tx.id} className="py-2.5 flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-semibold text-white text-xs">{t.note || selectedCategory}</p>
-                            <p className="text-[11px] text-gray-300 font-medium">{formatDateStr(t.date)} • {t.display_name || t.username}</p>
+                            <p className="font-semibold text-white text-xs">{tx.note || selectedCategoryLabel}</p>
+                            <p className="text-[11px] text-gray-300 font-medium">{formatDateStr(tx.date)} • {tx.display_name || tx.username}</p>
                           </div>
                           <span className="font-bold text-rose-300 text-xs">
-                            - {displayAmount(t.amount)}
+                            - {displayAmount(tx.amount)}
                           </span>
                         </div>
                       ))}
@@ -2011,14 +2252,20 @@ export default function FinancePage() {
           {/* 4. Monthly Trend Bar Chart */}
           {trendData?.trends && trendData.trends.length > 0 && (
             <div className="app-card p-5 space-y-3">
-              <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Income vs Expense Trend</span>
+              <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">
+                {tr('Income vs Expense Trend', 'Tren Pemasukan vs Pengeluaran')}
+              </span>
               
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={trendData.trends}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#222" />
                     <XAxis dataKey="month" stroke="#666" fontSize={10} />
-                    <YAxis stroke="#666" fontSize={10} tickFormatter={(v) => `${v/1000000}M`} />
+                    <YAxis
+                      stroke="#666"
+                      fontSize={10}
+                      tickFormatter={(v) => (lang === 'id' ? `${v / 1000000}jt` : `${v / 1000000}M`)}
+                    />
                     <Tooltip 
                       formatter={(val) => [formatRp(val)]}
                       contentStyle={{ 
@@ -2032,8 +2279,8 @@ export default function FinancePage() {
                       labelStyle={{ color: '#ffffff', fontWeight: 700 }}
                     />
                     <Legend />
-                    <Bar dataKey="income" fill="#10b981" name="Income" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="expense" fill="#f43f5e" name="Expense" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="income" fill="#10b981" name={tr('Income', 'Pemasukan')} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="expense" fill="#f43f5e" name={tr('Expense', 'Pengeluaran')} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -2041,17 +2288,19 @@ export default function FinancePage() {
           )}
 
         </div>
-      )}
+        );
+      })()}
 
       {/* Edit Entry Modal */}
       {editingEntryId && (
         <div className="modal-overlay" onClick={() => setEditingEntryId(null)}>
           <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-              <h3 className="font-bold text-base text-white">Edit Transaction</h3>
+              <h3 className="font-bold text-base text-white">{tr('Edit Transaction', 'Ubah Transaksi')}</h3>
               <button
                 type="button"
                 onClick={() => setEditingEntryId(null)}
+                aria-label={tr('Close', 'Tutup')}
                 className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -2059,7 +2308,9 @@ export default function FinancePage() {
             </div>
             <form onSubmit={handleEditEntry} className="space-y-3">
               <div>
-                <label className="text-[11px] font-medium text-zinc-400 block mb-1">Amount (IDR)</label>
+                <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                  {tr('Amount (IDR)', 'Nominal (Rp)')}
+                </label>
                 <input
                   type="number"
                   value={editEntryInput.amount}
@@ -2072,7 +2323,9 @@ export default function FinancePage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Category</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Category', 'Kategori')}
+                  </label>
                   <input
                     type="text"
                     value={editEntryInput.category}
@@ -2082,7 +2335,9 @@ export default function FinancePage() {
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Date</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Date', 'Tanggal')}
+                  </label>
                   <input
                     type="date"
                     value={editEntryInput.date}
@@ -2094,7 +2349,9 @@ export default function FinancePage() {
               </div>
 
               <div>
-                <label className="text-[11px] font-medium text-zinc-400 block mb-1">Note</label>
+                <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                  {tr('Note', 'Catatan')}
+                </label>
                 <input
                   type="text"
                   value={editEntryInput.note}
@@ -2105,10 +2362,10 @@ export default function FinancePage() {
 
               <div className="flex gap-2.5 pt-2">
                 <button type="button" onClick={() => setEditingEntryId(null)} className="btn-secondary flex-1 text-xs">
-                  Cancel
+                  {tr('Cancel', 'Batal')}
                 </button>
                 <button type="submit" className="btn-primary flex-1 text-xs">
-                  Save Changes
+                  {tr('Save Changes', 'Simpan Perubahan')}
                 </button>
               </div>
             </form>
@@ -2121,10 +2378,11 @@ export default function FinancePage() {
         <div className="modal-overlay" onClick={() => setEditingGoalId(null)}>
           <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-              <h3 className="font-bold text-base text-white">Edit Savings Goal</h3>
+              <h3 className="font-bold text-base text-white">{tr('Edit Savings Goal', 'Ubah Target Tabungan')}</h3>
               <button
                 type="button"
                 onClick={() => setEditingGoalId(null)}
+                aria-label={tr('Close', 'Tutup')}
                 className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -2132,7 +2390,9 @@ export default function FinancePage() {
             </div>
             <form onSubmit={handleUpdateGoal} className="space-y-3">
               <div>
-                <label className="text-[11px] font-medium text-zinc-400 block mb-1">Goal Title</label>
+                <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                  {tr('Goal Title', 'Nama Target')}
+                </label>
                 <input
                   type="text"
                   value={editGoalInput.title}
@@ -2143,7 +2403,9 @@ export default function FinancePage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Target Amount (IDR)</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Target Amount (IDR)', 'Nominal Target (Rp)')}
+                  </label>
                   <input
                     type="number"
                     value={editGoalInput.target_amount}
@@ -2154,7 +2416,9 @@ export default function FinancePage() {
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Target Date</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Target Date', 'Tanggal Target')}
+                  </label>
                   <input
                     type="date"
                     value={editGoalInput.deadline}
@@ -2165,10 +2429,10 @@ export default function FinancePage() {
               </div>
               <div className="flex gap-2.5 pt-2">
                 <button type="button" onClick={() => setEditingGoalId(null)} className="btn-secondary flex-1 text-xs">
-                  Cancel
+                  {tr('Cancel', 'Batal')}
                 </button>
                 <button type="submit" className="btn-primary flex-1 text-xs">
-                  Save Changes
+                  {tr('Save Changes', 'Simpan Perubahan')}
                 </button>
               </div>
             </form>

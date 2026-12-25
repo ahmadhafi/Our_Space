@@ -6,9 +6,9 @@ import {
 } from 'lucide-react';
 import { apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { useUi } from './UiProvider';
-import { useT } from '../i18n';
+import { useLanguage } from '../i18n';
 
-function computeDurationLabel(start, end) {
+function computeDurationLabel(start, end, lang) {
   if (!start || !end) return '';
   const [sh, sm] = start.split(':').map(Number);
   const [eh, em] = end.split(':').map(Number);
@@ -18,14 +18,19 @@ function computeDurationLabel(start, end) {
   if (diff >= 60) {
     const h = Math.floor(diff / 60);
     const m = diff % 60;
+    if (lang === 'id') {
+      return m > 0 ? `${h} jam ${m} mnt` : `${h} jam`;
+    }
     return m > 0 ? `${h}h ${m}m` : `${h}h`;
   }
-  return `${diff}m`;
+  return lang === 'id' ? `${diff} mnt` : `${diff}m`;
 }
 
-export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedding', onRefresh }) {
+export default function WeddingRundownTab({ items = [], weddingTitle = '', onRefresh }) {
   const { toast, confirm } = useUi();
-  const t = useT();
+  const { lang, t, tr } = useLanguage();
+  const effectiveTitle = weddingTitle || tr('Our Wedding', 'Pernikahan Kami');
+  const defaultPic = tr('Coordinator / Family', 'WO / Keluarga');
 
   const [activePhase, setActivePhase] = useState('lamaran'); // 'lamaran' | 'akad' | 'resepsi'
   const [seeding, setSeeding] = useState(false);
@@ -37,7 +42,7 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
     start_time: '09:00',
     end_time: '09:30',
     title: '',
-    pic: 'WO / Keluarga',
+    pic: '',
     location: '',
     notes: ''
   });
@@ -60,7 +65,7 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
       start_time: lastEnd || '09:00',
       end_time: '',
       title: '',
-      pic: 'WO / Keluarga',
+      pic: defaultPic,
       location: '',
       notes: ''
     });
@@ -90,7 +95,7 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
         start_time: form.start_time,
         end_time: form.end_time || '',
         title: form.title.trim(),
-        pic: form.pic.trim() || 'WO / Keluarga',
+        pic: form.pic.trim() || defaultPic,
         location: form.location.trim(),
         notes: form.notes.trim()
       };
@@ -100,7 +105,7 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
         await apiPost('/api/wedding/rundown', payload);
       }
       setModal(null);
-      toast.success(t('common.save'));
+      toast.success(tr('Rundown slot saved', 'Sesi acara disimpan'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -119,7 +124,7 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/rundown/${item.id}`);
-      toast.success(t('common.delete'));
+      toast.success(tr('Rundown slot deleted', 'Sesi acara dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -130,7 +135,11 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
     setSeeding(true);
     try {
       await apiPost('/api/wedding/rundown/seed-defaults', { event_phase: activePhase });
-      toast.success(t('rundown.loadStarter', { phase: phaseLabels[activePhase] }));
+      toast.success(
+        tr('Loaded starter {phase} rundown!', 'Templat susunan {phase} berhasil dimuat!', {
+          phase: phaseLabels[activePhase]
+        })
+      );
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -142,21 +151,21 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
   const handleCopyWhatsApp = async () => {
     if (phaseItems.length === 0) return;
     const lines = [
-      `*RUNDOWN ${phaseLabels[activePhase].toUpperCase()} — ${weddingTitle}*`,
+      `*${tr('RUNDOWN', 'SUSUNAN ACARA')} ${phaseLabels[activePhase].toUpperCase()} — ${effectiveTitle}*`,
       '━━━━━━━━━━━━━━━━━━━━━━',
       ...phaseItems.map((slot, idx) => {
         const timeStr = slot.end_time ? `${slot.start_time}–${slot.end_time}` : slot.start_time;
-        const meta = [slot.pic && `PIC: ${slot.pic}`, slot.location && `@ ${slot.location}`].filter(Boolean).join(' · ');
-        return `${idx + 1}. *${timeStr}* — ${slot.title}${meta ? `\n   _${meta}_` : ''}${slot.notes ? `\n   Note: ${slot.notes}` : ''}`;
+        const meta = [slot.pic && `${tr('PIC', 'PJ')}: ${slot.pic}`, slot.location && `@ ${slot.location}`].filter(Boolean).join(' · ');
+        return `${idx + 1}. *${timeStr}* — ${slot.title}${meta ? `\n   _${meta}_` : ''}${slot.notes ? `\n   ${tr('Note', 'Catatan')}: ${slot.notes}` : ''}`;
       }),
       '━━━━━━━━━━━━━━━━━━━━━━',
-      '_Generated from Our Space_'
+      `_${tr('Generated from Our Space', 'Dibuat dari Our Space')}_`
     ];
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       toast.success(t('rundown.copiedWa'));
     } catch {
-      toast.error('Could not copy to clipboard');
+      toast.error(tr('Could not copy to clipboard', 'Gagal menyalin ke papan klip'));
     }
   };
 
@@ -176,14 +185,15 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
 
     const win = window.open('', '_blank', 'width=840,height=700');
     if (!win) {
-      toast.error('Please allow popups to print/save PDF');
+      toast.error(tr('Please allow popups to print/save PDF', 'Izinkan jendela sembul (popup) untuk mencetak/simpan PDF'));
       return;
     }
-    win.document.write(`<!DOCTYPE html><html><head><title>Rundown ${phaseLabels[activePhase]}</title>
+    const headingWord = tr('Rundown', 'Susunan Acara');
+    win.document.write(`<!DOCTYPE html><html><head><title>${headingWord} ${phaseLabels[activePhase]}</title>
       <style>body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;padding:28px;color:#111}h1{margin:0 0 4px}p{margin:0 0 18px;color:#555;font-size:13px}table{width:100%;border-collapse:collapse;font-size:13px}th{background:#f3f4f6;text-align:left;padding:9px 10px;border:1px solid #ddd}</style>
-      </head><body><h1>Rundown ${phaseLabels[activePhase]} — ${weddingTitle.replace(/</g, '&lt;')}</h1>
-      <p>Printed from Our Space</p>
-      <table><thead><tr><th>Time</th><th>Activity & Notes</th><th>PIC</th><th>Location</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+      </head><body><h1>${headingWord} ${phaseLabels[activePhase]} — ${effectiveTitle.replace(/</g, '&lt;')}</h1>
+      <p>${tr('Printed from Our Space', 'Dicetak dari Our Space')}</p>
+      <table><thead><tr><th>${tr('Time', 'Waktu')}</th><th>${tr('Activity & Notes', 'Agenda & Catatan')}</th><th>${tr('PIC', 'Penanggung Jawab')}</th><th>${tr('Location', 'Lokasi')}</th></tr></thead><tbody>${rowsHtml}</tbody></table>
       <script>window.onload=function(){window.print();}</script></body></html>`);
     win.document.close();
   };
@@ -284,7 +294,7 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
         <div className="app-card p-4 sm:p-5">
           <div className="relative pl-5 space-y-4 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-white/10">
             {phaseItems.map((slot) => {
-              const dur = computeDurationLabel(slot.start_time, slot.end_time);
+              const dur = computeDurationLabel(slot.start_time, slot.end_time, lang);
               return (
                 <div key={slot.id} className="relative">
                   {/* Timeline Dot */}
@@ -378,7 +388,9 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
             </div>
             <form onSubmit={handleSave} className="space-y-3">
               <div>
-                <label className="text-[11px] font-medium text-zinc-400 block mb-1">Phase</label>
+                <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                  {tr('Event Phase', 'Tahap Acara')}
+                </label>
                 <select
                   value={form.event_phase}
                   onChange={(e) => setForm({ ...form, event_phase: e.target.value })}
@@ -428,12 +440,14 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">PIC / Role</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('PIC / Role', 'Penanggung Jawab / Peran')}
+                  </label>
                   <input
                     type="text"
                     value={form.pic}
                     onChange={(e) => setForm({ ...form, pic: e.target.value })}
-                    placeholder="e.g. MC, WO, Keluarga"
+                    placeholder={tr('e.g. MC, Coordinator, Family', 'cth. MC, WO, Keluarga')}
                     className="input-field text-xs"
                   />
                 </div>
@@ -443,7 +457,7 @@ export default function WeddingRundownTab({ items = [], weddingTitle = 'Our Wedd
                     type="text"
                     value={form.location}
                     onChange={(e) => setForm({ ...form, location: e.target.value })}
-                    placeholder="e.g. Ruang Utama / Pelaminan"
+                    placeholder={tr('e.g. Main Hall / Stage', 'cth. Ruang Utama / Pelaminan')}
                     className="input-field text-xs"
                   />
                 </div>

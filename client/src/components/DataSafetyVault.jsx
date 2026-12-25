@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { apiGet, apiPost } from '../hooks/useApi';
 import { useUi } from './UiProvider';
+import { useLanguage } from '../i18n';
 import WeeklyReportModal from './WeeklyReportModal';
 
 function formatBytes(bytes) {
@@ -23,6 +24,7 @@ function formatBytes(bytes) {
 
 export default function DataSafetyVault() {
   const { toast, confirm } = useUi();
+  const { tr, locale } = useLanguage();
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [creatingBackup, setCreatingBackup] = useState(false);
@@ -51,17 +53,17 @@ export default function DataSafetyVault() {
     setCreatingBackup(true);
     try {
       await apiPost('/api/reports/backup/create', {});
-      toast.success('Fail-safe server snapshot saved!');
+      toast.success(tr('Fail-safe server snapshot saved!', 'Cuplikan cadangan server tersimpan!'));
       await loadStatus();
     } catch (err) {
-      toast.error(err.message || 'Could not create backup');
+      toast.error(err.message || tr('Could not create backup', 'Gagal membuat cadangan'));
     } finally {
       setCreatingBackup(false);
     }
   };
 
   const handleDownloadFile = (url, label) => {
-    toast.info(`Downloading ${label}...`);
+    toast.info(tr('Downloading {label}...', 'Mengunduh {label}...', { label }));
     window.location.href = url;
   };
 
@@ -69,10 +71,10 @@ export default function DataSafetyVault() {
     setSendingWeekly(true);
     try {
       const res = await apiPost('/api/reports/weekly/send-email', {});
-      toast.success(res.message || 'Weekly report sent to your emails!');
+      toast.success(res.message || tr('Weekly report sent to your emails!', 'Laporan mingguan terkirim ke email kalian!'));
       await loadStatus();
     } catch (err) {
-      toast.error(err.message || 'Could not send weekly email');
+      toast.error(err.message || tr('Could not send weekly email', 'Gagal mengirim email mingguan'));
     } finally {
       setSendingWeekly(false);
     }
@@ -87,32 +89,51 @@ export default function DataSafetyVault() {
       const text = await file.text();
       const parsed = JSON.parse(text);
       if (!parsed || !parsed.tables) {
-        toast.error('Invalid Our Space backup file (.json).');
+        toast.error(tr('Invalid Our Space backup file (.json).', 'File cadangan Our Space (.json) tidak valid.'));
         return;
       }
 
       const summary = [
-        `Backup Date: ${parsed.createdAt ? new Date(parsed.createdAt).toLocaleString() : 'Unknown'}`,
-        `Daily Finance: ${parsed.counts?.finance_entries ?? parsed.tables.finance_entries?.length ?? 0} entries`,
-        `Wedding Ledger: ${parsed.counts?.wedding_transactions ?? parsed.tables.wedding_transactions?.length ?? 0} entries`,
-        `Investments: ${parsed.counts?.investments ?? parsed.tables.investments?.length ?? 0} pockets`,
-        `Meetings & Notes: ${parsed.counts?.wedding_notes ?? parsed.tables.wedding_notes?.length ?? 0} notes`
+        tr('Backup Date: {date}', 'Tanggal Cadangan: {date}', {
+          date: parsed.createdAt ? new Date(parsed.createdAt).toLocaleString(locale) : tr('Unknown', 'Tidak diketahui')
+        }),
+        tr('Daily Finance: {count} entries', 'Keuangan Harian: {count} entri', {
+          count: parsed.counts?.finance_entries ?? parsed.tables.finance_entries?.length ?? 0
+        }),
+        tr('Wedding Ledger: {count} entries', 'Buku Kas Pernikahan: {count} entri', {
+          count: parsed.counts?.wedding_transactions ?? parsed.tables.wedding_transactions?.length ?? 0
+        }),
+        tr('Investments: {count} pockets', 'Investasi: {count} kantong', {
+          count: parsed.counts?.investments ?? parsed.tables.investments?.length ?? 0
+        }),
+        tr('Meetings & Notes: {count} notes', 'Rapat & Catatan: {count} catatan', {
+          count: parsed.counts?.wedding_notes ?? parsed.tables.wedding_notes?.length ?? 0
+        })
       ].join('\n');
 
       const ok = await confirm({
-        title: 'Restore from this backup?',
-        message: `${summary}\n\nAn automatic pre-restore safety snapshot of your current data will be saved on the server first.`,
-        confirmText: 'Restore Safely',
+        title: tr('Restore from this backup?', 'Pulihkan dari cadangan ini?'),
+        message: `${summary}\n\n${tr(
+          'An automatic pre-restore safety snapshot of your current data will be saved on the server first.',
+          'Cuplikan pengaman otomatis dari data saat ini akan disimpan di server terlebih dahulu.'
+        )}`,
+        confirmText: tr('Restore Safely', 'Pulihkan dengan Aman'),
         danger: true
       });
       if (!ok) return;
 
       setRestoring(true);
       const res = await apiPost('/api/reports/backup/restore', { snapshot: parsed });
-      toast.success(res.message || 'Data restored safely!');
+      toast.success(res.message || tr('Data restored safely!', 'Data berhasil dipulihkan dengan aman!'));
       await loadStatus();
     } catch (err) {
-      toast.error(err.message || 'Restore failed — your existing data was not changed.');
+      toast.error(
+        err.message ||
+          tr(
+            'Restore failed — your existing data was not changed.',
+            'Pemulihan gagal — data yang ada tidak berubah.'
+          )
+      );
     } finally {
       setRestoring(false);
     }
@@ -138,27 +159,32 @@ export default function DataSafetyVault() {
             <ShieldCheck className="w-4.5 h-4.5" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-white">Security, Excel Reports & Fail-Safe Vault</h3>
+            <h3 className="text-sm font-bold text-white">
+              {tr('Security, Excel Reports & Fail-Safe Vault', 'Keamanan, Laporan Excel & Brankas Cadangan')}
+            </h3>
             <p className="text-[11px] text-zinc-400">
-              Your private data is protected, auto-backed up daily, and exportable anytime
+              {tr(
+                'Your private data is protected, auto-backed up daily, and exportable anytime',
+                'Data pribadi kalian terlindungi, dicadangkan otomatis setiap hari, dan dapat diekspor kapan saja'
+              )}
             </p>
           </div>
         </div>
         <span className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 font-semibold inline-flex items-center gap-1 shrink-0">
           <CheckCircle2 className="w-3 h-3" />
-          Protected
+          {tr('Protected', 'Terlindungi')}
         </span>
       </div>
 
       {/* Active Security Shield Badges */}
       <div className="flex flex-wrap gap-1.5 text-[10px]">
         {[
-          'Strict CORS',
-          'Private Auth Uploads',
-          'Safe File Filter',
-          'Rate Limit Guard',
-          'SHA-256 Verified Backups',
-          'Auto Sunday Weekly Email'
+          tr('Strict CORS', 'CORS Ketat'),
+          tr('Private Auth Uploads', 'Unggahan Terautentikasi'),
+          tr('Safe File Filter', 'Filter File Aman'),
+          tr('Rate Limit Guard', 'Pelindung Batas Akses'),
+          tr('SHA-256 Verified Backups', 'Cadangan Terverifikasi SHA-256'),
+          tr('Auto Sunday Weekly Email', 'Email Mingguan Otomatis (Minggu)')
         ].map((item) => (
           <span
             key={item}
@@ -172,7 +198,7 @@ export default function DataSafetyVault() {
       {/* Weekly Report & Excel Center */}
       <div className="space-y-2">
         <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500">
-          Weekly Reports & Excel (.xlsx)
+          {tr('Weekly Reports & Excel (.xlsx)', 'Laporan Mingguan & Excel (.xlsx)')}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
@@ -181,7 +207,7 @@ export default function DataSafetyVault() {
             className="btn-primary text-xs py-2.5 px-3"
           >
             <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-            <span>Open Weekly Report</span>
+            <span>{tr('Open Weekly Report', 'Buka Laporan Mingguan')}</span>
           </button>
           <button
             type="button"
@@ -190,23 +216,35 @@ export default function DataSafetyVault() {
             className="btn-secondary text-xs py-2.5 px-3"
           >
             <Mail className="w-3.5 h-3.5 shrink-0" />
-            <span>{sendingWeekly ? 'Sending Email...' : 'Email Weekly Report Now'}</span>
+            <span>
+              {sendingWeekly ? tr('Sending Email...', 'Mengirim Email...') : tr('Email Weekly Report Now', 'Kirim Email Laporan Sekarang')}
+            </span>
           </button>
           <button
             type="button"
-            onClick={() => handleDownloadFile('/api/reports/export/excel', 'Live Excel Workbook (.xlsx)')}
+            onClick={() =>
+              handleDownloadFile(
+                '/api/reports/export/excel',
+                tr('Live Excel Workbook (.xlsx)', 'Berkas Excel Langsung (.xlsx)')
+              )
+            }
             className="btn-secondary text-xs py-2.5 px-3"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-            <span>Export Live Data (.xlsx)</span>
+            <span>{tr('Export Live Data (.xlsx)', 'Ekspor Data Langsung (.xlsx)')}</span>
           </button>
           <button
             type="button"
-            onClick={() => handleDownloadFile('/api/reports/export/template', 'Blank Excel Template (.xlsx)')}
+            onClick={() =>
+              handleDownloadFile(
+                '/api/reports/export/template',
+                tr('Blank Excel Template (.xlsx)', 'Templat Excel Kosong (.xlsx)')
+              )
+            }
             className="btn-secondary text-xs py-2.5 px-3"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>Download Excel Template</span>
+            <span>{tr('Download Excel Template', 'Unduh Templat Excel')}</span>
           </button>
         </div>
       </div>
@@ -216,7 +254,7 @@ export default function DataSafetyVault() {
         <div className="flex items-center justify-between gap-2">
           <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 flex items-center gap-1.5">
             <Database className="w-3.5 h-3.5" />
-            Fail-Safe Data Backup & Recovery
+            {tr('Fail-Safe Data Backup & Recovery', 'Cadangan & Pemulihan Data Otomatis')}
           </p>
           <button
             type="button"
@@ -225,7 +263,7 @@ export default function DataSafetyVault() {
             className="text-[11px] text-zinc-400 hover:text-white inline-flex items-center gap-1"
           >
             <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
+            {tr('Refresh', 'Muat Ulang')}
           </button>
         </div>
 
@@ -237,15 +275,17 @@ export default function DataSafetyVault() {
             className="btn-secondary text-xs py-2.5 px-3"
           >
             <Database className="w-3.5 h-3.5 shrink-0" />
-            <span>{creatingBackup ? 'Saving...' : 'Save Snapshot'}</span>
+            <span>{creatingBackup ? tr('Saving...', 'Menyimpan...') : tr('Save Snapshot', 'Simpan Cuplikan')}</span>
           </button>
           <button
             type="button"
-            onClick={() => handleDownloadFile('/api/reports/backup/download', 'Full Backup (.json)')}
+            onClick={() =>
+              handleDownloadFile('/api/reports/backup/download', tr('Full Backup (.json)', 'Cadangan Penuh (.json)'))
+            }
             className="btn-secondary text-xs py-2.5 px-3"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>Download JSON</span>
+            <span>{tr('Download JSON', 'Unduh JSON')}</span>
           </button>
           <button
             type="button"
@@ -254,7 +294,7 @@ export default function DataSafetyVault() {
             className="btn-secondary text-xs py-2.5 px-3 border-amber-500/25 text-amber-200 hover:bg-amber-500/10"
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
-            <span>{restoring ? 'Restoring...' : 'Restore JSON'}</span>
+            <span>{restoring ? tr('Restoring...', 'Memulihkan...') : tr('Restore JSON', 'Pulihkan JSON')}</span>
           </button>
         </div>
 
@@ -262,7 +302,11 @@ export default function DataSafetyVault() {
         {status?.backups?.length > 0 && (
           <div className="space-y-1.5 pt-1">
             <p className="text-[11px] text-zinc-400">
-              Rolling server snapshots ({status.backups.length}/{status.maxRetention} stored safely on cPanel disk):
+              {tr(
+                'Rolling server snapshots ({count}/{max} stored safely on cPanel disk):',
+                'Cuplikan server bergulir ({count}/{max} tersimpan aman di disk cPanel):',
+                { count: status.backups.length, max: status.maxRetention }
+              )}
             </p>
             <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
               {status.backups.slice(0, 5).map((b) => (
@@ -272,7 +316,7 @@ export default function DataSafetyVault() {
                 >
                   <div className="min-w-0">
                     <p className="text-zinc-200 font-medium truncate">
-                      {new Date(b.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}
+                      {new Date(b.createdAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
                     </p>
                     <p className="text-[10px] text-zinc-500">
                       {b.reason} · {formatBytes(b.sizeBytes)}
@@ -288,7 +332,7 @@ export default function DataSafetyVault() {
                     }
                     className="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/15 text-zinc-200 shrink-0"
                   >
-                    Download
+                    {tr('Download', 'Unduh')}
                   </button>
                 </div>
               ))}

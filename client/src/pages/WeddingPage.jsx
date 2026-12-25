@@ -8,7 +8,7 @@ import {
 import useSWR from 'swr';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { useUi } from '../components/UiProvider';
-import { useT } from '../i18n';
+import { useLanguage } from '../i18n';
 import { FloatingHearts, HeartBurst } from '../components/LoveAnimations';
 import WeddingFinanceTab from '../components/WeddingFinanceTab';
 import SeserahanPlanner from '../components/SeserahanPlanner';
@@ -20,40 +20,98 @@ import WeeklyReportModal from '../components/WeeklyReportModal';
 
 const formatRp = (amount) => `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
 
-const STAGE_LABELS = {
-  'lamaran': 'Lamaran',
-  '12-6m': '12–6 Months',
-  '6-3m': '6–3 Months',
-  '3-1m': '3–1 Month',
-  'final-month': 'Final Month'
-};
+const STAGE_KEYS = ['lamaran', '12-6m', '6-3m', '3-1m', 'final-month'];
+function getStageLabel(stage, tr) {
+  const map = {
+    'lamaran': tr('Engagement', 'Lamaran'),
+    '12-6m': tr('12–6 Months', '12–6 Bulan'),
+    '6-3m': tr('6–3 Months', '6–3 Bulan'),
+    '3-1m': tr('3–1 Month', '3–1 Bulan'),
+    'final-month': tr('Final Month', 'Bulan Terakhir')
+  };
+  return map[stage] || stage;
+}
 
 const TASK_CATEGORIES = ['Admin/KUA', 'Vendor', 'Family', 'Seserahan', 'Attire', 'Invitation', 'Other'];
+function getTaskCategoryLabel(cat, tr) {
+  const map = {
+    'Admin/KUA': tr('Legal / Admin', 'Admin / KUA'),
+    'Vendor': tr('Vendor', 'Vendor'),
+    'Family': tr('Family', 'Keluarga'),
+    'Seserahan': tr('Gifts & Planner', 'Seserahan'),
+    'Attire': tr('Attire', 'Busana'),
+    'Invitation': tr('Invitation', 'Undangan'),
+    'Other': tr('Other', 'Lainnya')
+  };
+  return map[cat] || cat;
+}
+
 const VENDOR_CATEGORIES = ['Venue', 'Catering', 'MUA', 'Photo/Video', 'Decoration', 'Attire', 'Mahar/Seserahan', 'Ring', 'Entertainment', 'Other'];
+function getVendorCategoryLabel(cat, tr) {
+  const map = {
+    'Venue': tr('Venue', 'Lokasi / Gedung'),
+    'Catering': tr('Catering', 'Katering'),
+    'MUA': tr('Makeup Artist', 'MUA / Riasan'),
+    'Photo/Video': tr('Photo / Video', 'Foto / Video'),
+    'Decoration': tr('Decoration', 'Dekorasi'),
+    'Attire': tr('Attire', 'Busana'),
+    'Mahar/Seserahan': tr('Dowry / Gifts', 'Mahar / Seserahan'),
+    'Ring': tr('Rings', 'Cincin'),
+    'Entertainment': tr('Entertainment', 'Hiburan'),
+    'Other': tr('Other', 'Lainnya')
+  };
+  return map[cat] || cat;
+}
+
 const NOTE_CATEGORIES = ['Finance', 'Living', 'Family', 'Future', 'Ceremony', 'General'];
-const VENDOR_STATUS_LABELS = {
-  shortlist: { label: 'Shortlist', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' },
-  booked: { label: 'Booked', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-  dp_paid: { label: 'DP Paid', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  paid_off: { label: 'Paid Off', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  cancelled: { label: 'Cancelled', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' }
-};
-const SIDE_LABELS = {
-  groom: 'Hafi',
-  bride: 'Lila',
-  mutual: 'Mutual',
-  family: 'Family',
-  work: 'Work'
-};
-const INVITE_STATUS_LABELS = {
-  planned: { label: 'Planned', cls: 'bg-zinc-500/20 text-zinc-300' },
-  invited: { label: 'Invited', cls: 'bg-sky-500/15 text-sky-300' },
-  confirmed: { label: 'Confirmed', cls: 'bg-emerald-500/15 text-emerald-300' },
-  declined: { label: 'Declined', cls: 'bg-rose-500/15 text-rose-300' }
-};
+function getNoteCategoryLabel(cat, tr) {
+  const map = {
+    'Finance': tr('Finance', 'Keuangan'),
+    'Living': tr('Living', 'Tempat Tinggal'),
+    'Family': tr('Family', 'Keluarga'),
+    'Future': tr('Future', 'Masa Depan'),
+    'Ceremony': tr('Ceremony', 'Prosesi Acara'),
+    'General': tr('General', 'Umum')
+  };
+  return map[cat] || cat;
+}
+
+const VENDOR_STATUS_KEYS = ['shortlist', 'booked', 'dp_paid', 'paid_off', 'cancelled'];
+function getVendorStatusMeta(status, tr) {
+  const map = {
+    shortlist: { label: tr('Shortlist', 'Daftar Pilihan'), cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' },
+    booked: { label: tr('Booked', 'Dipesan'), cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+    dp_paid: { label: tr('Deposit Paid', 'DP Terbayar'), cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+    paid_off: { label: tr('Paid Off', 'Lunas'), cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+    cancelled: { label: tr('Cancelled', 'Dibatalkan'), cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' }
+  };
+  return map[status] || map.shortlist;
+}
+
+const SIDE_KEYS = ['groom', 'bride', 'mutual', 'family', 'work'];
+function getSideLabel(side, tr) {
+  const map = {
+    groom: 'Hafi',
+    bride: 'Lila',
+    mutual: tr('Mutual', 'Bersama'),
+    family: tr('Family', 'Keluarga'),
+    work: tr('Work', 'Rekan Kerja')
+  };
+  return map[side] || side;
+}
+
+function getInviteStatusMeta(status, tr) {
+  const map = {
+    planned: { label: tr('Planned', 'Direncanakan'), cls: 'bg-zinc-500/20 text-zinc-300' },
+    invited: { label: tr('Invited', 'Diundang'), cls: 'bg-sky-500/15 text-sky-300' },
+    confirmed: { label: tr('Confirmed', 'Hadir'), cls: 'bg-emerald-500/15 text-emerald-300' },
+    declined: { label: tr('Declined', 'Berhalangan'), cls: 'bg-rose-500/15 text-rose-300' }
+  };
+  return map[status] || map.planned;
+}
 
 export default function WeddingPage() {
-  const t = useT();
+  const { t, tr } = useLanguage();
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'budget' | 'seserahan' | 'checklist' | 'vendors' | 'rundown' | 'moodboard' | 'guests' | 'notes'
   const [showSettings, setShowSettings] = useState(false);
   const [showAiCoach, setShowAiCoach] = useState(false);
@@ -108,7 +166,7 @@ export default function WeddingPage() {
       <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-            <span>{overview?.settings?.title || 'Our Wedding'}</span>
+            <span>{overview?.settings?.title || tr('Our Wedding', 'Pernikahan Kami')}</span>
             <Heart className="w-4 h-4 animate-heartbeat" style={{ color: 'var(--color-accent)' }} fill="currentColor" />
           </h1>
           <p className="text-xs text-zinc-500">{t('wedding.subtitle')}</p>
@@ -222,7 +280,7 @@ export default function WeddingPage() {
       {activeTab === 'rundown' && (
         <WeddingRundownTab
           items={rundownData?.items || []}
-          weddingTitle={overview?.settings?.title || 'Our Wedding'}
+          weddingTitle={overview?.settings?.title || tr('Our Wedding', 'Pernikahan Kami')}
           onRefresh={refreshAll}
         />
       )}
@@ -273,29 +331,29 @@ export default function WeddingPage() {
 
 /* ─────────────────────────── OVERVIEW TAB ─────────────────────────── */
 function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
-  const t = useT();
+  const { locale, t, tr } = useLanguage();
   if (!overview) return null;
   const { countdown, savings, tasksSummary, vendorsSummary, guestsSummary, readinessPct, upcomingDeadlines, linkedGoal } = overview;
 
   const formattedDate = countdown?.weddingDate
-    ? new Date(`${countdown.weddingDate}T00:00:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
+    ? new Date(`${countdown.weddingDate}T00:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
   const formattedLamaranDate = countdown?.engagementDate
-    ? new Date(`${countdown.engagementDate}T00:00:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
+    ? new Date(`${countdown.engagementDate}T00:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
     : null;
 
   const paceBadge = {
-    completed: { text: 'Target Reached', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-    on_track: { text: 'On Track', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-    tight: { text: 'Pick Up Pace', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-    overdue: { text: 'Date Passed', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
-    no_date: { text: 'Set Wedding Date', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' },
-    no_target: { text: 'Set Target Budget', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' }
-  }[savings.paceStatus] || { text: 'Planning', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' };
+    completed: { text: tr('Target Reached', 'Target Tercapai'), cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+    on_track: { text: tr('On Track', 'Sesuai Rencana'), cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+    tight: { text: tr('Pick Up Pace', 'Perlu Dipercepat'), cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+    overdue: { text: tr('Date Passed', 'Tanggal Terlewat'), cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+    no_date: { text: tr('Set Wedding Date', 'Atur Tanggal Nikah'), cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' },
+    no_target: { text: tr('Set Target Budget', 'Atur Target Anggaran'), cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' }
+  }[savings.paceStatus] || { text: tr('Planning', 'Perencanaan'), cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' };
 
   return (
     <div className="space-y-4">
-      {/* Dual Milestone Hero Countdown Card (Lamaran -> Wedding) */}
+      {/* Dual Milestone Hero Countdown Card (Engagement -> Wedding) */}
       <div
         className="rounded-3xl p-5 sm:p-6 border relative overflow-hidden space-y-4"
         style={{
@@ -307,12 +365,14 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
         <div className="relative z-10 flex items-start justify-between gap-4">
           <div className="space-y-1.5">
             <span className="badge text-[11px]">
-              {formattedDate ? `Wedding: ${formattedDate}` : 'Start from Lamaran → Wedding'}
+              {formattedDate
+                ? tr('Wedding: {date}', 'Pernikahan: {date}', { date: formattedDate })
+                : tr('Start from Engagement → Wedding', 'Mulai dari Lamaran → Pernikahan')}
             </span>
             {countdown?.daysRemaining !== null && countdown?.daysRemaining !== undefined ? (
               <div className="pt-1">
                 <div className="text-4xl sm:text-5xl font-extrabold tracking-tight text-zinc-50 leading-none">
-                  {countdown.daysRemaining > 0 ? countdown.daysRemaining : countdown.daysRemaining === 0 ? 'TODAY' : '✓'}
+                  {countdown.daysRemaining > 0 ? countdown.daysRemaining : countdown.daysRemaining === 0 ? tr('TODAY', 'HARI INI') : '✓'}
                 </div>
                 <p className="text-xs sm:text-sm text-zinc-400 mt-1.5">
                   {countdown.daysRemaining > 0
@@ -352,7 +412,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           </div>
         </div>
 
-        {/* Step 1 Lamaran Countdown Strip */}
+        {/* Step 1 Engagement Countdown Strip */}
         <div className="relative z-10 pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full" style={{ background: 'var(--color-accent)' }} />
@@ -360,10 +420,10 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
             {formattedLamaranDate ? (
               <span className="text-zinc-100 font-bold">
                 {countdown.lamaranDaysRemaining > 0
-                  ? `${countdown.lamaranDaysRemaining} days (${formattedLamaranDate})`
+                  ? tr('{days} days ({date})', '{days} hari ({date})', { days: countdown.lamaranDaysRemaining, date: formattedLamaranDate })
                   : countdown.lamaranDaysRemaining === 0
-                  ? 'Today!'
-                  : `Done (${formattedLamaranDate})`}
+                  ? tr('Today!', 'Hari ini!')
+                  : tr('Done ({date})', 'Selesai ({date})', { date: formattedLamaranDate })}
               </span>
             ) : (
               <button type="button" onClick={onOpenSettings} className="underline text-zinc-400 hover:text-white">
@@ -389,10 +449,20 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
             <h3 className="text-sm font-bold text-zinc-100">{t('wedding.combinedFund')}</h3>
             <p className="text-[11px] text-zinc-500">
               {savings.investmentSaved > 0 || savings.ledgerIncome > 0
-                ? `Wedding Deposits ${formatRp(savings.ledgerIncome || 0)} + Investments ${formatRp(savings.investmentSaved || 0)}${linkedGoal ? ` + Goal ${formatRp(savings.goalSaved || 0)}` : ''}`
+                ? tr(
+                    'Wedding Deposits {deposits} + Investments {investments}{goalPart}',
+                    'Setoran Pernikahan {deposits} + Investasi {investments}{goalPart}',
+                    {
+                      deposits: formatRp(savings.ledgerIncome || 0),
+                      investments: formatRp(savings.investmentSaved || 0),
+                      goalPart: linkedGoal
+                        ? tr(' + Goal {amt}', ' + Target {amt}', { amt: formatRp(savings.goalSaved || 0) })
+                        : ''
+                    }
+                  )
                 : linkedGoal
-                ? `Linked to Finance goal: "${linkedGoal.title}"`
-                : 'Add Wedding deposits in Budget tab or mark Bibit/Bareksa pockets for Wedding'}
+                ? tr('Linked to Finance goal: "{title}"', 'Terhubung ke target Keuangan: "{title}"', { title: linkedGoal.title })
+                : tr('Add wedding deposits in Budget tab or mark investment pockets for Wedding', 'Tambahkan setoran di tab Anggaran atau tandai kantong investasi untuk Pernikahan')}
             </p>
           </div>
           <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold border ${paceBadge.cls}`}>
@@ -433,7 +503,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-zinc-400">{t('wedding.monthlyNeeded')}</span>
               <span className="text-sm font-bold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
-                {formatRp(savings.monthlyRequired)} / mo
+                {formatRp(savings.monthlyRequired)} {tr('/ mo', '/ bln')}
               </span>
             </div>
             {savings.perPersonMonthly?.length > 0 && (
@@ -505,8 +575,8 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           <p className="text-2xl font-bold text-zinc-100 mt-1 tabular-nums">{guestsSummary.totalPax}</p>
           <p className="text-xs text-zinc-400 mt-0.5 truncate tabular-nums">
             {guestsSummary.estimatedCateringCost > 0
-              ? `Est. ${formatRp(guestsSummary.estimatedCateringCost)}`
-              : `${guestsSummary.confirmedPax} ${t('guests.confirmed').toLowerCase()}`}
+              ? `${tr('Est.', 'Est.')} ${formatRp(guestsSummary.estimatedCateringCost)}`
+              : tr('{count} confirmed', '{count} hadir', { count: guestsSummary.confirmedPax })}
           </p>
         </button>
       </div>
@@ -515,7 +585,9 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
       <div className="app-card p-5 space-y-3">
         <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
           <h3 className="text-sm font-bold text-zinc-100">{t('wedding.upcomingDeadlines')}</h3>
-          <span className="text-[11px] text-zinc-500">{upcomingDeadlines.length} items</span>
+          <span className="text-[11px] text-zinc-500">
+            {tr('{count} items', '{count} tenggat', { count: upcomingDeadlines.length })}
+          </span>
         </div>
 
         {upcomingDeadlines.length === 0 ? (
@@ -548,7 +620,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
 /* ─────────────────────────── CHECKLIST TAB ─────────────────────────── */
 function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
   const { toast, confirm } = useUi();
-  const t = useT();
+  const { t, tr } = useLanguage();
   const [stageFilter, setStageFilter] = useState('all');
   const [showAdd, setShowAdd] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -563,7 +635,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
     setSeeding(true);
     try {
       await apiPost('/api/wedding/tasks/seed-defaults', {});
-      toast.success('Loaded 15 starter wedding tasks!');
+      toast.success(tr('Loaded 15 starter wedding tasks!', '15 tugas awal pernikahan berhasil dimuat!'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -579,7 +651,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
       await apiPost('/api/wedding/tasks', form);
       setForm({ title: '', stage: '6-3m', category: 'Vendor', assigned_to: 'together', due_date: '', notes: '' });
       setShowAdd(false);
-      toast.success('Task added');
+      toast.success(tr('Task added', 'Tugas ditambahkan'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -599,7 +671,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
         notes: editingTask.notes || null
       });
       setEditingTask(null);
-      toast.success('Task updated');
+      toast.success(tr('Task updated', 'Tugas diperbarui'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -618,15 +690,15 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
 
   const handleDelete = async (id) => {
     const ok = await confirm({
-      title: 'Delete this checklist task?',
-      message: 'This task will be removed from your wedding checklist.',
+      title: tr('Delete this checklist task?', 'Hapus tugas ini?'),
+      message: tr('This task will be removed from your wedding checklist.', 'Tugas ini akan dihapus dari daftar tugas pernikahan.'),
       confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/tasks/${id}`);
-      toast.success('Task deleted');
+      toast.success(tr('Task deleted', 'Tugas dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -639,7 +711,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
     setSeeding(true);
     try {
       await apiPost('/api/wedding/tasks/seed-lamaran', {});
-      toast.success('Loaded 8 starter Lamaran tasks!');
+      toast.success(tr('Loaded 8 starter engagement tasks!', '8 tugas awal lamaran berhasil dimuat!'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -652,14 +724,14 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1">
-          {['all', 'lamaran', '12-6m', '6-3m', '3-1m', 'final-month'].map(st => (
+          {['all', ...STAGE_KEYS].map(st => (
             <button
               key={st}
               type="button"
               onClick={() => setStageFilter(st)}
               className={`chip ${stageFilter === st ? 'chip-active' : ''}`}
             >
-              {st === 'all' ? t('checklist.allStages') : STAGE_LABELS[st]}
+              {st === 'all' ? t('checklist.allStages') : getStageLabel(st, tr)}
             </button>
           ))}
         </div>
@@ -671,7 +743,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
               disabled={seeding}
               className="btn-secondary text-xs py-2 px-3"
             >
-              + 8 Lamaran Tasks
+              {tr('+ 8 Engagement Tasks', '+ 8 Tugas Lamaran')}
             </button>
           )}
           <button
@@ -690,19 +762,19 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
             type="text"
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            placeholder="Task title (e.g. Booking Gedung / Urus N1–N4)"
+            placeholder={tr('Task title (e.g. Book Venue / Complete Paperwork)', 'Judul tugas (cth. Pesan Gedung / Urus Berkas KUA)')}
             className="input-field text-sm"
             required
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })} className="input-field text-xs">
-              {Object.entries(STAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              {STAGE_KEYS.map(k => <option key={k} value={k}>{getStageLabel(k, tr)}</option>)}
             </select>
             <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-field text-xs">
-              {TASK_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+              {TASK_CATEGORIES.map(c => <option key={c} value={c}>{getTaskCategoryLabel(c, tr)}</option>)}
             </select>
             <select value={form.assigned_to} onChange={(e) => setForm({ ...form, assigned_to: e.target.value })} className="input-field text-xs">
-              <option value="together">Together</option>
+              <option value="together">{tr('Together', 'Berdua')}</option>
               {users.map(u => <option key={u.id} value={u.username}>{u.display_name || u.username}</option>)}
             </select>
             <input
@@ -719,12 +791,15 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
       {tasks.length === 0 ? (
         <div className="app-card p-8 text-center space-y-3">
           <div className="text-3xl">📋</div>
-          <h3 className="font-bold text-zinc-100">Your wedding checklist is empty</h3>
+          <h3 className="font-bold text-zinc-100">{tr('Your wedding checklist is empty', 'Daftar tugas pernikahan masih kosong')}</h3>
           <p className="text-xs text-zinc-400 max-w-sm mx-auto">
-            Start quickly with a practical Indonesian wedding template (KUA, Mahar, Seserahan, Vendor, Undangan) or add your own tasks.
+            {tr(
+              'Start quickly with a practical wedding checklist template (Legal, Dowry, Gifts, Vendors, Invitations) or add your own tasks.',
+              'Mulai cepat dengan templat daftar tugas pernikahan praktis (KUA, Mahar, Seserahan, Vendor, Undangan) atau tambahkan tugas sendiri.'
+            )}
           </p>
           <button type="button" onClick={handleSeed} disabled={seeding} className="btn-primary text-xs">
-            {seeding ? t('common.loading') : '✨ Load Starter Checklist (15 Tasks)'}
+            {seeding ? t('common.loading') : tr('✨ Load Starter Checklist (15 Tasks)', '✨ Muat Daftar Tugas Awal (15 Tugas)')}
           </button>
         </div>
       ) : (
@@ -739,7 +814,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
                   ? { background: 'var(--color-accent)', borderColor: 'var(--color-accent)', color: '#09090b' }
                   : { borderColor: 'rgba(255,255,255,0.2)', background: 'transparent' }
                 }
-                aria-label="Toggle task"
+                aria-label={tr('Toggle task', 'Tandai tugas selesai')}
               >
                 {task.is_completed && <span className="text-xs font-black">✓</span>}
               </button>
@@ -752,11 +827,15 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
                   <p className="text-xs text-zinc-400 mt-0.5">{task.notes}</p>
                 )}
                 <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px]">
-                  <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-400">{STAGE_LABELS[task.stage]}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-400">{task.category}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-300 capitalize">{task.assigned_to}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-400">{getStageLabel(task.stage, tr)}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-400">{getTaskCategoryLabel(task.category, tr)}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-300 capitalize">
+                    {task.assigned_to === 'together' ? tr('Together', 'Berdua') : task.assigned_to}
+                  </span>
                   {task.due_date && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300">Due {task.due_date}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300">
+                      {tr('Due {date}', 'Jatuh tempo {date}', { date: task.due_date })}
+                    </span>
                   )}
                 </div>
               </div>
@@ -766,7 +845,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
                   type="button"
                   onClick={() => setEditingTask({ ...task, due_date: task.due_date || '', notes: task.notes || '' })}
                   className="p-2 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10 transition-colors text-xs"
-                  aria-label="Edit task"
+                  aria-label={tr('Edit task', 'Ubah tugas')}
                   title={t('common.edit')}
                 >
                   ✎
@@ -775,7 +854,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
                   type="button"
                   onClick={() => handleDelete(task.id)}
                   className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors text-xs"
-                  aria-label="Delete task"
+                  aria-label={tr('Delete task', 'Hapus tugas')}
                   title={t('common.delete')}
                 >
                   ✕
@@ -784,7 +863,9 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
             </div>
           ))}
           {filtered.length === 0 && (
-            <p className="p-6 text-center text-xs text-zinc-500">No tasks in this stage yet.</p>
+            <p className="p-6 text-center text-xs text-zinc-500">
+              {tr('No tasks in this stage yet.', 'Belum ada tugas di tahap ini.')}
+            </p>
           )}
         </div>
       )}
@@ -794,7 +875,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
         <div className="modal-overlay" onClick={() => setEditingTask(null)}>
           <div className="modal-sheet space-y-3.5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
-              <h3 className="font-bold text-sm text-zinc-100">{t('common.edit')} Checklist</h3>
+              <h3 className="font-bold text-sm text-zinc-100">{tr('Edit Task', 'Ubah Tugas')}</h3>
               <button type="button" onClick={() => setEditingTask(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
             </div>
             <form onSubmit={handleSaveEdit} className="space-y-3">
@@ -807,13 +888,13 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
               />
               <div className="grid grid-cols-2 gap-2.5">
                 <select value={editingTask.stage} onChange={(e) => setEditingTask({ ...editingTask, stage: e.target.value })} className="input-field text-xs">
-                  {Object.entries(STAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {STAGE_KEYS.map(k => <option key={k} value={k}>{getStageLabel(k, tr)}</option>)}
                 </select>
                 <select value={editingTask.category} onChange={(e) => setEditingTask({ ...editingTask, category: e.target.value })} className="input-field text-xs">
-                  {TASK_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {TASK_CATEGORIES.map(c => <option key={c} value={c}>{getTaskCategoryLabel(c, tr)}</option>)}
                 </select>
                 <select value={editingTask.assigned_to} onChange={(e) => setEditingTask({ ...editingTask, assigned_to: e.target.value })} className="input-field text-xs">
-                  <option value="together">Together</option>
+                  <option value="together">{tr('Together', 'Berdua')}</option>
                   {users.map(u => <option key={u.id} value={u.username}>{u.display_name || u.username}</option>)}
                 </select>
                 <input
@@ -846,7 +927,7 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
 /* ─────────────────────────── VENDORS TAB ─────────────────────────── */
 function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
   const { toast, confirm } = useUi();
-  const t = useT();
+  const { t, tr } = useLanguage();
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'compare'
   const [compareCategory, setCompareCategory] = useState('auto');
   const [showAdd, setShowAdd] = useState(false);
@@ -940,9 +1021,20 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
     try {
       const res = await apiPost('/api/wedding/vendors/check-reminders', {});
       if (res?.triggeredCount > 0) {
-        toast.success(`Sent ${res.triggeredCount} payment reminder(s) to both of you!`);
+        toast.success(
+          tr(
+            'Sent {count} payment reminder(s) to both of you!',
+            'Terkirim {count} pengingat pembayaran ke kalian berdua!',
+            { count: res.triggeredCount }
+          )
+        );
       } else {
-        toast.info('All due-soon payment reminders are already up to date.');
+        toast.info(
+          tr(
+            'All due-soon payment reminders are already up to date.',
+            'Semua pengingat pembayaran yang jatuh tempo sudah terbaru.'
+          )
+        );
       }
     } catch (err) {
       toast.error(err.message);
@@ -955,7 +1047,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
     setPickingId(vendor.id);
     try {
       await apiPut(`/api/wedding/vendors/${vendor.id}`, { status: 'booked' });
-      toast.success(`"${vendor.name}" marked as Booked!`);
+      toast.success(tr('"{name}" marked as Booked!', '"{name}" ditandai Dipesan!', { name: vendor.name }));
       if (onCelebrate) onCelebrate();
       await onRefresh();
     } catch (err) {
@@ -982,7 +1074,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
         due_date: '', contact_info: '', link: '', pros: '', cons: '', notes: ''
       });
       setShowAdd(false);
-      toast.success('Vendor added');
+      toast.success(tr('Vendor added', 'Vendor ditambahkan'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -1010,7 +1102,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
         notes: editingVendor.notes || null
       });
       setEditingVendor(null);
-      toast.success('Vendor updated');
+      toast.success(tr('Vendor updated', 'Vendor diperbarui'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -1030,8 +1122,8 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
       setPayAmount('');
       toast.success(
         res.syncedFinanceEntry
-          ? 'Payment recorded & synced to Shared Finance!'
-          : 'Vendor payment recorded!'
+          ? tr('Payment recorded & synced to Shared Finance!', 'Pembayaran dicatat & disinkronkan ke Keuangan Bersama!')
+          : tr('Vendor payment recorded!', 'Pembayaran vendor dicatat!')
       );
       if (onCelebrate) onCelebrate();
       await onRefresh();
@@ -1042,15 +1134,15 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
 
   const handleDelete = async (id) => {
     const ok = await confirm({
-      title: 'Remove this vendor?',
-      message: 'This vendor and its payment record will be deleted.',
+      title: tr('Remove this vendor?', 'Hapus vendor ini?'),
+      message: tr('This vendor and its payment record will be deleted.', 'Vendor ini beserta catatan pembayarannya akan dihapus.'),
       confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/vendors/${id}`);
-      toast.success('Vendor removed');
+      toast.success(tr('Vendor removed', 'Vendor dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -1068,7 +1160,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
               type="button"
               onClick={() => onChange(r === n ? 0 : n)}
               className="p-0.5 transition-transform active:scale-90"
-              aria-label={`Rate ${n}`}
+              aria-label={tr('Rate {n}', 'Beri nilai {n}', { n })}
             >
               <Star
                 className={`w-4 h-4 ${n <= r ? 'text-amber-400' : 'text-zinc-600'}`}
@@ -1135,14 +1227,18 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
               <div key={v.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
                   <span className="font-semibold text-zinc-100">{v.name}</span>
-                  <span className="text-zinc-400 ml-1.5">({v.category})</span>
+                  <span className="text-zinc-400 ml-1.5">({getVendorCategoryLabel(v.category, tr)})</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="font-bold text-amber-300 tabular-nums whitespace-nowrap">{formatRp(v.remaining)}</span>
                   <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
                     v.diffDays <= 1 ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-200'
                   }`}>
-                    {v.diffDays < 0 ? `${Math.abs(v.diffDays)}d overdue` : v.diffDays === 0 ? 'Due Today' : `H-${v.diffDays}`}
+                    {v.diffDays < 0
+                      ? tr('{d}d overdue', 'Telat {d} hari', { d: Math.abs(v.diffDays) })
+                      : v.diffDays === 0
+                      ? tr('Due Today', 'Jatuh Tempo Hari Ini')
+                      : tr('In {d}d', 'H-{d}', { d: v.diffDays })}
                   </span>
                 </div>
               </div>
@@ -1190,20 +1286,20 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
             type="text"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            placeholder="Vendor name (e.g. Gedung Serbaguna / Studio Foto)"
+            placeholder={tr('Vendor name (e.g. Grand Ballroom / Photo Studio)', 'Nama vendor (cth. Gedung Serbaguna / Studio Foto)')}
             className="input-field text-sm"
             required
           />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-field text-xs">
-              {VENDOR_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+              {VENDOR_CATEGORIES.map(c => <option key={c} value={c}>{getVendorCategoryLabel(c, tr)}</option>)}
             </select>
             <select value={form.event_phase} onChange={(e) => setForm({ ...form, event_phase: e.target.value })} className="input-field text-xs">
-              <option value="wedding">Wedding</option>
-              <option value="lamaran">Lamaran</option>
+              <option value="wedding">{t('seserahan.phaseWedding')}</option>
+              <option value="lamaran">{t('seserahan.phaseLamaran')}</option>
             </select>
             <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="input-field text-xs">
-              {Object.entries(VENDOR_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+              {VENDOR_STATUS_KEYS.map(k => <option key={k} value={k}>{getVendorStatusMeta(k, tr).label}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1211,7 +1307,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
               type="number"
               value={form.total_price}
               onChange={(e) => setForm({ ...form, total_price: e.target.value })}
-              placeholder="Total price (IDR)"
+              placeholder={tr('Total price (IDR)', 'Harga total (Rp)')}
               className="input-field text-xs"
               min="0"
             />
@@ -1219,7 +1315,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
               type="number"
               value={form.paid_amount}
               onChange={(e) => setForm({ ...form, paid_amount: e.target.value })}
-              placeholder="DP / Paid so far (IDR)"
+              placeholder={tr('Deposit / Paid so far (IDR)', 'DP / Sudah dibayar (Rp)')}
               className="input-field text-xs"
               min="0"
             />
@@ -1227,7 +1323,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
               type="number"
               value={form.pax_included}
               onChange={(e) => setForm({ ...form, pax_included: e.target.value })}
-              placeholder={`${t('vendor.paxIncluded')} (e.g. 500)`}
+              placeholder={tr('{label} (e.g. 500)', '{label} (cth. 500)', { label: t('vendor.paxIncluded') })}
               className="input-field text-xs"
               min="0"
             />
@@ -1243,7 +1339,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
               type="text"
               value={form.contact_info}
               onChange={(e) => setForm({ ...form, contact_info: e.target.value })}
-              placeholder="WhatsApp / Contact"
+              placeholder={tr('WhatsApp / Contact', 'WhatsApp / Kontak')}
               className="input-field text-xs"
             />
           </div>
@@ -1255,14 +1351,14 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
             <textarea
               value={form.pros}
               onChange={(e) => setForm({ ...form, pros: e.target.value })}
-              placeholder={`${t('vendor.pros')} (e.g. Free photobooth, parkir luas)`}
+              placeholder={tr('{label} (e.g. Free photobooth, spacious parking)', '{label} (cth. Gratis photobooth, parkir luas)', { label: t('vendor.pros') })}
               rows={2}
               className="input-field text-xs resize-none"
             />
             <textarea
               value={form.cons}
               onChange={(e) => setForm({ ...form, cons: e.target.value })}
-              placeholder={`${t('vendor.cons')} (e.g. Charge listrik 2jt, max jam 10)`}
+              placeholder={tr('{label} (e.g. Extra power fee, 10 PM curfew)', '{label} (cth. Biaya listrik 2jt, maks jam 10 malam)', { label: t('vendor.cons') })}
               rows={2}
               className="input-field text-xs resize-none"
             />
@@ -1271,7 +1367,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
             type="url"
             value={form.link}
             onChange={(e) => setForm({ ...form, link: e.target.value })}
-            placeholder="Instagram / Website link (optional)"
+            placeholder={tr('Instagram / Website link (optional)', 'Tautan Instagram / Situs web (opsional)')}
             className="input-field text-xs"
           />
           <button type="submit" className="btn-primary w-full text-xs">{t('common.save')}</button>
@@ -1281,8 +1377,15 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
       {vendors.length === 0 ? (
         <div className="app-card p-8 text-center space-y-2">
           <div className="text-3xl">🏛️</div>
-          <p className="text-sm font-semibold text-zinc-200">No vendors added yet</p>
-          <p className="text-xs text-zinc-500">Shortlist venues, catering, MUA, or photographers and compare pros, cons & price per pax.</p>
+          <p className="text-sm font-semibold text-zinc-200">
+            {tr('No vendors added yet', 'Belum ada vendor ditambahkan')}
+          </p>
+          <p className="text-xs text-zinc-500">
+            {tr(
+              'Shortlist venues, catering, makeup artists, or photographers and compare pros, cons & price per guest.',
+              'Catat kandidat gedung, katering, MUA, atau fotografer lalu bandingkan kelebihan, kekurangan & harga per orang.'
+            )}
+          </p>
         </div>
       ) : viewMode === 'compare' ? (
         /* ─────────── COMPARE SHORTLIST MATRIX ─────────── */
@@ -1302,7 +1405,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                 onClick={() => setCompareCategory(cat)}
                 className={`chip ${effectiveCompareCategory === cat ? 'chip-active' : ''}`}
               >
-                {cat} ({count})
+                {getVendorCategoryLabel(cat, tr)} ({count})
               </button>
             ))}
           </div>
@@ -1315,7 +1418,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {compareVendors.map((v) => {
-                const st = VENDOR_STATUS_LABELS[v.status] || VENDOR_STATUS_LABELS.shortlist;
+                const st = getVendorStatusMeta(v.status, tr);
                 const total = Number(v.total_price || 0);
                 const pax = Number(v.pax_included || 0);
                 const pricePerPax = total > 0 && pax > 0 ? Math.round(total / pax) : 0;
@@ -1339,12 +1442,14 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                             </span>
                             {isLowest && (
                               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
-                                Lowest Price
+                                {tr('Lowest Price', 'Harga Terendah')}
                               </span>
                             )}
                           </div>
                           <h4 className="font-bold text-sm text-zinc-100 mt-1.5 break-words">{v.name}</h4>
-                          <p className="text-[11px] text-zinc-500">{v.category} · {v.event_phase === 'lamaran' ? 'Lamaran' : 'Wedding'}</p>
+                          <p className="text-[11px] text-zinc-500">
+                            {getVendorCategoryLabel(v.category, tr)} · {v.event_phase === 'lamaran' ? t('seserahan.phaseLamaran') : t('seserahan.phaseWedding')}
+                          </p>
                         </div>
                         <button
                           type="button"
@@ -1382,14 +1487,14 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                         {pax > 0 && (
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="text-zinc-500">{t('vendor.paxIncluded')}</span>
-                            <span className="font-semibold text-zinc-200 tabular-nums">{pax} pax</span>
+                            <span className="font-semibold text-zinc-200 tabular-nums">{pax} {tr('pax', 'orang')}</span>
                           </div>
                         )}
                         {pricePerPax > 0 && (
                           <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-white/[0.06]">
                             <span className="text-zinc-400">{t('vendor.pricePerPax')}</span>
                             <span className="font-bold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
-                              {formatRp(pricePerPax)}/pax
+                              {formatRp(pricePerPax)}/{tr('pax', 'orang')}
                             </span>
                           </div>
                         )}
@@ -1424,7 +1529,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                     <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
                       {v.link ? (
                         <a href={v.link} target="_blank" rel="noopener noreferrer" className="text-[11px] text-sky-400 hover:underline">
-                          Link ↗
+                          {tr('Link ↗', 'Tautan ↗')}
                         </a>
                       ) : <span />}
                       {v.status === 'shortlist' ? (
@@ -1454,7 +1559,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
         /* ─────────── LIST VIEW ─────────── */
         <div className="space-y-3">
           {vendors.map(v => {
-            const st = VENDOR_STATUS_LABELS[v.status] || VENDOR_STATUS_LABELS.shortlist;
+            const st = getVendorStatusMeta(v.status, tr);
             const total = Number(v.total_price || 0);
             const paid = Number(v.paid_amount || 0);
             const pax = Number(v.pax_included || 0);
@@ -1473,17 +1578,17 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                       </span>
                       {v.event_phase === 'lamaran' && (
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 font-medium">
-                          Lamaran
+                          {t('seserahan.phaseLamaran')}
                         </span>
                       )}
                       {Number(v.rating || 0) > 0 && renderStars(v.rating)}
                     </div>
                     <p className="text-xs text-zinc-500 mt-0.5">
-                      {v.category}
-                      {pax > 0 ? ` · ${pax} pax` : ''}
-                      {pricePerPax > 0 ? ` (${formatRp(pricePerPax)}/pax)` : ''}
+                      {getVendorCategoryLabel(v.category, tr)}
+                      {pax > 0 ? ` · ${pax} ${tr('pax', 'orang')}` : ''}
+                      {pricePerPax > 0 ? ` (${formatRp(pricePerPax)}/${tr('pax', 'orang')})` : ''}
                       {v.contact_info ? ` · ${v.contact_info}` : ''}
-                      {v.due_date ? ` · Due ${v.due_date}` : ''}
+                      {v.due_date ? ` · ${tr('Due {date}', 'Jatuh tempo {date}', { date: v.due_date })}` : ''}
                     </p>
                     {v.notes && <p className="text-xs text-zinc-400 mt-1">{v.notes}</p>}
                     {(v.pros || v.cons) && (
@@ -1523,7 +1628,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                         })
                       }
                       className="p-2 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10 text-xs"
-                      aria-label="Edit vendor"
+                      aria-label={tr('Edit vendor', 'Ubah vendor')}
                       title={t('common.edit')}
                     >
                       ✎
@@ -1532,7 +1637,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                       type="button"
                       onClick={() => handleDelete(v.id)}
                       className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 text-xs"
-                      aria-label="Delete vendor"
+                      aria-label={tr('Delete vendor', 'Hapus vendor')}
                       title={t('common.delete')}
                     >
                       ✕
@@ -1543,7 +1648,9 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                 {total > 0 && (
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs gap-2">
-                      <span className="text-zinc-400 tabular-nums truncate">Paid {formatRp(paid)} / {formatRp(total)}</span>
+                      <span className="text-zinc-400 tabular-nums truncate">
+                        {tr('Paid {paid} / {total}', 'Terbayar {paid} / {total}', { paid: formatRp(paid), total: formatRp(total) })}
+                      </span>
                       <span className="font-semibold text-zinc-200 tabular-nums shrink-0">{pct}%</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
@@ -1564,7 +1671,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                         className="font-semibold hover:underline"
                         style={{ color: 'var(--color-accent)' }}
                       >
-                        + Record Payment
+                        {tr('+ Record Payment', '+ Catat Pembayaran')}
                       </button>
                     )}
                     {v.status === 'shortlist' && (
@@ -1579,11 +1686,15 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                     )}
                     {v.link && (
                       <a href={v.link} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">
-                        Open Link ↗
+                        {tr('Open Link ↗', 'Buka Tautan ↗')}
                       </a>
                     )}
                   </div>
-                  {left > 0 && <span className="text-[11px] text-amber-300 font-medium tabular-nums whitespace-nowrap">{formatRp(left)} {t('common.remaining').toLowerCase()}</span>}
+                  {left > 0 && (
+                    <span className="text-[11px] text-amber-300 font-medium tabular-nums whitespace-nowrap">
+                      {tr('{amount} remaining', 'Sisa {amount}', { amount: formatRp(left) })}
+                    </span>
+                  )}
                 </div>
 
                 {payingVendorId === v.id && (
@@ -1593,7 +1704,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                         type="number"
                         value={payAmount}
                         onChange={(e) => setPayAmount(e.target.value)}
-                        placeholder="Amount (IDR)"
+                        placeholder={tr('Amount (IDR)', 'Nominal (Rp)')}
                         className="input-field text-xs py-2 flex-1"
                         min="1"
                         required
@@ -1608,7 +1719,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                         className="rounded"
                         style={{ accentColor: 'var(--color-accent)' }}
                       />
-                      Also record as Shared Expense in Finance
+                      {tr('Also record as Shared Expense in Finance', 'Catat juga sebagai Pengeluaran Bersama di Keuangan')}
                     </label>
                   </form>
                 )}
@@ -1623,7 +1734,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
         <div className="modal-overlay" onClick={() => setEditingVendor(null)}>
           <div className="modal-sheet space-y-3.5 max-h-[88vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
-              <h3 className="font-bold text-sm text-zinc-100">{t('common.edit')} Vendor</h3>
+              <h3 className="font-bold text-sm text-zinc-100">{tr('Edit Vendor', 'Ubah Vendor')}</h3>
               <button type="button" onClick={() => setEditingVendor(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
             </div>
             <form onSubmit={handleSaveVendorEdit} className="space-y-3">
@@ -1636,14 +1747,14 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
               />
               <div className="grid grid-cols-3 gap-2">
                 <select value={editingVendor.category} onChange={(e) => setEditingVendor({ ...editingVendor, category: e.target.value })} className="input-field text-xs">
-                  {VENDOR_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {VENDOR_CATEGORIES.map(c => <option key={c} value={c}>{getVendorCategoryLabel(c, tr)}</option>)}
                 </select>
                 <select value={editingVendor.event_phase || 'wedding'} onChange={(e) => setEditingVendor({ ...editingVendor, event_phase: e.target.value })} className="input-field text-xs">
-                  <option value="wedding">Wedding</option>
-                  <option value="lamaran">Lamaran</option>
+                  <option value="wedding">{t('seserahan.phaseWedding')}</option>
+                  <option value="lamaran">{t('seserahan.phaseLamaran')}</option>
                 </select>
                 <select value={editingVendor.status} onChange={(e) => setEditingVendor({ ...editingVendor, status: e.target.value })} className="input-field text-xs">
-                  {Object.entries(VENDOR_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                  {VENDOR_STATUS_KEYS.map(k => <option key={k} value={k}>{getVendorStatusMeta(k, tr).label}</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
@@ -1651,7 +1762,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                   type="number"
                   value={editingVendor.total_price}
                   onChange={(e) => setEditingVendor({ ...editingVendor, total_price: e.target.value })}
-                  placeholder="Total price (IDR)"
+                  placeholder={tr('Total price (IDR)', 'Harga total (Rp)')}
                   className="input-field text-xs"
                   min="0"
                 />
@@ -1659,7 +1770,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                   type="number"
                   value={editingVendor.paid_amount}
                   onChange={(e) => setEditingVendor({ ...editingVendor, paid_amount: e.target.value })}
-                  placeholder="Paid amount (IDR)"
+                  placeholder={tr('Paid amount (IDR)', 'Sudah dibayar (Rp)')}
                   className="input-field text-xs"
                   min="0"
                 />
@@ -1703,14 +1814,14 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
                   type="text"
                   value={editingVendor.contact_info}
                   onChange={(e) => setEditingVendor({ ...editingVendor, contact_info: e.target.value })}
-                  placeholder="Contact"
+                  placeholder={tr('Contact', 'Kontak')}
                   className="input-field text-xs"
                 />
                 <input
                   type="url"
                   value={editingVendor.link}
                   onChange={(e) => setEditingVendor({ ...editingVendor, link: e.target.value })}
-                  placeholder="Website / Instagram URL"
+                  placeholder={tr('Website / Instagram URL', 'Tautan Situs / Instagram')}
                   className="input-field text-xs"
                 />
               </div>
@@ -1737,7 +1848,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
 /* ─────────────────────────── GUESTS TAB ─────────────────────────── */
 function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
   const { toast, confirm } = useUi();
-  const t = useT();
+  const { t, tr } = useLanguage();
   const [sideFilter, setSideFilter] = useState('all');
   const [name, setName] = useState('');
   const [side, setSide] = useState('mutual');
@@ -1757,7 +1868,7 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
       await apiPost('/api/wedding/guests', { name: name.trim(), side, pax: Number(pax) || 1 });
       setName('');
       setPax(2);
-      toast.success('Guest added');
+      toast.success(tr('Guest added', 'Tamu ditambahkan'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -1777,15 +1888,15 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
 
   const handleDelete = async (id) => {
     const ok = await confirm({
-      title: 'Remove guest?',
-      message: 'This guest will be removed from your invitation list.',
+      title: tr('Remove guest?', 'Hapus tamu?'),
+      message: tr('This guest will be removed from your invitation list.', 'Tamu ini akan dihapus dari daftar undangan.'),
       confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/guests/${id}`);
-      toast.success('Guest removed');
+      toast.success(tr('Guest removed', 'Tamu dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -1798,7 +1909,9 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
         <div className="app-card-elevated p-3 min-w-0 overflow-hidden">
           <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">{t('guests.totalPax')}</span>
           <span className="text-xl font-bold text-zinc-100 tabular-nums">{totalPax}</span>
-          <span className="text-[10px] text-zinc-500 block">{guests.length} invites</span>
+          <span className="text-[10px] text-zinc-500 block">
+            {tr('{count} invites', '{count} undangan', { count: guests.length })}
+          </span>
         </div>
         <div className="app-card-elevated p-3 min-w-0 overflow-hidden">
           <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">{t('guests.confirmed')}</span>
@@ -1810,7 +1923,7 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
             <span className="text-sm font-bold text-zinc-100 sm:block sm:mt-1 tabular-nums whitespace-nowrap">{formatRp(estCost)}</span>
           ) : (
             <button type="button" onClick={onOpenSettings} className="text-[11px] font-semibold sm:mt-1 hover:underline shrink-0" style={{ color: 'var(--color-accent)' }}>
-              Set cost/pax →
+              {tr('Set cost/pax →', 'Atur biaya/orang →')}
             </button>
           )}
         </div>
@@ -1822,13 +1935,13 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Guest or family name"
+          placeholder={tr('Guest or family name', 'Nama tamu atau keluarga')}
           className="input-field text-xs flex-1"
           required
         />
         <div className="flex gap-2">
           <select value={side} onChange={(e) => setSide(e.target.value)} className="input-field text-xs w-28">
-            {Object.entries(SIDE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {SIDE_KEYS.map(k => <option key={k} value={k}>{getSideLabel(k, tr)}</option>)}
           </select>
           <input
             type="number"
@@ -1837,38 +1950,42 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
             min="1"
             max="50"
             className="input-field text-xs w-16 text-center"
-            title="Number of pax"
+            title={tr('Number of guests', 'Jumlah orang')}
           />
           <button type="submit" className="btn-primary text-xs px-4 shrink-0">{t('common.add')}</button>
         </div>
       </form>
 
       <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
-        {['all', 'groom', 'bride', 'mutual', 'family', 'work'].map(s => (
+        {['all', ...SIDE_KEYS].map(s => (
           <button key={s} type="button" onClick={() => setSideFilter(s)} className={`chip ${sideFilter === s ? 'chip-active' : ''}`}>
-            {s === 'all' ? t('guests.allSides') : SIDE_LABELS[s]}
+            {s === 'all' ? t('guests.allSides') : getSideLabel(s, tr)}
           </button>
         ))}
       </div>
 
       <div className="app-card divide-y divide-white/[0.06]">
         {filtered.length === 0 ? (
-          <p className="p-6 text-center text-xs text-zinc-500">No guests in this list yet.</p>
+          <p className="p-6 text-center text-xs text-zinc-500">
+            {tr('No guests in this list yet.', 'Belum ada tamu di daftar ini.')}
+          </p>
         ) : (
           filtered.map(g => {
-            const st = INVITE_STATUS_LABELS[g.invitation_status] || INVITE_STATUS_LABELS.planned;
+            const st = getInviteStatusMeta(g.invitation_status, tr);
             return (
               <div key={g.id} className="p-3.5 flex items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
                   <p className="font-semibold text-zinc-100 truncate">{g.name}</p>
-                  <p className="text-[11px] text-zinc-500">{SIDE_LABELS[g.side]} · {g.pax} pax</p>
+                  <p className="text-[11px] text-zinc-500">
+                    {getSideLabel(g.side, tr)} · {g.pax} {tr('pax', 'orang')}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleStatusCycle(g)}
                     className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-all active:scale-95 ${st.cls}`}
-                    title="Tap to change RSVP status"
+                    title={tr('Tap to change RSVP status', 'Ketuk untuk ubah status kehadiran')}
                   >
                     {st.label}
                   </button>
@@ -1876,7 +1993,7 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
                     type="button"
                     onClick={() => handleDelete(g.id)}
                     className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10"
-                    aria-label="Delete guest"
+                    aria-label={tr('Delete guest', 'Hapus tamu')}
                   >
                     ✕
                   </button>
@@ -1893,6 +2010,7 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
 /* ─────────────────────────── PRE-MARRIAGE NOTES TAB ─────────────────────────── */
 function NotesTab({ notes, onRefresh }) {
   const { toast, confirm } = useUi();
+  const { t, tr } = useLanguage();
   const [showAdd, setShowAdd] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [editingNote, setEditingNote] = useState(null);
@@ -1902,7 +2020,7 @@ function NotesTab({ notes, onRefresh }) {
     setSeeding(true);
     try {
       await apiPost('/api/wedding/notes/seed-defaults', {});
-      toast.success('Loaded 5 pre-marriage discussion topics!');
+      toast.success(tr('Loaded 5 pre-marriage discussion topics!', '5 topik diskusi pranikah berhasil dimuat!'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -1922,7 +2040,7 @@ function NotesTab({ notes, onRefresh }) {
       });
       setForm({ topic: '', category: 'General', content: '' });
       setShowAdd(false);
-      toast.success('Discussion note saved');
+      toast.success(tr('Discussion note saved', 'Catatan diskusi disimpan'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -1939,7 +2057,7 @@ function NotesTab({ notes, onRefresh }) {
         content: editingNote.content
       });
       setEditingNote(null);
-      toast.success('Note updated');
+      toast.success(tr('Note updated', 'Catatan diperbarui'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -1948,15 +2066,15 @@ function NotesTab({ notes, onRefresh }) {
 
   const handleDelete = async (id) => {
     const ok = await confirm({
-      title: 'Delete discussion note?',
-      message: 'This pre-marriage note will be permanently removed.',
-      confirmText: 'Delete',
+      title: tr('Delete discussion note?', 'Hapus catatan diskusi?'),
+      message: tr('This pre-marriage note will be permanently removed.', 'Catatan pranikah ini akan dihapus permanen.'),
+      confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/notes/${id}`);
-      toast.success('Note deleted');
+      toast.success(tr('Note deleted', 'Catatan dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -1967,15 +2085,19 @@ function NotesTab({ notes, onRefresh }) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-zinc-100">Pre-Marriage Alignment Notes</h3>
-          <p className="text-[11px] text-zinc-500">Write down agreements & plans before the big day</p>
+          <h3 className="text-sm font-bold text-zinc-100">
+            {tr('Pre-Marriage Alignment Notes', 'Catatan Diskusi Pranikah')}
+          </h3>
+          <p className="text-[11px] text-zinc-500">
+            {tr('Write down agreements & plans before the big day', 'Catat kesepakatan & rencana bersama sebelum hari bahagia')}
+          </p>
         </div>
         <button
           type="button"
           onClick={() => setShowAdd((v) => !v)}
           className="btn-primary text-xs py-2 px-3.5 shrink-0"
         >
-          {showAdd ? 'Close' : '+ New Topic'}
+          {showAdd ? t('common.close') : tr('+ New Topic', '+ Topik Baru')}
         </button>
       </div>
 
@@ -1986,7 +2108,7 @@ function NotesTab({ notes, onRefresh }) {
               type="text"
               value={form.topic}
               onChange={(e) => setForm({ ...form, topic: e.target.value })}
-              placeholder="Topic (e.g. Tempat Tinggal Setelah Menikah)"
+              placeholder={tr('Topic (e.g. Living Arrangements After Marriage)', 'Topik (cth. Tempat Tinggal Setelah Menikah)')}
               className="input-field text-sm sm:col-span-2"
               required
             />
@@ -1995,29 +2117,34 @@ function NotesTab({ notes, onRefresh }) {
               onChange={(e) => setForm({ ...form, category: e.target.value })}
               className="input-field text-xs"
             >
-              {NOTE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {NOTE_CATEGORIES.map((c) => <option key={c} value={c}>{getNoteCategoryLabel(c, tr)}</option>)}
             </select>
           </div>
           <textarea
             value={form.content}
             onChange={(e) => setForm({ ...form, content: e.target.value })}
-            placeholder="Write what you both agreed on or want to discuss..."
+            placeholder={tr('Write what you both agreed on or want to discuss...', 'Tulis hal yang kalian sepakati atau ingin diskusikan...')}
             rows={4}
             className="input-field text-xs resize-none"
           />
-          <button type="submit" className="btn-primary w-full text-xs">Save Note</button>
+          <button type="submit" className="btn-primary w-full text-xs">{tr('Save Note', 'Simpan Catatan')}</button>
         </form>
       )}
 
       {notes.length === 0 ? (
         <div className="app-card p-8 text-center space-y-3">
           <div className="text-3xl">💭</div>
-          <h3 className="font-bold text-zinc-100">Start your pre-marriage conversations</h3>
+          <h3 className="font-bold text-zinc-100">
+            {tr('Start your pre-marriage conversations', 'Mulai obrolan pranikah kalian')}
+          </h3>
           <p className="text-xs text-zinc-400 max-w-sm mx-auto">
-            Keep track of important agreements together — finances, living arrangements, family expectations, career, and ceremony vision.
+            {tr(
+              'Keep track of important agreements together — finances, living arrangements, family expectations, career, and ceremony vision.',
+              'Catat kesepakatan penting bersama — keuangan, tempat tinggal, ekspektasi keluarga, karier, dan konsep acara.'
+            )}
           </p>
           <button type="button" onClick={handleSeed} disabled={seeding} className="btn-primary text-xs">
-            {seeding ? 'Loading...' : '✨ Load 5 Starter Topics'}
+            {seeding ? t('common.loading') : tr('✨ Load 5 Starter Topics', '✨ Muat 5 Topik Awal')}
           </button>
         </div>
       ) : (
@@ -2029,7 +2156,7 @@ function NotesTab({ notes, onRefresh }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="font-bold text-sm text-zinc-100">{n.topic}</h4>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-300 font-medium">
-                      {n.category || 'General'}
+                      {getNoteCategoryLabel(n.category || 'General', tr)}
                     </span>
                   </div>
                 </div>
@@ -2038,7 +2165,7 @@ function NotesTab({ notes, onRefresh }) {
                     type="button"
                     onClick={() => setEditingNote({ ...n, content: n.content || '' })}
                     className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10 text-xs"
-                    title="Edit note"
+                    title={tr('Edit note', 'Ubah catatan')}
                   >
                     ✎
                   </button>
@@ -2046,7 +2173,7 @@ function NotesTab({ notes, onRefresh }) {
                     type="button"
                     onClick={() => handleDelete(n.id)}
                     className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 text-xs"
-                    title="Delete note"
+                    title={tr('Delete note', 'Hapus catatan')}
                   >
                     ✕
                   </button>
@@ -2055,7 +2182,9 @@ function NotesTab({ notes, onRefresh }) {
               {n.content ? (
                 <p className="text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed">{n.content}</p>
               ) : (
-                <p className="text-xs text-zinc-500 italic">No notes written yet — tap edit to add your thoughts together.</p>
+                <p className="text-xs text-zinc-500 italic">
+                  {tr('No notes written yet — tap edit to add your thoughts together.', 'Belum ada catatan — ketuk ubah untuk menulis pemikiran kalian.')}
+                </p>
               )}
             </div>
           ))}
@@ -2066,7 +2195,7 @@ function NotesTab({ notes, onRefresh }) {
         <div className="modal-overlay" onClick={() => setEditingNote(null)}>
           <div className="modal-sheet space-y-3.5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
-              <h3 className="font-bold text-sm text-zinc-100">Edit Discussion Note</h3>
+              <h3 className="font-bold text-sm text-zinc-100">{tr('Edit Discussion Note', 'Ubah Catatan Diskusi')}</h3>
               <button type="button" onClick={() => setEditingNote(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
             </div>
             <form onSubmit={handleSaveEdit} className="space-y-3">
@@ -2082,18 +2211,18 @@ function NotesTab({ notes, onRefresh }) {
                 onChange={(e) => setEditingNote({ ...editingNote, category: e.target.value })}
                 className="input-field text-xs"
               >
-                {NOTE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {NOTE_CATEGORIES.map((c) => <option key={c} value={c}>{getNoteCategoryLabel(c, tr)}</option>)}
               </select>
               <textarea
                 value={editingNote.content}
                 onChange={(e) => setEditingNote({ ...editingNote, content: e.target.value })}
                 rows={5}
-                placeholder="Write your notes and agreements..."
+                placeholder={tr('Write your notes and agreements...', 'Tulis catatan dan kesepakatan kalian...')}
                 className="input-field text-xs resize-none"
               />
               <div className="flex gap-2">
-                <button type="button" onClick={() => setEditingNote(null)} className="btn-secondary flex-1 text-xs">Cancel</button>
-                <button type="submit" className="btn-primary flex-1 text-xs">Save Changes</button>
+                <button type="button" onClick={() => setEditingNote(null)} className="btn-secondary flex-1 text-xs">{t('common.cancel')}</button>
+                <button type="submit" className="btn-primary flex-1 text-xs">{t('common.saveChanges')}</button>
               </div>
             </form>
           </div>
@@ -2106,8 +2235,8 @@ function NotesTab({ notes, onRefresh }) {
 /* ─────────────────────────── SETTINGS MODAL ─────────────────────────── */
 function SettingsModal({ settings, goals, onClose, onSaved }) {
   const { toast } = useUi();
-  const t = useT();
-  const [title, setTitle] = useState(settings?.title || 'Our Wedding');
+  const { t, tr } = useLanguage();
+  const [title, setTitle] = useState(settings?.title || tr('Our Wedding', 'Pernikahan Kami'));
   const [weddingDate, setWeddingDate] = useState(settings?.wedding_date || '');
   const [engagementDate, setEngagementDate] = useState(settings?.engagement_date || '');
   const [lamaranBudget, setLamaranBudget] = useState(settings?.lamaran_budget ? String(settings.lamaran_budget) : '');
@@ -2121,7 +2250,7 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
     setSaving(true);
     try {
       await apiPut('/api/wedding/settings', {
-        title: title.trim() || 'Our Wedding',
+        title: title.trim() || tr('Our Wedding', 'Pernikahan Kami'),
         wedding_date: weddingDate || null,
         engagement_date: engagementDate || null,
         lamaran_budget: parseInt(lamaranBudget || '0', 10) || 0,
@@ -2129,7 +2258,7 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
         linked_goal_id: linkedGoalId ? Number(linkedGoalId) : null,
         catering_cost_per_pax: parseInt(cateringCost || '0', 10) || 0
       });
-      toast.success('Wedding settings saved');
+      toast.success(tr('Wedding settings saved', 'Pengaturan pernikahan disimpan'));
       await onSaved();
     } catch (err) {
       toast.error(err.message);
@@ -2150,40 +2279,50 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
 
         <form onSubmit={handleSave} className="space-y-3.5">
           <div>
-            <label className="text-xs font-medium text-zinc-400 block mb-1">Plan Title</label>
+            <label className="text-xs font-medium text-zinc-400 block mb-1">
+              {tr('Plan Title', 'Judul Rencana')}
+            </label>
             <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="input-field text-sm" required />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-zinc-400 block mb-1">Lamaran / Engagement Date</label>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">
+                {tr('Engagement Date', 'Tanggal Lamaran')}
+              </label>
               <input type="date" value={engagementDate} onChange={(e) => setEngagementDate(e.target.value)} className="input-field text-xs" />
             </div>
             <div>
-              <label className="text-xs font-medium text-zinc-400 block mb-1">Target Wedding Date</label>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">
+                {tr('Target Wedding Date', 'Target Tanggal Pernikahan')}
+              </label>
               <input type="date" value={weddingDate} onChange={(e) => setWeddingDate(e.target.value)} className="input-field text-xs" />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-zinc-400 block mb-1">{t('budget.lamaranBudget')} (IDR)</label>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">
+                {t('budget.lamaranBudget')} ({tr('IDR', 'Rp')})
+              </label>
               <input
                 type="number"
                 value={lamaranBudget}
                 onChange={(e) => setLamaranBudget(e.target.value)}
-                placeholder="e.g. 25000000"
+                placeholder={tr('e.g. 25000000', 'cth. 25000000')}
                 className="input-field text-sm tabular-nums"
                 min="0"
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-zinc-400 block mb-1">{t('budget.weddingBudget')} (IDR)</label>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">
+                {t('budget.weddingBudget')} ({tr('IDR', 'Rp')})
+              </label>
               <input
                 type="number"
                 value={targetBudget}
                 onChange={(e) => setTargetBudget(e.target.value)}
-                placeholder="e.g. 150000000"
+                placeholder={tr('e.g. 150000000', 'cth. 150000000')}
                 className="input-field text-sm tabular-nums"
                 min="0"
               />
@@ -2191,9 +2330,11 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
           </div>
 
           <div>
-            <label className="text-xs font-medium text-zinc-400 block mb-1">Link Finance Savings Goal</label>
+            <label className="text-xs font-medium text-zinc-400 block mb-1">
+              {tr('Link Finance Savings Goal', 'Hubungkan Target Tabungan Keuangan')}
+            </label>
             <select value={linkedGoalId} onChange={(e) => setLinkedGoalId(e.target.value)} className="input-field text-xs">
-              <option value="">— None (set up in Finance → Planning) —</option>
+              <option value="">{tr('— None (set up in Finance → Planning) —', '— Tidak ada (atur di Keuangan → Perencanaan) —')}</option>
               {goals.map(g => (
                 <option key={g.id} value={g.id}>
                   {g.title} ({formatRp(g.current_amount)} / {formatRp(g.target_amount)})
@@ -2203,12 +2344,14 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
           </div>
 
           <div>
-            <label className="text-xs font-medium text-zinc-400 block mb-1">Catering Cost per Pax (IDR)</label>
+            <label className="text-xs font-medium text-zinc-400 block mb-1">
+              {tr('Catering Cost per Pax (IDR)', 'Biaya Katering per Orang (Rp)')}
+            </label>
             <input
               type="number"
               value={cateringCost}
               onChange={(e) => setCateringCost(e.target.value)}
-              placeholder="e.g. 120000"
+              placeholder={tr('e.g. 120000', 'cth. 120000')}
               className="input-field text-sm tabular-nums"
               min="0"
             />

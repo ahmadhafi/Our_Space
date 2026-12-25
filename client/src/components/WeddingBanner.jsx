@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
 import useSWR from 'swr';
 import { apiGet } from '../hooks/useApi';
+import { useLanguage } from '../i18n';
 
 export default function WeddingBanner() {
+  const { tr } = useLanguage();
   const { data } = useSWR('/api/wedding/overview', apiGet, {
     revalidateOnFocus: false,
     dedupingInterval: 30000
@@ -33,20 +35,26 @@ export default function WeddingBanner() {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <p className="text-sm font-bold text-zinc-100 truncate">
-                {settings?.title || 'Our Wedding'}
+                {settings?.title || tr('Our Wedding', 'Pernikahan Kami')}
               </p>
               <span className="badge text-[10px] py-0 px-2 shrink-0">
-                {readinessPct}% ready
+                {tr(`${readinessPct}% ready`, `${readinessPct}% siap`)}
               </span>
             </div>
             <p className="text-xs text-zinc-400 truncate mt-0.5">
               {hasDate
                 ? countdown.daysRemaining > 0
-                  ? `${countdown.daysRemaining} days to go · ${tasksSummary.completed}/${tasksSummary.total} tasks`
+                  ? tr(
+                      `${countdown.daysRemaining} days to go · ${tasksSummary.completed}/${tasksSummary.total} tasks`,
+                      `${countdown.daysRemaining} hari lagi · ${tasksSummary.completed}/${tasksSummary.total} tugas`
+                    )
                   : countdown.daysRemaining === 0
-                  ? 'Today is the big day! 🎉'
-                  : `Happily married! · ${tasksSummary.completed}/${tasksSummary.total} tasks`
-                : 'Tap to set your wedding date & savings goal'}
+                  ? tr('Today is the big day! 🎉', 'Hari ini adalah hari bahagianya! 🎉')
+                  : tr(
+                      `Happily married! · ${tasksSummary.completed}/${tasksSummary.total} tasks`,
+                      `Selamat menempuh hidup baru! · ${tasksSummary.completed}/${tasksSummary.total} tugas`
+                    )
+                : tr('Tap to set your wedding date & savings goal', 'Ketuk untuk atur tanggal pernikahan & target tabungan')}
             </p>
           </div>
         </div>
@@ -54,7 +62,7 @@ export default function WeddingBanner() {
         <div className="flex items-center gap-2 shrink-0">
           {savings?.target > 0 && (
             <span className="hidden sm:inline text-[11px] font-semibold text-zinc-300">
-              {savings.progressPct}% saved
+              {tr(`${savings.progressPct}% saved`, `${savings.progressPct}% terkumpul`)}
             </span>
           )}
           <span

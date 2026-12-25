@@ -1,6 +1,6 @@
 import { apiGet } from '../hooks/useApi';
 import { getMediaUrl } from '../utils/media';
-import { useT } from '../i18n';
+import { useLanguage } from '../i18n';
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
 
@@ -11,7 +11,7 @@ function isOnline(lastSeen) {
 
 export default function ChatList() {
   const navigate = useNavigate();
-  const t = useT();
+  const { t, tr, locale } = useLanguage();
 
   const { data, error } = useSWR('/api/chat', apiGet, { refreshInterval: 5000 });
   const chats = data?.chats || [];
@@ -27,9 +27,9 @@ export default function ChatList() {
       date.getFullYear() === now.getFullYear();
 
     if (isToday) {
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     }
-    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
   };
 
   return (
@@ -45,7 +45,7 @@ export default function ChatList() {
       ) : chats.length === 0 ? (
         <div className="app-card p-12 text-center">
           <div className="text-4xl mb-3">💬</div>
-          <h3 className="font-semibold text-lg mb-1 text-white">No chats yet</h3>
+          <h3 className="font-semibold text-lg mb-1 text-white">{tr('No chats yet', 'Belum ada obrolan')}</h3>
         </div>
       ) : (
         <div className="app-card overflow-hidden divide-y divide-white/[0.07]">
@@ -72,7 +72,7 @@ export default function ChatList() {
                   {online && (
                     <span
                       className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-[#131316]"
-                      title="Online"
+                      title={tr('Online', 'Aktif')}
                     />
                   )}
                 </div>
@@ -90,7 +90,7 @@ export default function ChatList() {
                   <div className="flex justify-between items-center">
                     {chat.is_typing ? (
                       <p className="text-sm font-medium animate-pulse truncate" style={{ color: 'var(--color-accent)' }}>
-                        typing...
+                        {tr('typing...', 'sedang mengetik...')}
                       </p>
                     ) : (
                       <p
@@ -100,18 +100,18 @@ export default function ChatList() {
                       >
                         {latest ? (
                           latest.is_deleted ? (
-                            <span className="italic text-zinc-500">Message unsent</span>
+                            <span className="italic text-zinc-500">{tr('Message unsent', 'Pesan ditarik')}</span>
                           ) : latest.text ? (
                             latest.text
                           ) : (
                             <span className="italic flex items-center gap-1">
-                              {latest.media_type === 'image' && '📷 Photo'}
-                              {latest.media_type === 'video' && '🎥 Video'}
-                              {latest.media_type === 'audio' && '🎤 Voice Message'}
+                              {latest.media_type === 'image' && tr('📷 Photo', '📷 Foto')}
+                              {latest.media_type === 'video' && tr('🎥 Video', '🎥 Video')}
+                              {latest.media_type === 'audio' && tr('🎤 Voice Message', '🎤 Pesan Suara')}
                             </span>
                           )
                         ) : (
-                          'Tap to start chatting'
+                          tr('Tap to start chatting', 'Ketuk untuk mulai mengobrol')
                         )}
                       </p>
                     )}

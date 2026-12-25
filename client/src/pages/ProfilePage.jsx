@@ -16,7 +16,7 @@ import DataSafetyVault from '../components/DataSafetyVault';
 export default function ProfilePage() {
   const { username: routeUsername } = useParams();
   const { user, updateUser, logout } = useAuth();
-  const { lang, setLanguage, t } = useLanguage();
+  const { lang, locale, setLanguage, t, tr } = useLanguage();
   const { toast, confirm, openLightbox } = useUi();
   const navigate = useNavigate();
 
@@ -158,13 +158,13 @@ export default function ProfilePage() {
         setSaving(true);
         const data = await uploadAvatarWithFallback(compressed);
         setProfile(data.profile);
-        setSuccess('Profile picture updated!');
+        setSuccess(tr('Profile picture updated!', 'Foto profil diperbarui!'));
         updateUser({
           avatar: data.profile.avatar
         });
         setTimeout(() => setSuccess(''), 3000);
       } catch (err) {
-        setError(err.message || 'Failed to update profile picture');
+        setError(err.message || tr('Failed to update profile picture', 'Gagal memperbarui foto profil'));
       } finally {
         setSaving(false);
       }
@@ -182,7 +182,7 @@ export default function ProfilePage() {
       setHasMore(Boolean(data.pagination?.hasMore));
       setPage(nextPage);
     } catch (err) {
-      toast.error('Failed to load more posts');
+      toast.error(tr('Failed to load more posts', 'Gagal memuat kiriman lainnya'));
     }
   };
 
@@ -235,7 +235,7 @@ export default function ProfilePage() {
       }
       setProfile(data.profile);
       setEditing(false);
-      setSuccess('Profile updated!');
+      setSuccess(tr('Profile updated!', 'Profil diperbarui!'));
       setAvatarFile(null);
       if (avatarPreview) URL.revokeObjectURL(avatarPreview);
       setAvatarPreview(null);
@@ -276,14 +276,14 @@ export default function ProfilePage() {
 
   const handlePasswordSave = async () => {
     if (!currentPassword || !newPassword) {
-      setPasswordError('Please fill in both fields');
+      setPasswordError(tr('Please fill in both fields', 'Mohon isi kedua kolom'));
       return;
     }
     setPasswordSaving(true);
     setPasswordError('');
     try {
       await apiPut('/api/auth/password', { currentPassword, newPassword });
-      setSuccess('Password updated successfully!');
+      setSuccess(tr('Password updated successfully!', 'Kata sandi berhasil diperbarui!'));
       setChangingPassword(false);
       setCurrentPassword('');
       setNewPassword('');
@@ -321,7 +321,7 @@ export default function ProfilePage() {
   if (!profile) {
     return (
       <div className="bg-[#1A1A1A] rounded-[2rem] p-8 text-center mt-4">
-        <p className="text-gray-500">User not found</p>
+        <p className="text-gray-500">{tr('User not found', 'Pengguna tidak ditemukan')}</p>
       </div>
     );
   }
@@ -360,7 +360,7 @@ export default function ProfilePage() {
                 className="w-24 h-24 rounded-full object-cover shadow-md border-4 cursor-pointer"
                 style={{ borderColor: 'var(--color-accent)' }}
                 onClick={() => openLightbox(avatarPreview || getMediaUrl(profile.avatar))}
-                title="View profile picture"
+                title={tr('View profile picture', 'Lihat foto profil')}
               />
             ) : (
               <div
@@ -379,7 +379,7 @@ export default function ProfilePage() {
                   onClick={() => fileInputRef.current?.click()}
                   className="absolute bottom-0 right-0 w-9 h-9 rounded-full border-2 border-[#09090b] flex items-center justify-center text-[#09090b] shadow-lg hover:scale-110 active:scale-95 transition-transform disabled:opacity-50"
                   style={{ background: 'var(--color-accent)' }}
-                  title="Change Profile Picture"
+                  title={tr('Change Profile Picture', 'Ganti Foto Profil')}
                 >
                   {saving && !editing ? (
                     <span className="spinner !w-3.5 !h-3.5 !border-black/30 !border-t-black" />
@@ -399,7 +399,7 @@ export default function ProfilePage() {
             {editing ? (
               <div className="space-y-3 w-full">
                 <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1 block">Display Name</label>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">{t('profile.displayName')}</label>
                   <input
                     type="text"
                     value={editDisplayName}
@@ -410,9 +410,11 @@ export default function ProfilePage() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-500 mb-1 block">
-                    Username
+                    {t('profile.username')}
                     {!canChangeUsername() && (
-                      <span className="text-red-400 ml-1">({daysUntilUsernameChange()} days until you can change)</span>
+                      <span className="text-red-400 ml-1">
+                        ({tr(`${daysUntilUsernameChange()} days until you can change`, `${daysUntilUsernameChange()} hari lagi untuk dapat diubah`)})
+                      </span>
                     )}
                   </label>
                   <input
@@ -426,7 +428,7 @@ export default function ProfilePage() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-500 mb-1 block">
-                    Email (for Forgot Password recovery)
+                    {t('profile.emailRecovery')}
                   </label>
                   <input
                     type="email"
@@ -437,18 +439,18 @@ export default function ProfilePage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1 block">Bio ({editBio.length}/160)</label>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">{t('profile.bio')} ({editBio.length}/160)</label>
                   <textarea
                     value={editBio}
                     onChange={(e) => setEditBio(e.target.value)}
                     className="input-field resize-none"
                     rows={3}
                     maxLength={160}
-                    placeholder="Tell your partner something sweet..."
+                    placeholder={tr('Tell your partner something sweet...', 'Tulis sesuatu yang manis untuk pasanganmu...')}
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1 block">Link</label>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">{t('profile.link')}</label>
                   <input
                     type="url"
                     value={editLink}
@@ -460,9 +462,9 @@ export default function ProfilePage() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-500 mb-1 block">
-                    Your Expense Split Percentage ({editSplitRatio}%)
+                    {t('profile.splitRatio')} ({editSplitRatio}%)
                   </label>
-                  <p className="text-[10px] text-gray-500 mb-2">How much of shared expenses are you responsible for?</p>
+                  <p className="text-[10px] text-gray-500 mb-2">{t('profile.splitHint')}</p>
                   <input
                     type="range"
                     min="0"
@@ -473,8 +475,8 @@ export default function ProfilePage() {
                     style={{ accentColor: 'var(--color-accent)' }}
                   />
                   <div className="flex justify-between text-[10px] text-gray-400 mt-1 font-bold">
-                    <span>You pay {editSplitRatio}%</span>
-                    <span>Partner pays {100 - editSplitRatio}%</span>
+                    <span>{t('profile.youPay', { pct: editSplitRatio })}</span>
+                    <span>{t('profile.partnerPays', { pct: 100 - editSplitRatio })}</span>
                   </div>
                 </div>
 
@@ -482,10 +484,10 @@ export default function ProfilePage() {
 
                 <div className="flex gap-2 justify-center sm:justify-start">
                   <button onClick={handleSave} disabled={saving} className="btn-primary text-sm disabled:opacity-50">
-                    {saving ? 'Saving...' : 'Save Changes'}
+                    {saving ? t('common.saving') : t('common.saveChanges')}
                   </button>
                   <button onClick={handleCancelEdit} className="btn-secondary text-sm">
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </div>
               </div>
@@ -500,7 +502,7 @@ export default function ProfilePage() {
                   </p>
                 ) : isOwner ? (
                   <p className="text-xs text-amber-400/90 mb-3">
-                    ⚠️ Belum ada email recovery — klik <strong>Edit Profile</strong> untuk menambahkan email.
+                    ⚠️ {t('profile.noEmailWarn')}
                   </p>
                 ) : <div className="mb-2" />}
                 {profile.bio && <p className="text-[15px] mb-2 text-gray-200">{profile.bio}</p>}
@@ -513,7 +515,7 @@ export default function ProfilePage() {
                   </a>
                 )}
                 <p className="text-xs text-gray-500 mt-2">
-                  Joined {new Date(profile.join_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                  {t('profile.joined')} {new Date(profile.join_date).toLocaleDateString(locale, { month: 'long', day: 'numeric', year: 'numeric' })}
                 </p>
                 {isOwner && (
                   <div className="flex gap-2 mt-4 flex-col sm:flex-row">
@@ -550,7 +552,7 @@ export default function ProfilePage() {
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         className="input-field"
-                        placeholder="At least 6 characters"
+                        placeholder={tr('At least 6 characters', 'Minimal 6 karakter')}
                       />
                     </div>
                     {passwordError && <p className="text-sm text-red-500">{passwordError}</p>}
@@ -608,7 +610,7 @@ export default function ProfilePage() {
                   onClick={async () => {
                     if (lang === opt.code) return;
                     await setLanguage(opt.code);
-                    toast.success(opt.code === 'id' ? 'Bahasa diubah ke Bahasa Indonesia' : 'Language updated to English');
+                    toast.success(opt.code === 'id' ? 'Bahasa diubah ke Bahasa Indonesia' : 'Language switched to English');
                   }}
                   className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-all active:scale-[0.98] ${
                     active
@@ -648,10 +650,10 @@ export default function ProfilePage() {
                 : 'bg-white/10 text-gray-400'
             }`}>
               {isSubscribed && isDeviceRegisteredOnServer
-                ? `Connected (${deviceCount} device${deviceCount === 1 ? '' : 's'})`
+                ? tr(`Connected (${deviceCount} device${deviceCount === 1 ? '' : 's'})`, `Terhubung (${deviceCount} perangkat)`)
                 : isSubscribed
-                ? 'Tap Re-sync'
-                : 'Disabled'}
+                ? tr('Tap Re-sync', 'Ketuk Sinkron Ulang')
+                : tr('Disabled', 'Nonaktif')}
             </span>
           </div>
 
@@ -662,7 +664,7 @@ export default function ProfilePage() {
                 onClick={async () => {
                   setPushStatusMsg('');
                   const ok = await subscribeUser();
-                  if (ok) setPushStatusMsg('Push notifications enabled successfully!');
+                  if (ok) setPushStatusMsg(tr('Push notifications enabled successfully!', 'Notifikasi push berhasil diaktifkan!'));
                 }}
                 disabled={pushLoading || !isSupported}
                 className="px-4 py-2 rounded-xl bg-white text-black font-semibold text-xs hover:bg-gray-200 transition-colors disabled:opacity-50"
@@ -674,7 +676,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    setPushStatusMsg('Sending test notification...');
+                    setPushStatusMsg(tr('Sending test notification...', 'Mengirim notifikasi percobaan...'));
                     const res = await sendTestNotification();
                     if (res?.message) {
                       setPushStatusMsg(res.message);
@@ -689,9 +691,9 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    setPushStatusMsg('Refreshing push keys for this phone...');
+                    setPushStatusMsg(tr('Refreshing push keys for this phone...', 'Menyegarkan kunci notifikasi untuk perangkat ini...'));
                     const ok = await resyncDevice();
-                    if (ok) setPushStatusMsg('Device re-synced successfully with active VAPID key!');
+                    if (ok) setPushStatusMsg(tr('Device re-synced successfully!', 'Perangkat berhasil disinkronkan ulang!'));
                   }}
                   disabled={pushLoading}
                   className="px-3 py-2 rounded-xl bg-yellow-400/15 hover:bg-yellow-400/25 text-yellow-300 text-xs font-medium border border-yellow-400/20 transition-colors flex items-center gap-1"
@@ -703,7 +705,7 @@ export default function ProfilePage() {
                   type="button"
                   onClick={async () => {
                     await unsubscribeUser();
-                    setPushStatusMsg('Unsubscribed from notifications.');
+                    setPushStatusMsg(tr('Unsubscribed from notifications.', 'Berhenti berlangganan notifikasi.'));
                   }}
                   disabled={pushLoading}
                   className="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-medium transition-colors"
@@ -814,7 +816,7 @@ export default function ProfilePage() {
                 onClick={handleLoadMore}
                 className="w-full py-4 rounded-full bg-[#2A2A2A] hover:bg-[#3A3A3A] transition-colors text-sm font-bold text-white mb-4"
               >
-                Load More
+                {t('common.loadMore')}
               </button>
             )}
           </div>
@@ -825,6 +827,7 @@ export default function ProfilePage() {
 }
 
 function PartnerLink({ currentUsername }) {
+  const { t, tr } = useLanguage();
   const [partner, setPartner] = useState(null);
   const [showRecovery, setShowRecovery] = useState(false);
   const [partnerEmail, setPartnerEmail] = useState('');
@@ -858,11 +861,11 @@ function PartnerLink({ currentUsername }) {
         email: partnerEmail,
         newPassword: partnerNewPassword
       });
-      setMsg(res.message || 'Partner account updated!');
+      setMsg(res.message || tr('Partner account updated!', 'Akun pasangan berhasil diperbarui!'));
       setPartnerNewPassword('');
       setPartner(prev => ({ ...prev, email: partnerEmail }));
     } catch (error) {
-      setErr(error.message || 'Failed to update partner account');
+      setErr(error.message || tr('Failed to update partner account', 'Gagal memperbarui akun pasangan'));
     } finally {
       setSaving(false);
     }
@@ -884,7 +887,9 @@ function PartnerLink({ currentUsername }) {
           )}
           <div className="min-w-0">
             <p className="font-bold text-zinc-100 truncate">{partner.display_name || partner.username}</p>
-            <p className="text-xs font-medium" style={{ color: 'var(--color-accent)' }}>View partner's profile →</p>
+            <p className="text-xs font-medium" style={{ color: 'var(--color-accent)' }}>
+              {tr("View partner's profile →", 'Lihat profil pasangan →')}
+            </p>
           </div>
         </Link>
 
@@ -893,37 +898,46 @@ function PartnerLink({ currentUsername }) {
           onClick={() => { setShowRecovery(!showRecovery); setMsg(''); setErr(''); }}
           className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 text-gray-300 text-xs font-medium border border-white/10 transition-all"
         >
-          {showRecovery ? 'Close' : '🔑 Recover Partner Account'}
+          {showRecovery ? t('common.close') : tr('🔑 Recover Partner Account', '🔑 Pemulihan Akun Pasangan')}
         </button>
       </div>
 
       {showRecovery && (
         <form onSubmit={handlePartnerRecovery} className="p-4 rounded-2xl bg-[#242424] border border-white/10 space-y-3 animate-fade-in">
           <div className="text-xs text-gray-300">
-            <strong className="text-white">Bantu Pemulihan Akun @{partner.username}</strong>
+            <strong className="text-white">
+              {tr(`Help Recover @${partner.username}'s Account`, `Bantu Pemulihan Akun @${partner.username}`)}
+            </strong>
             <p className="text-[11px] text-gray-400 mt-0.5">
-              Atur email recovery atau buat password baru jika pasangan Anda lupa password.
+              {tr(
+                'Set a recovery email or create a new password if your partner forgot theirs.',
+                'Atur email pemulihan atau buat kata sandi baru jika pasangan Anda lupa kata sandi.'
+              )}
             </p>
           </div>
 
           <div>
-            <label className="text-[11px] font-medium text-gray-400 mb-1 block">Email @{partner.username}</label>
+            <label className="text-[11px] font-medium text-gray-400 mb-1 block">
+              {tr(`@${partner.username}'s Email`, `Email @${partner.username}`)}
+            </label>
             <input
               type="email"
               value={partnerEmail}
               onChange={(e) => setPartnerEmail(e.target.value)}
-              placeholder="email.pasangan@gmail.com"
+              placeholder={tr('partner@email.com', 'email.pasangan@gmail.com')}
               className="input-field text-xs py-2"
             />
           </div>
 
           <div>
-            <label className="text-[11px] font-medium text-gray-400 mb-1 block">Password Baru untuk @{partner.username} (opsional)</label>
+            <label className="text-[11px] font-medium text-gray-400 mb-1 block">
+              {tr(`New Password for @${partner.username} (optional)`, `Kata Sandi Baru untuk @${partner.username} (opsional)`)}
+            </label>
             <input
               type="password"
               value={partnerNewPassword}
               onChange={(e) => setPartnerNewPassword(e.target.value)}
-              placeholder="Kosongkan jika tidak ingin ganti password (min. 6 karakter)"
+              placeholder={tr('Leave empty to keep current password (min. 6 chars)', 'Kosongkan jika tidak ingin ganti kata sandi (min. 6 karakter)')}
               className="input-field text-xs py-2"
             />
           </div>
@@ -936,7 +950,7 @@ function PartnerLink({ currentUsername }) {
             disabled={saving}
             className="btn-primary text-xs py-2 px-4 w-full disabled:opacity-50"
           >
-            {saving ? 'Menyimpan...' : `Simpan untuk @${partner.username}`}
+            {saving ? t('common.saving') : tr(`Save for @${partner.username}`, `Simpan untuk @${partner.username}`)}
           </button>
         </form>
       )}

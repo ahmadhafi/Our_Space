@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { apiPost } from '../hooks/useApi';
 import { compressImage } from '../hooks/useImageCompress';
 import { useUi } from './UiProvider';
+import { useLanguage } from '../i18n';
 
 const COLORS = [
   '#FF3366', '#9933FF', '#33CCFF', '#00C853', '#FF9900', '#1A1A1A'
@@ -9,6 +10,7 @@ const COLORS = [
 
 export default function CreateStory({ onClose, onCreated, initialMode = 'camera' }) {
   const { toast } = useUi();
+  const { t, tr } = useLanguage();
   const [type, setType] = useState(initialMode === 'text' ? 'text' : 'media');
   const [media, setMedia] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -41,7 +43,6 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
       setPreview(URL.createObjectURL(file));
       setType('media');
     }
-    // Reset inputs so the same file or retake can be triggered again
     if (e.target) e.target.value = '';
   };
 
@@ -74,13 +75,13 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
         formData.append('bg_color', bgColor);
       }
 
-      await apiPost('/api/stories', formData, true); // multipart
-      toast.success('Story shared!');
+      await apiPost('/api/stories', formData, true);
+      toast.success(tr('Story shared!', 'Cerita dibagikan!'));
       onCreated();
       onClose();
     } catch (err) {
       console.error('Failed to post story', err);
-      toast.error('Failed to post story: ' + (err.message || 'Error occurred'));
+      toast.error(tr('Failed to post story: ', 'Gagal membagikan cerita: ') + (err.message || tr('Error occurred', 'Terjadi kesalahan')));
     } finally {
       setLoading(false);
     }
@@ -111,7 +112,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
           onClick={onClose} 
           className="text-white px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold backdrop-blur-md transition-colors"
         >
-          ✕ Cancel
+          ✕ {t('common.cancel')}
         </button>
 
         <div className="flex items-center gap-2">
@@ -120,7 +121,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
               onClick={handleRetake}
               className="text-white px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold backdrop-blur-md transition-colors flex items-center gap-1"
             >
-              <span>📸 Retake</span>
+              <span>📸 {tr('Retake', 'Ambil Ulang')}</span>
             </button>
           )}
 
@@ -129,7 +130,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
             disabled={loading || (type === 'media' && !media) || (type === 'text' && !text.trim())}
             className="btn-primary px-5 py-1.5 rounded-full font-bold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-md"
           >
-            {loading ? 'Posting...' : 'Share Story'}
+            {loading ? tr('Posting...', 'Mengunggah...') : tr('Share Story', 'Bagikan Cerita')}
           </button>
         </div>
       </div>
@@ -163,7 +164,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
                   type="text"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  placeholder="Add a caption... (optional)"
+                  placeholder={tr('Add a caption... (optional)', 'Tambahkan keterangan... (opsional)')}
                   className="w-full bg-black/60 backdrop-blur-md text-white border border-white/20 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-white/50 shadow-lg"
                 />
               </div>
@@ -176,9 +177,12 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
               >
                 📸
               </div>
-              <h3 className="text-white text-xl font-bold">Create a Story</h3>
+              <h3 className="text-white text-xl font-bold">{tr('Create a Story', 'Buat Cerita')}</h3>
               <p className="text-zinc-400 text-xs leading-relaxed">
-                Directly capture a photo/video with your camera or select media from your library.
+                {tr(
+                  'Directly capture a photo/video with your camera or select media from your library.',
+                  'Ambil foto/video langsung dengan kamera atau pilih media dari galeri Anda.'
+                )}
               </p>
 
               <div className="space-y-3 pt-2">
@@ -189,7 +193,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
                   className="btn-primary w-full py-3.5 px-4 rounded-2xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2.5 active:scale-95"
                 >
                   <span className="text-lg">📸</span>
-                  <span>Open Camera (Photo / Video)</span>
+                  <span>{t('story.openCamera')} ({t('story.photoVideo')})</span>
                 </button>
 
                 {/* Gallery Button */}
@@ -199,7 +203,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
                   className="w-full py-3 px-4 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm transition-all border border-white/10 flex items-center justify-center gap-2.5"
                 >
                   <span className="text-lg">🖼</span>
-                  <span>Choose from Gallery</span>
+                  <span>{t('story.chooseLibrary')}</span>
                 </button>
 
                 {/* Text Story Switcher */}
@@ -208,7 +212,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
                   onClick={() => setType('text')}
                   className="w-full py-2 text-xs text-gray-400 hover:text-white transition-colors"
                 >
-                  Or write a text status →
+                  {tr('Or write a text status →', 'Atau tulis status teks →')}
                 </button>
               </div>
             </div>
@@ -218,7 +222,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Type a status..."
+              placeholder={tr('Type a status...', 'Tulis status...')}
               className="bg-transparent text-white text-3xl font-bold text-center w-full max-w-md resize-none focus:outline-none placeholder-white/50"
               rows={4}
               autoFocus
@@ -229,7 +233,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
               onClick={() => setType('media')}
               className="absolute bottom-6 text-xs text-white/70 hover:text-white bg-black/40 backdrop-blur-sm px-3.5 py-1.5 rounded-full border border-white/20 transition-colors"
             >
-              ← Back to Camera / Photo
+              {tr('← Back to Camera / Photo', '← Kembali ke Kamera / Foto')}
             </button>
           </div>
         )}

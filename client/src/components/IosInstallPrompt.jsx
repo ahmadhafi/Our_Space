@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
+import { useLanguage } from '../i18n';
 
 export default function IosInstallPrompt({ forceOpen = false, onCloseModal = null }) {
+  const { tr } = useLanguage();
   const [showModal, setShowModal] = useState(false);
   const [isChromeOnIos, setIsChromeOnIos] = useState(false);
 
@@ -35,8 +37,10 @@ export default function IosInstallPrompt({ forceOpen = false, onCloseModal = nul
           <div className="flex items-center gap-2.5">
             <img src="/app-icon.jpg" alt="Our Space" className="w-8 h-8 rounded-xl border border-white/10" />
             <div>
-              <h3 className="font-bold text-sm text-white">Install on iOS</h3>
-              <p className="text-[11px] text-gray-400">Add to Home Screen (Safari / Chrome)</p>
+              <h3 className="font-bold text-sm text-white">{tr('Install on iOS', 'Pasang di iOS')}</h3>
+              <p className="text-[11px] text-gray-400">
+                {tr('Add to Home Screen (Safari / Chrome)', 'Tambahkan ke Layar Utama (Safari / Chrome)')}
+              </p>
             </div>
           </div>
           <button
@@ -58,16 +62,18 @@ export default function IosInstallPrompt({ forceOpen = false, onCloseModal = nul
             </div>
             <div>
               <p className="font-semibold text-white">
-                {isChromeOnIos ? 'Tap the Share icon at top-right' : 'Tap the Share button at the bottom of Safari'}
+                {isChromeOnIos
+                  ? tr('Tap the Share icon at top-right', 'Ketuk ikon Bagikan di kanan atas')
+                  : tr('Tap the Share button at the bottom of Safari', 'Ketuk tombol Bagikan di bagian bawah Safari')}
               </p>
               <p className="text-gray-400 text-[11px] mt-0.5">
-                Look for the square icon with an upward arrow:
+                {tr('Look for the square icon with an upward arrow:', 'Cari ikon kotak dengan panah ke atas:')}
               </p>
               <div className="inline-flex items-center gap-1.5 px-2 py-1 mt-1.5 bg-white/10 rounded-lg text-white font-medium text-[11px]">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                 </svg>
-                <span>Share / Bagikan</span>
+                <span>{tr('Share', 'Bagikan')}</span>
               </div>
             </div>
           </div>
@@ -78,13 +84,12 @@ export default function IosInstallPrompt({ forceOpen = false, onCloseModal = nul
               2
             </div>
             <div>
-              <p className="font-semibold text-white">Scroll down & tap "Add to Home Screen"</p>
-              <p className="text-gray-400 text-[11px] mt-0.5">
-                Or <span className="text-gray-300 italic">"Tambahkan ke Layar Utama"</span>.
+              <p className="font-semibold text-white">
+                {tr('Scroll down & tap "Add to Home Screen"', 'Gulir ke bawah lalu ketuk "Tambahkan ke Layar Utama"')}
               </p>
               <div className="inline-flex items-center gap-1.5 px-2 py-1 mt-1.5 bg-white/10 rounded-lg text-white font-medium text-[11px]">
                 <span className="text-sm font-bold">＋</span>
-                <span>Add to Home Screen</span>
+                <span>{tr('Add to Home Screen', 'Tambahkan ke Layar Utama')}</span>
               </div>
             </div>
           </div>
@@ -95,9 +100,14 @@ export default function IosInstallPrompt({ forceOpen = false, onCloseModal = nul
               3
             </div>
             <div>
-              <p className="font-semibold text-white">Tap "Add" in the top-right corner</p>
+              <p className="font-semibold text-white">
+                {tr('Tap "Add" in the top-right corner', 'Ketuk "Tambah" di pojok kanan atas')}
+              </p>
               <p className="text-gray-400 text-[11px] mt-0.5">
-                Our Space will open in fullscreen app mode with push notifications!
+                {tr(
+                  'Our Space will open in fullscreen app mode with push notifications!',
+                  'Our Space akan terbuka dalam mode layar penuh lengkap dengan notifikasi push!'
+                )}
               </p>
             </div>
           </div>
@@ -111,7 +121,7 @@ export default function IosInstallPrompt({ forceOpen = false, onCloseModal = nul
             onClick={handleCloseModal}
             className="w-full py-2.5 rounded-xl bg-white text-black font-semibold text-xs hover:bg-gray-200 transition-colors"
           >
-            Got It!
+            {tr('Got It!', 'Mengerti!')}
           </button>
         </div>
 

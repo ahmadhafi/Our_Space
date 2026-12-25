@@ -4,10 +4,12 @@ import { useAuth } from '../hooks/useAuth';
 import { apiGet, apiPost, apiDelete } from '../hooks/useApi';
 import { getMediaUrl } from '../utils/media';
 import { useUi } from './UiProvider';
+import { useLanguage } from '../i18n';
 
 export default function CommentSection({ postId, comments: initialComments, onCommentAdded, onCommentDeleted }) {
   const { user } = useAuth();
   const { toast, confirm } = useUi();
+  const { t, tr, locale } = useLanguage();
   const [comments, setComments] = useState(initialComments || []);
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -15,9 +17,9 @@ export default function CommentSection({ postId, comments: initialComments, onCo
 
   const handleDeleteComment = async (commentId) => {
     const ok = await confirm({
-      title: 'Delete comment?',
-      message: 'This comment will be removed.',
-      confirmText: 'Delete',
+      title: tr('Delete comment?', 'Hapus komentar?'),
+      message: tr('This comment will be removed.', 'Komentar ini akan dihapus.'),
+      confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
@@ -26,9 +28,9 @@ export default function CommentSection({ postId, comments: initialComments, onCo
       await apiDelete(`/api/posts/${postId}/comments/${commentId}`);
       setComments((prev) => prev.filter((c) => c.id !== commentId));
       if (onCommentDeleted) onCommentDeleted();
-      toast.success('Comment deleted');
+      toast.success(tr('Comment deleted', 'Komentar dihapus'));
     } catch (err) {
-      toast.error(err.message || 'Failed to delete comment');
+      toast.error(err.message || tr('Failed to delete comment', 'Gagal menghapus komentar'));
     }
   };
 
@@ -55,7 +57,7 @@ export default function CommentSection({ postId, comments: initialComments, onCo
       setText('');
       if (onCommentAdded) onCommentAdded();
     } catch (err) {
-      toast.error(err.message || 'Failed to add comment');
+      toast.error(err.message || tr('Failed to add comment', 'Gagal menambahkan komentar'));
     } finally {
       setLoading(false);
     }
@@ -66,11 +68,11 @@ export default function CommentSection({ postId, comments: initialComments, onCo
     const now = new Date();
     const diff = (now - date) / 1000;
 
-    if (diff < 60) return 'just now';
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
-    return date.toLocaleDateString();
+    if (diff < 60) return tr('just now', 'baru saja');
+    if (diff < 3600) return tr(`${Math.floor(diff / 60)}m ago`, `${Math.floor(diff / 60)} mnt lalu`);
+    if (diff < 86400) return tr(`${Math.floor(diff / 3600)}h ago`, `${Math.floor(diff / 3600)} jam lalu`);
+    if (diff < 604800) return tr(`${Math.floor(diff / 86400)}d ago`, `${Math.floor(diff / 86400)} hr lalu`);
+    return date.toLocaleDateString(locale);
   };
 
   return (
@@ -82,7 +84,7 @@ export default function CommentSection({ postId, comments: initialComments, onCo
             <div className="spinner !w-5 !h-5" />
           </div>
         ) : comments.length === 0 ? (
-          <p className="text-sm text-zinc-500 italic">No comments yet. Be the first!</p>
+          <p className="text-sm text-zinc-500 italic">{tr('No comments yet. Be the first!', 'Belum ada komentar. Jadilah yang pertama!')}</p>
         ) : (
           comments.map((comment) => {
             const canDelete = user?.id === comment.user_id || user?.is_admin;
@@ -118,8 +120,8 @@ export default function CommentSection({ postId, comments: initialComments, onCo
                         type="button"
                         onClick={() => handleDeleteComment(comment.id)}
                         className="text-zinc-500 hover:text-red-400 transition-colors p-1 rounded-full hover:bg-white/5 flex-shrink-0"
-                        title="Delete comment"
-                        aria-label="Delete comment"
+                        title={tr('Delete comment', 'Hapus komentar')}
+                        aria-label={tr('Delete comment', 'Hapus komentar')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -139,7 +141,7 @@ export default function CommentSection({ postId, comments: initialComments, onCo
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add a comment..."
+          placeholder={tr('Add a comment...', 'Tulis komentar...')}
           className="input-field text-sm py-2.5 flex-1"
           maxLength={1000}
         />
@@ -148,7 +150,7 @@ export default function CommentSection({ postId, comments: initialComments, onCo
           disabled={!text.trim() || loading}
           className="btn-primary text-sm px-5 py-2.5 disabled:opacity-50 flex-shrink-0"
         >
-          {loading ? '...' : 'Post'}
+          {loading ? '...' : tr('Post', 'Kirim')}
         </button>
       </form>
     </div>

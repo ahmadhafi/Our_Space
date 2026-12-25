@@ -17,22 +17,26 @@ import { useAuth } from '../hooks/useAuth';
 import { getMediaUrl } from '../utils/media';
 import { compressImage } from '../hooks/useImageCompress';
 import { useUi } from '../components/UiProvider';
+import { useLanguage } from '../i18n';
 import VoiceRecorder from '../components/VoiceRecorder';
 import useSWR, { useSWRConfig } from 'swr';
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥'];
 
-function formatPresence(partner) {
+function formatPresence(partner, tr, locale) {
   if (!partner) return '';
-  if (partner.is_typing) return 'typing...';
+  if (partner.is_typing) return tr('typing...', 'sedang mengetik...');
   if (!partner.last_seen) return `@${partner.username}`;
   const diffMs = Date.now() - new Date(partner.last_seen).getTime();
-  if (diffMs < 2 * 60 * 1000) return 'Online';
+  if (diffMs < 2 * 60 * 1000) return tr('Online', 'Aktif');
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 60) return `Last seen ${mins}m ago`;
+  if (mins < 60) return tr(`Last seen ${mins}m ago`, `Terakhir aktif ${mins} mnt lalu`);
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `Last seen ${hrs}h ago`;
-  return `Last seen ${new Date(partner.last_seen).toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+  if (hrs < 24) return tr(`Last seen ${hrs}h ago`, `Terakhir aktif ${hrs} jam lalu`);
+  return tr(
+    `Last seen ${new Date(partner.last_seen).toLocaleDateString(locale, { month: 'short', day: 'numeric' })}`,
+    `Terakhir aktif ${new Date(partner.last_seen).toLocaleDateString(locale, { month: 'short', day: 'numeric' })}`
+  );
 }
 
 export default function ChatRoom() {
@@ -40,6 +44,7 @@ export default function ChatRoom() {
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const { toast, confirm, openLightbox } = useUi();
+  const { t, tr, locale } = useLanguage();
   const { mutate: globalMutate } = useSWRConfig();
 
   const [otherUser, setOtherUser] = useState(null);
@@ -188,7 +193,7 @@ export default function ChatRoom() {
       setReplyTo(null);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
     } catch (err) {
-      toast.error(err.message || 'Failed to send message');
+      toast.error(err.message || tr('Failed to send message', 'Gagal mengirim pesan'));
     } finally {
       setSending(false);
     }
@@ -237,7 +242,7 @@ export default function ChatRoom() {
       setReplyTo(null);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
     } catch (err) {
-      toast.error(err.message || 'Failed to send media');
+      toast.error(err.message || tr('Failed to send media', 'Gagal mengirim media'));
     } finally {
       setSending(false);
     }
@@ -257,7 +262,7 @@ export default function ChatRoom() {
       setReplyTo(null);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
     } catch (err) {
-      toast.error(err.message || 'Failed to send voice message');
+      toast.error(err.message || tr('Failed to send voice message', 'Gagal mengirim pesan suara'));
     } finally {
       setSending(false);
     }
@@ -277,7 +282,7 @@ export default function ChatRoom() {
         false
       );
     } catch (err) {
-      toast.error(err.message || 'Failed to react');
+      toast.error(err.message || tr('Failed to react', 'Gagal memberi reaksi'));
     }
   };
 
@@ -285,19 +290,19 @@ export default function ChatRoom() {
     setSelectedMsgId(null);
     try {
       const res = await apiPatch(`/api/chat/messages/${messageId}/pin`, {});
-      toast.success(res.is_pinned ? 'Message pinned' : 'Message unpinned');
+      toast.success(res.is_pinned ? tr('Message pinned', 'Pesan disematkan') : tr('Message unpinned', 'Sematkan dilepas'));
       mutate();
     } catch (err) {
-      toast.error(err.message || 'Failed to pin message');
+      toast.error(err.message || tr('Failed to pin message', 'Gagal menyematkan pesan'));
     }
   };
 
   const handleUnsend = async (messageId) => {
     setSelectedMsgId(null);
     const ok = await confirm({
-      title: 'Unsend this message?',
-      message: 'This message will be removed for both of you.',
-      confirmText: 'Unsend',
+      title: tr('Unsend this message?', 'Tarik pesan ini?'),
+      message: tr('This message will be removed for both of you.', 'Pesan ini akan dihapus untuk kalian berdua.'),
+      confirmText: tr('Unsend', 'Tarik Pesan'),
       danger: true
     });
     if (!ok) return;
@@ -316,9 +321,9 @@ export default function ChatRoom() {
         }),
         false
       );
-      toast.success('Message unsent');
+      toast.success(tr('Message unsent', 'Pesan ditarik'));
     } catch (err) {
-      toast.error(err.message || 'Failed to unsend message');
+      toast.error(err.message || tr('Failed to unsend message', 'Gagal menarik pesan'));
     }
   };
 
@@ -333,22 +338,22 @@ export default function ChatRoom() {
 
   const formatTime = (dateStr) => {
     if (!dateStr) return '';
-    return new Date(dateStr).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    return new Date(dateStr).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
   };
 
   const getMessageDateDivider = (dateStr) => {
     if (!dateStr) return '';
     const date = new Date(dateStr);
     const now = new Date();
-    if (date.toDateString() === now.toDateString()) return 'Today';
+    if (date.toDateString() === now.toDateString()) return tr('Today', 'Hari Ini');
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
-    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    if (date.toDateString() === yesterday.toDateString()) return tr('Yesterday', 'Kemarin');
     const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
     if (diffDays < 7 && diffDays > 0) {
-      return date.toLocaleDateString(undefined, { weekday: 'long' });
+      return date.toLocaleDateString(locale, { weekday: 'long' });
     }
-    return date.toLocaleDateString(undefined, {
+    return date.toLocaleDateString(locale, {
       day: 'numeric',
       month: 'long',
       year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
@@ -367,7 +372,7 @@ export default function ChatRoom() {
               type="button"
               onClick={() => navigate(-1)}
               className="text-white min-w-[38px] min-h-[38px] flex items-center justify-center -ml-1 rounded-full hover:bg-white/10 active:scale-95 transition-all"
-              aria-label="Back"
+              aria-label={tr('Back', 'Kembali')}
             >
               <ChevronLeft className="w-6 h-6" />
             </button>
@@ -402,7 +407,7 @@ export default function ChatRoom() {
                     }`}
                     style={partnerInfo.is_typing ? { color: 'var(--color-accent)' } : undefined}
                   >
-                    {formatPresence(partnerInfo)}
+                    {formatPresence(partnerInfo, tr, locale)}
                   </p>
                 </div>
               </div>
@@ -421,7 +426,7 @@ export default function ChatRoom() {
             className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
               searchOpen ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-white hover:bg-white/10'
             }`}
-            aria-label="Search messages"
+            aria-label={tr('Search messages', 'Cari pesan')}
           >
             <Search className="w-4 h-4" />
           </button>
@@ -435,12 +440,14 @@ export default function ChatRoom() {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search messages in this chat..."
+              placeholder={tr('Search messages in this chat...', 'Cari pesan dalam obrolan ini...')}
               className="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none"
               autoFocus
             />
             {searchQuery && (
-              <span className="text-[11px] text-zinc-400 shrink-0">{messages.length} found</span>
+              <span className="text-[11px] text-zinc-400 shrink-0">
+                {tr(`${messages.length} found`, `${messages.length} ditemukan`)}
+              </span>
             )}
             {searchInput && (
               <button
@@ -471,15 +478,15 @@ export default function ChatRoom() {
             <Pin className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--color-accent)' }} />
             <div className="flex-1 min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                Pinned Message {pinnedMessages.length > 1 ? `(${(pinnedIdx % pinnedMessages.length) + 1}/${pinnedMessages.length})` : ''}
+                {tr('Pinned Message', 'Pesan Disematkan')} {pinnedMessages.length > 1 ? `(${(pinnedIdx % pinnedMessages.length) + 1}/${pinnedMessages.length})` : ''}
               </p>
               <p className="text-xs text-zinc-200 truncate">
                 {activePinned.text ||
                   (activePinned.media_type === 'image'
-                    ? '📷 Photo'
+                    ? tr('📷 Photo', '📷 Foto')
                     : activePinned.media_type === 'video'
-                    ? '🎥 Video'
-                    : '🎤 Voice Message')}
+                    ? tr('🎥 Video', '🎥 Video')
+                    : tr('🎤 Voice Message', '🎤 Pesan Suara'))}
               </p>
             </div>
           </div>
@@ -494,7 +501,7 @@ export default function ChatRoom() {
         >
           {searchQuery && messages.length === 0 && (
             <div className="text-center py-12 text-sm text-zinc-500">
-              No messages matching &ldquo;{searchQuery}&rdquo;
+              {tr(`No messages matching "${searchQuery}"`, `Tidak ada pesan yang cocok dengan "${searchQuery}"`)}
             </div>
           )}
 
@@ -565,7 +572,7 @@ export default function ChatRoom() {
                           inputRef.current?.focus();
                         }}
                         className="p-1.5 rounded-full hover:bg-white/10 text-zinc-300 hover:text-white"
-                        title="Reply"
+                        title={tr('Reply', 'Balas')}
                       >
                         <Reply className="w-4 h-4" />
                       </button>
@@ -575,7 +582,7 @@ export default function ChatRoom() {
                         className={`p-1.5 rounded-full hover:bg-white/10 ${
                           msg.is_pinned ? 'text-amber-400' : 'text-zinc-300 hover:text-white'
                         }`}
-                        title={msg.is_pinned ? 'Unpin' : 'Pin'}
+                        title={msg.is_pinned ? tr('Unpin', 'Lepas Sematan') : tr('Pin', 'Sematkan')}
                       >
                         <Pin className="w-4 h-4" />
                       </button>
@@ -584,7 +591,7 @@ export default function ChatRoom() {
                           type="button"
                           onClick={() => handleUnsend(msg.id)}
                           className="p-1.5 rounded-full hover:bg-red-500/15 text-red-400"
-                          title="Unsend"
+                          title={tr('Unsend', 'Tarik Pesan')}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -609,7 +616,7 @@ export default function ChatRoom() {
                   >
                     {isDeleted ? (
                       <div className="flex items-center gap-2 text-xs">
-                        <span>This message was unsent</span>
+                        <span>{tr('This message was unsent', 'Pesan ini telah ditarik')}</span>
                         <span className="text-[10px] opacity-60">{formatTime(msg.created_at)}</span>
                       </div>
                     ) : (
@@ -629,18 +636,18 @@ export default function ChatRoom() {
                           >
                             <p className="font-bold text-[10px] opacity-80">
                               {msg.reply_sender_id === currentUser?.id
-                                ? 'You'
-                                : partnerInfo?.display_name || partnerInfo?.username || 'Partner'}
+                                ? tr('You', 'Kamu')
+                                : partnerInfo?.display_name || partnerInfo?.username || tr('Partner', 'Pasangan')}
                             </p>
                             <p className="truncate">
                               {msg.reply_is_deleted
-                                ? 'Message unsent'
+                                ? tr('Message unsent', 'Pesan ditarik')
                                 : msg.reply_text ||
                                   (msg.reply_media_type === 'image'
-                                    ? '📷 Photo'
+                                    ? tr('📷 Photo', '📷 Foto')
                                     : msg.reply_media_type === 'video'
-                                    ? '🎥 Video'
-                                    : '🎤 Voice Message')}
+                                    ? tr('🎥 Video', '🎥 Video')
+                                    : tr('🎤 Voice Message', '🎤 Pesan Suara'))}
                             </p>
                           </div>
                         )}
@@ -649,7 +656,7 @@ export default function ChatRoom() {
                         {msg.reply_to_story_url && (
                           <div className="mb-2 flex flex-col w-48 rounded-xl overflow-hidden bg-black/20 border border-white/10">
                             <div className="p-1.5 text-[10px] font-bold opacity-75 uppercase tracking-wider text-center bg-black/40 text-white">
-                              {isMe ? 'Replied to their story' : 'Replied to your story'}
+                              {isMe ? tr('Replied to their story', 'Membalas cerita pasangan') : tr('Replied to your story', 'Membalas ceritamu')}
                             </div>
                             <div className="w-full aspect-[9/16] bg-black">
                               {msg.reply_to_story_type === 'video' ? (
@@ -727,7 +734,7 @@ export default function ChatRoom() {
                                 className={`font-bold tracking-tighter text-[11px] ${
                                   msg.is_read ? 'text-[#0284c7]' : 'text-black/40'
                                 }`}
-                                title={msg.is_read ? 'Read' : 'Sent'}
+                                title={msg.is_read ? tr('Read', 'Dibaca') : tr('Sent', 'Terkirim')}
                               >
                                 {msg.is_read ? '✔✔' : '✔'}
                               </span>
@@ -774,7 +781,7 @@ export default function ChatRoom() {
             type="button"
             onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })}
             className="absolute right-4 bottom-24 z-20 w-10 h-10 rounded-full bg-[#1C1C22] border border-white/15 text-white shadow-xl flex items-center justify-center hover:bg-white/15 transition-all"
-            aria-label="Scroll to latest message"
+            aria-label={tr('Scroll to latest message', 'Ke pesan terbaru')}
           >
             <ArrowDown className="w-4 h-4" />
           </button>
@@ -786,15 +793,18 @@ export default function ChatRoom() {
             <div className="flex items-center gap-2.5 min-w-0 border-l-2 pl-2.5" style={{ borderColor: 'var(--color-accent)' }}>
               <div className="min-w-0">
                 <p className="text-[11px] font-bold" style={{ color: 'var(--color-accent)' }}>
-                  Replying to {replyTo.sender_id === currentUser?.id ? 'yourself' : partnerInfo?.display_name || partnerInfo?.username}
+                  {tr(
+                    `Replying to ${replyTo.sender_id === currentUser?.id ? 'yourself' : partnerInfo?.display_name || partnerInfo?.username}`,
+                    `Membalas ${replyTo.sender_id === currentUser?.id ? 'diri sendiri' : partnerInfo?.display_name || partnerInfo?.username}`
+                  )}
                 </p>
                 <p className="text-xs text-zinc-300 truncate">
                   {replyTo.text ||
                     (replyTo.media_type === 'image'
-                      ? '📷 Photo'
+                      ? tr('📷 Photo', '📷 Foto')
                       : replyTo.media_type === 'video'
-                      ? '🎥 Video'
-                      : '🎤 Voice Message')}
+                      ? tr('🎥 Video', '🎥 Video')
+                      : tr('🎤 Voice Message', '🎤 Pesan Suara'))}
                 </p>
               </div>
             </div>
@@ -802,7 +812,7 @@ export default function ChatRoom() {
               type="button"
               onClick={() => setReplyTo(null)}
               className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10"
-              aria-label="Cancel reply"
+              aria-label={tr('Cancel reply', 'Batal membalas')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -830,7 +840,7 @@ export default function ChatRoom() {
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="p-3 text-zinc-400 hover:text-white rounded-full hover:bg-white/5 flex-shrink-0"
-                aria-label="Attach photo or video"
+                aria-label={tr('Attach photo or video', 'Lampirkan foto atau video')}
               >
                 <Paperclip className="w-5 h-5" />
               </button>
@@ -847,7 +857,7 @@ export default function ChatRoom() {
                 type="text"
                 value={inputText}
                 onChange={handleInputChange}
-                placeholder="Type a message..."
+                placeholder={tr('Type a message...', 'Tulis pesan...')}
                 className="flex-1 bg-[#1c1c22] text-zinc-100 text-base sm:text-sm border border-white/[0.08] rounded-full px-4 py-2.5 sm:py-3 focus:outline-none focus:border-white/25"
               />
 
@@ -857,7 +867,7 @@ export default function ChatRoom() {
                   disabled={sending}
                   className="p-3 text-[#09090b] rounded-full active:scale-95 transition-all flex-shrink-0 disabled:opacity-50"
                   style={{ background: 'var(--color-accent)' }}
-                  aria-label="Send message"
+                  aria-label={tr('Send message', 'Kirim pesan')}
                 >
                   <Send className="w-5 h-5" />
                 </button>
@@ -867,7 +877,7 @@ export default function ChatRoom() {
                   onClick={() => setIsRecording(true)}
                   className="p-3 rounded-full hover:bg-white/[0.08] active:scale-95 transition-all flex-shrink-0"
                   style={{ color: 'var(--color-accent)' }}
-                  aria-label="Record voice message"
+                  aria-label={tr('Record voice message', 'Rekam pesan suara')}
                 >
                   <Mic className="w-5 h-5" />
                 </button>
@@ -885,9 +895,9 @@ export default function ChatRoom() {
                 onClick={closePendingMedia}
                 className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
-              <span className="text-xs font-semibold text-zinc-400">Preview</span>
+              <span className="text-xs font-semibold text-zinc-400">{tr('Preview', 'Pratinjau')}</span>
               <div className="w-14" />
             </div>
 
@@ -916,7 +926,7 @@ export default function ChatRoom() {
                 type="text"
                 value={pendingMedia.caption}
                 onChange={(e) => setPendingMedia((prev) => ({ ...prev, caption: e.target.value }))}
-                placeholder="Add a caption... (optional)"
+                placeholder={tr('Add a caption... (optional)', 'Tambahkan keterangan... (opsional)')}
                 className="flex-1 bg-[#1c1c22] text-white text-base sm:text-sm border border-white/10 rounded-full px-4 py-2.5 focus:outline-none"
               />
               <button
@@ -925,7 +935,7 @@ export default function ChatRoom() {
                 className="btn-primary px-5 py-2.5 rounded-full text-sm font-bold flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
-                {sending ? 'Sending...' : 'Send'}
+                {sending ? tr('Sending...', 'Mengirim...') : t('story.send')}
               </button>
             </form>
           </div>

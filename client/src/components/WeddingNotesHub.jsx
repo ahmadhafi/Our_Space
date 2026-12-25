@@ -22,40 +22,26 @@ import {
 import { apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { getMediaUrl } from '../utils/media';
 import { useUi } from './UiProvider';
-
-const NOTE_TYPES = [
-  { id: 'meeting', label: 'Meeting (MoM)' },
-  { id: 'agreement', label: 'Agreement' },
-  { id: 'idea', label: 'Idea / Draft' }
-];
-
-const PHASES = [
-  { id: 'lamaran', label: 'Lamaran' },
-  { id: 'wedding', label: 'Wedding' },
-  { id: 'general', label: 'General' }
-];
+import { useLanguage } from '../i18n';
 
 const CATEGORIES = ['Family', 'Vendor', 'Finance', 'Ceremony', 'Living', 'Future', 'General'];
 
-const TYPE_BADGES = {
-  meeting: { label: 'Meeting MoM', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-  agreement: { label: 'Agreement', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  idea: { label: 'Idea', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' }
-};
-
-function buildWhatsappMom(note) {
+function buildWhatsappMom(note, tr) {
   const lines = [];
-  const header = note.note_type === 'meeting' ? '📋 *HASIL MEETING (MoM)*' : '📝 *CATATAN WEDDING*';
+  const header =
+    note.note_type === 'meeting'
+      ? tr('📋 *MEETING MINUTES (MoM)*', '📋 *HASIL RAPAT (NOTULEN)*')
+      : tr('📝 *WEDDING NOTES*', '📝 *CATATAN PERNIKAHAN*');
   lines.push(header);
   lines.push(`*${note.topic}*`);
-  if (note.meeting_date) lines.push(`📅 Tanggal: ${note.meeting_date}`);
-  if (note.location) lines.push(`📍 Lokasi: ${note.location}`);
-  if (note.attendees) lines.push(`👥 Peserta: ${note.attendees}`);
-  if (note.vendor_name) lines.push(`🏪 Vendor: ${note.vendor_name}`);
+  if (note.meeting_date) lines.push(tr('📅 Date: {val}', '📅 Tanggal: {val}', { val: note.meeting_date }));
+  if (note.location) lines.push(tr('📍 Location: {val}', '📍 Lokasi: {val}', { val: note.location }));
+  if (note.attendees) lines.push(tr('👥 Attendees: {val}', '👥 Peserta: {val}', { val: note.attendees }));
+  if (note.vendor_name) lines.push(tr('🏪 Vendor: {val}', '🏪 Vendor: {val}', { val: note.vendor_name }));
 
   if (note.decisions && note.decisions.trim()) {
     lines.push('');
-    lines.push('✅ *Keputusan Rapat:*');
+    lines.push(tr('✅ *Final Decisions:*', '✅ *Keputusan Rapat:*'));
     note.decisions.split(/\r?\n/).filter((l) => l.trim()).forEach((l) => {
       lines.push(`• ${l.replace(/^[-•*]\s*/, '').trim()}`);
     });
@@ -64,23 +50,23 @@ function buildWhatsappMom(note) {
   const actions = Array.isArray(note.action_items) ? note.action_items : [];
   if (actions.length > 0) {
     lines.push('');
-    lines.push('📌 *Action Items (Follow Up):*');
+    lines.push(tr('📌 *Action Items (Follow-Up):*', '📌 *Tindak Lanjut:*'));
     actions.forEach((a) => {
       const check = a.done ? '[✓]' : '[ ]';
       const who = a.assigned_to && a.assigned_to !== 'together' ? ` (${a.assigned_to})` : '';
-      const due = a.due_date ? ` · due ${a.due_date}` : '';
+      const due = a.due_date ? tr(' · due {date}', ' · tenggat {date}', { date: a.due_date }) : '';
       lines.push(`${check} ${a.text}${who}${due}`);
     });
   }
 
   if (note.content && note.content.trim()) {
     lines.push('');
-    lines.push('🗒️ *Catatan Diskusi:*');
+    lines.push(tr('🗒️ *Discussion Notes:*', '🗒️ *Catatan Diskusi:*'));
     lines.push(note.content.trim());
   }
 
   lines.push('');
-  lines.push('_Dicatat di Our Space_');
+  lines.push(tr('_Recorded in Our Space_', '_Dicatat di Our Space_'));
   return lines.join('\n');
 }
 
@@ -103,6 +89,42 @@ const emptyForm = () => ({
 
 export default function WeddingNotesHub({ notes = [], vendors = [], users = [], onRefresh, onCelebrate }) {
   const { toast, confirm, openLightbox } = useUi();
+  const { tr } = useLanguage();
+
+  const noteTypes = [
+    { id: 'meeting', label: tr('Meeting (MoM)', 'Rapat (Notulen)') },
+    { id: 'agreement', label: tr('Agreement', 'Kesepakatan') },
+    { id: 'idea', label: tr('Idea / Draft', 'Ide / Draf') }
+  ];
+
+  const phases = [
+    { id: 'lamaran', label: tr('Engagement', 'Lamaran') },
+    { id: 'wedding', label: tr('Wedding', 'Pernikahan') },
+    { id: 'general', label: tr('General', 'Umum') }
+  ];
+
+  const categoryLabels = {
+    Family: tr('Family', 'Keluarga'),
+    Vendor: tr('Vendor', 'Vendor'),
+    Finance: tr('Finance', 'Keuangan'),
+    Ceremony: tr('Ceremony', 'Prosesi'),
+    Living: tr('Living', 'Tempat Tinggal'),
+    Future: tr('Future', 'Masa Depan'),
+    General: tr('General', 'Umum')
+  };
+
+  const phaseLabels = {
+    lamaran: tr('Engagement', 'Lamaran'),
+    wedding: tr('Wedding', 'Pernikahan'),
+    general: tr('General', 'Umum')
+  };
+
+  const typeBadges = {
+    meeting: { label: tr('Meeting MoM', 'Notulen Rapat'), cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+    agreement: { label: tr('Agreement', 'Kesepakatan'), cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+    idea: { label: tr('Idea', 'Ide'), cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' }
+  };
+
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'meeting' | 'agreement' | 'idea'
   const [phaseFilter, setPhaseFilter] = useState('all'); // 'all' | 'lamaran' | 'wedding'
@@ -202,9 +224,19 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
       }));
       setShowAiBox(false);
       setRawAiText('');
-      toast.success(res.aiPowered ? 'AI extracted Summary, Decisions & Action Items!' : 'Extracted key points & action items!');
+      toast.success(
+        res.aiPowered
+          ? tr(
+              'AI extracted Summary, Decisions & Action Items!',
+              'AI berhasil merangkum Ringkasan, Keputusan & Tindak Lanjut!'
+            )
+          : tr(
+              'Extracted key points & action items!',
+              'Poin penting & tindak lanjut berhasil diekstrak!'
+            )
+      );
     } catch (err) {
-      toast.error(err.message || 'Could not summarize notes');
+      toast.error(err.message || tr('Could not summarize notes', 'Gagal merangkum catatan'));
     } finally {
       setSummarizing(false);
     }
@@ -260,16 +292,20 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
 
       if (form.id) {
         await apiPut(`/api/wedding/notes/${form.id}`, payload);
-        toast.success('Saved changes');
+        toast.success(tr('Saved changes', 'Perubahan disimpan'));
       } else {
         await apiPost('/api/wedding/notes', payload);
-        toast.success(form.note_type === 'meeting' ? 'Meeting Minutes saved!' : 'Note saved!');
+        toast.success(
+          form.note_type === 'meeting'
+            ? tr('Meeting Minutes saved!', 'Notulen rapat disimpan!')
+            : tr('Note saved!', 'Catatan disimpan!')
+        );
         if (onCelebrate) onCelebrate();
       }
       setModalOpen(false);
       await onRefresh();
     } catch (err) {
-      toast.error(err.message || 'Failed to save');
+      toast.error(err.message || tr('Failed to save', 'Gagal menyimpan'));
     } finally {
       setSaving(false);
     }
@@ -286,12 +322,17 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
 
   const handleCopyWhatsApp = async (note) => {
     try {
-      await navigator.clipboard.writeText(buildWhatsappMom(note));
+      await navigator.clipboard.writeText(buildWhatsappMom(note, tr));
       setCopiedId(note.id);
-      toast.success('Copied formatted MoM — ready to paste in WhatsApp!');
+      toast.success(
+        tr(
+          'Copied formatted MoM — ready to paste in WhatsApp!',
+          'Notulen rapi disalin — siap tempel ke WhatsApp!'
+        )
+      );
       setTimeout(() => setCopiedId(null), 2200);
     } catch {
-      toast.error('Could not copy to clipboard');
+      toast.error(tr('Could not copy to clipboard', 'Gagal menyalin ke papan klip'));
     }
   };
 
@@ -312,11 +353,11 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
     setSyncingActionKey(key);
     try {
       await apiPost(`/api/wedding/notes/${note.id}/sync-action`, { action_id: action.id });
-      toast.success('Added to Wedding Checklist!');
+      toast.success(tr('Added to Wedding Checklist!', 'Ditambahkan ke Daftar Tugas Pernikahan!'));
       if (onCelebrate) onCelebrate();
       await onRefresh();
     } catch (err) {
-      toast.error(err.message || 'Could not sync to checklist');
+      toast.error(err.message || tr('Could not sync to checklist', 'Gagal menyinkronkan ke daftar tugas'));
     } finally {
       setSyncingActionKey(null);
     }
@@ -338,10 +379,10 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
       const fd = new FormData();
       fd.append('file', file);
       await apiPost(`/api/wedding/notes/${noteId}/attachments`, fd);
-      toast.success(`Attached "${file.name}"`);
+      toast.success(tr('Attached "{name}"', '"{name}" dilampirkan', { name: file.name }));
       await onRefresh();
     } catch (err) {
-      toast.error(err.message || 'Upload failed');
+      toast.error(err.message || tr('Upload failed', 'Gagal mengunggah'));
     } finally {
       setUploadingNoteId(null);
     }
@@ -350,7 +391,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
   const handleDeleteAttachment = async (noteId, url) => {
     try {
       await apiDelete(`/api/wedding/notes/${noteId}/attachments?url=${encodeURIComponent(url)}`);
-      toast.success('Attachment removed');
+      toast.success(tr('Attachment removed', 'Lampiran dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -359,15 +400,18 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
 
   const handleDeleteNote = async (note) => {
     const ok = await confirm({
-      title: `Delete "${note.topic}"?`,
-      message: 'This note/meeting and its attachments will be permanently removed.',
-      confirmText: 'Delete',
+      title: tr('Delete "{topic}"?', 'Hapus "{topic}"?', { topic: note.topic }),
+      message: tr(
+        'This note/meeting and its attachments will be permanently removed.',
+        'Catatan/rapat ini beserta lampirannya akan dihapus permanen.'
+      ),
+      confirmText: tr('Delete', 'Hapus'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/notes/${note.id}`);
-      toast.success('Deleted');
+      toast.success(tr('Deleted', 'Dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -378,7 +422,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
     setSeeding(true);
     try {
       await apiPost('/api/wedding/notes/seed-defaults', {});
-      toast.success('Loaded 5 starter pre-marriage topics!');
+      toast.success(tr('Loaded 5 starter pre-marriage topics!', '5 topik awal pra-nikah berhasil dimuat!'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -404,9 +448,17 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
       <div className="app-card p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <h3 className="text-base font-bold text-white">Notes & Meeting Hub</h3>
+            <h3 className="text-base font-bold text-white">{tr('Notes & Meeting Hub', 'Pusat Catatan & Rapat')}</h3>
             <p className="text-[11px] text-zinc-400">
-              {meetingCount} meeting{meetingCount === 1 ? '' : 's'} (MoM) · {notes.length} total saved securely
+              {tr(
+                '{meetings} {meetingWord} (MoM) · {total} total saved securely',
+                '{meetings} notulen rapat · {total} total tersimpan aman',
+                {
+                  meetings: meetingCount,
+                  meetingWord: meetingCount === 1 ? 'meeting' : 'meetings',
+                  total: notes.length
+                }
+              )}
             </p>
           </div>
 
@@ -417,7 +469,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
               className="btn-primary text-xs py-2 px-3.5"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>New Meeting / Note</span>
+              <span>{tr('New Meeting / Note', 'Rapat / Catatan Baru')}</span>
             </button>
           </div>
         </div>
@@ -429,7 +481,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search meetings, decisions, vendors, attendees..."
+            placeholder={tr('Search meetings, decisions, vendors, attendees...', 'Cari rapat, keputusan, vendor, peserta...')}
             className="input-field pl-10 text-xs sm:text-sm py-2.5"
           />
         </div>
@@ -438,10 +490,10 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
             {[
-              { id: 'all', label: 'All' },
-              { id: 'meeting', label: 'Meetings (MoM)' },
-              { id: 'agreement', label: 'Agreements' },
-              { id: 'idea', label: 'Ideas' }
+              { id: 'all', label: tr('All', 'Semua') },
+              { id: 'meeting', label: tr('Meetings (MoM)', 'Rapat (Notulen)') },
+              { id: 'agreement', label: tr('Agreements', 'Kesepakatan') },
+              { id: 'idea', label: tr('Ideas', 'Ide') }
             ].map((t) => (
               <button
                 key={t.id}
@@ -456,9 +508,9 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
 
           <div className="flex items-center gap-1.5">
             {[
-              { id: 'all', label: 'All Phases' },
-              { id: 'lamaran', label: 'Lamaran' },
-              { id: 'wedding', label: 'Wedding' }
+              { id: 'all', label: tr('All Phases', 'Semua Tahap') },
+              { id: 'lamaran', label: tr('Engagement', 'Lamaran') },
+              { id: 'wedding', label: tr('Wedding', 'Pernikahan') }
             ].map((p) => (
               <button
                 key={p.id}
@@ -488,16 +540,21 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
           </div>
           <div className="space-y-1">
             <h3 className="font-bold text-base text-white">
-              {notes.length === 0 ? 'Your Wedding Workspace Starts Here' : 'No matching meetings or notes'}
+              {notes.length === 0
+                ? tr('Your Wedding Workspace Starts Here', 'Ruang Kerja Pernikahan Kalian Dimulai di Sini')
+                : tr('No matching meetings or notes', 'Tidak ada rapat atau catatan yang cocok')}
             </h3>
             <p className="text-xs text-zinc-400 max-w-sm mx-auto leading-relaxed">
-              Record family & vendor Meeting Minutes (MoM), lock in final decisions, attach venue photos or pricelists, and turn follow-ups into Checklist tasks in 1 tap.
+              {tr(
+                'Record family & vendor Meeting Minutes (MoM), lock in final decisions, attach venue photos or pricelists, and turn follow-ups into Checklist tasks in 1 tap.',
+                'Catat notulen rapat keluarga & vendor, kunci keputusan final, lampirkan foto lokasi atau daftar harga, dan ubah tindak lanjut jadi Daftar Tugas dalam 1 ketukan.'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2 pt-1">
             <button type="button" onClick={() => openCreateModal('meeting')} className="btn-primary text-xs">
               <Plus className="w-3.5 h-3.5" />
-              <span>Record First Meeting</span>
+              <span>{tr('Record First Meeting', 'Catat Rapat Pertama')}</span>
             </button>
             {notes.length === 0 && (
               <button
@@ -507,7 +564,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                 className="btn-secondary text-xs"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{seeding ? 'Loading...' : 'Load 5 Couple Topics'}</span>
+                <span>{seeding ? tr('Loading...', 'Memuat...') : tr('Load 5 Couple Topics', 'Muat 5 Topik Pasangan')}</span>
               </button>
             )}
           </div>
@@ -516,7 +573,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
         /* Notes & Meeting Cards List */
         <div className="space-y-3.5">
           {filteredNotes.map((note) => {
-            const typeInfo = TYPE_BADGES[note.note_type || 'agreement'] || TYPE_BADGES.agreement;
+            const typeInfo = typeBadges[note.note_type || 'agreement'] || typeBadges.agreement;
             const decisionLines = (note.decisions || '')
               .split(/\r?\n/)
               .map((l) => l.replace(/^[-•*]\s*/, '').trim())
@@ -538,15 +595,15 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                       {note.is_pinned && (
                         <span className="badge text-[10px] inline-flex items-center gap-1">
                           <Pin className="w-2.5 h-2.5" />
-                          Pinned
+                          {tr('Pinned', 'Disematkan')}
                         </span>
                       )}
                       <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${typeInfo.cls}`}>
                         {typeInfo.label}
                       </span>
                       {note.event_phase && note.event_phase !== 'general' && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-300 capitalize">
-                          {note.event_phase}
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-300">
+                          {phaseLabels[note.event_phase] || note.event_phase}
                         </span>
                       )}
                       {note.vendor_name && (
@@ -567,8 +624,8 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                       type="button"
                       onClick={() => handleCopyWhatsApp(note)}
                       className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/10 text-zinc-300 hover:text-white transition-colors"
-                      title="Copy formatted MoM for WhatsApp"
-                      aria-label="Copy MoM"
+                      title={tr('Copy formatted MoM for WhatsApp', 'Salin notulen rapi untuk WhatsApp')}
+                      aria-label={tr('Copy MoM', 'Salin Notulen')}
                     >
                       {copiedId === note.id ? (
                         <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -584,8 +641,8 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                           ? 'bg-white/10 text-white'
                           : 'bg-white/[0.04] hover:bg-white/10 text-zinc-400 hover:text-white'
                       }`}
-                      title={note.is_pinned ? 'Unpin' : 'Pin to top'}
-                      aria-label="Toggle pin"
+                      title={note.is_pinned ? tr('Unpin', 'Lepas sematan') : tr('Pin to top', 'Sematkan di atas')}
+                      aria-label={tr('Toggle pin', 'Ubah sematan')}
                     >
                       <Pin className="w-3.5 h-3.5" />
                     </button>
@@ -593,8 +650,8 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                       type="button"
                       onClick={() => openEditModal(note)}
                       className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
-                      title="Edit"
-                      aria-label="Edit note"
+                      title={tr('Edit', 'Ubah')}
+                      aria-label={tr('Edit note', 'Ubah catatan')}
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -602,8 +659,8 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                       type="button"
                       onClick={() => handleDeleteNote(note)}
                       className="p-2 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 transition-colors"
-                      title="Delete"
-                      aria-label="Delete note"
+                      title={tr('Delete', 'Hapus')}
+                      aria-label={tr('Delete note', 'Hapus catatan')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -634,7 +691,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                   </div>
                 )}
 
-                {/* Final Decisions Box (Keputusan Rapat) */}
+                {/* Final Decisions Box */}
                 {decisionLines.length > 0 && (
                   <div
                     className="p-3.5 rounded-2xl border space-y-1.5"
@@ -647,7 +704,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                       className="text-[10px] uppercase tracking-wider font-bold"
                       style={{ color: 'var(--color-accent)' }}
                     >
-                      Final Decisions (Keputusan Rapat)
+                      {tr('Final Decisions', 'Keputusan Rapat')}
                     </p>
                     <ul className="space-y-1 text-xs text-zinc-100">
                       {decisionLines.map((line, i) => (
@@ -672,7 +729,10 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                   <div className="space-y-2 pt-2 border-t border-white/[0.06]">
                     <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 flex items-center gap-1.5">
                       <ListChecks className="w-3.5 h-3.5" />
-                      Action Items ({actions.filter((a) => a.done).length}/{actions.length})
+                      {tr('Action Items ({done}/{total})', 'Tindak Lanjut ({done}/{total})', {
+                        done: actions.filter((a) => a.done).length,
+                        total: actions.length
+                      })}
                     </p>
                     <div className="space-y-1.5">
                       {actions.map((act) => {
@@ -702,8 +762,8 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                                 </p>
                                 {(act.assigned_to !== 'together' || act.due_date) && (
                                   <p className="text-[10px] text-zinc-500">
-                                    {act.assigned_to !== 'together' ? act.assigned_to : 'Together'}
-                                    {act.due_date ? ` · Due ${act.due_date}` : ''}
+                                    {act.assigned_to !== 'together' ? act.assigned_to : tr('Together', 'Berdua')}
+                                    {act.due_date ? tr(' · Due {date}', ' · Tenggat {date}', { date: act.due_date }) : ''}
                                   </p>
                                 )}
                               </div>
@@ -711,7 +771,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
 
                             {act.synced_task_id ? (
                               <span className="text-[10px] px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-medium shrink-0">
-                                ✓ In Checklist
+                                {tr('✓ In Checklist', '✓ Di Daftar Tugas')}
                               </span>
                             ) : (
                               <button
@@ -720,7 +780,9 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                                 onClick={() => handleSyncActionToChecklist(note, act)}
                                 className="text-[10px] px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/[0.08] font-medium shrink-0 transition-colors"
                               >
-                                {syncingActionKey === syncKey ? 'Adding...' : '+ Checklist'}
+                                {syncingActionKey === syncKey
+                                  ? tr('Adding...', 'Menambahkan...')
+                                  : tr('+ Checklist', '+ Daftar Tugas')}
                               </button>
                             )}
                           </div>
@@ -735,7 +797,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 flex items-center gap-1">
                       <Paperclip className="w-3 h-3" />
-                      Attachments ({attachments.length})
+                      {tr('Attachments ({count})', 'Lampiran ({count})', { count: attachments.length })}
                     </span>
                     <button
                       type="button"
@@ -744,7 +806,11 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                       className="text-[11px] text-zinc-300 hover:text-white inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/10 transition-colors"
                     >
                       <Upload className="w-3 h-3" />
-                      <span>{uploadingNoteId === note.id ? 'Uploading...' : 'Attach Photo / PDF'}</span>
+                      <span>
+                        {uploadingNoteId === note.id
+                          ? tr('Uploading...', 'Mengunggah...')
+                          : tr('Attach Photo / PDF', 'Lampirkan Foto / PDF')}
+                      </span>
                     </button>
                   </div>
 
@@ -781,7 +847,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                               type="button"
                               onClick={() => handleDeleteAttachment(note.id, att.url)}
                               className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/75 text-zinc-300 hover:text-rose-400 flex items-center justify-center opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-                              aria-label="Remove attachment"
+                              aria-label={tr('Remove attachment', 'Hapus lampiran')}
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -808,13 +874,15 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
               {/* Modal Header */}
               <div className="shrink-0 px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-2 bg-[#141219]">
                 <h3 className="font-bold text-sm sm:text-base text-white">
-                  {form.id ? 'Edit Meeting / Note' : 'New Meeting Minutes (MoM) or Note'}
+                  {form.id
+                    ? tr('Edit Meeting / Note', 'Ubah Rapat / Catatan')
+                    : tr('New Meeting Minutes (MoM) or Note', 'Notulen Rapat atau Catatan Baru')}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
                   className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white"
-                  aria-label="Close modal"
+                  aria-label={tr('Close modal', 'Tutup jendela')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -833,14 +901,16 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--color-accent)' }} />
-                      <span className="text-xs font-semibold text-white">AI Meeting Summarizer</span>
+                      <span className="text-xs font-semibold text-white">
+                        {tr('AI Meeting Summarizer', 'Perangkum Rapat AI')}
+                      </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowAiBox((v) => !v)}
                       className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white shrink-0"
                     >
-                      {showAiBox ? 'Hide' : 'Paste Raw Notes'}
+                      {showAiBox ? tr('Hide', 'Sembunyikan') : tr('Paste Raw Notes', 'Tempel Catatan Mentah')}
                     </button>
                   </div>
 
@@ -850,7 +920,10 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                         value={rawAiText}
                         onChange={(e) => setRawAiText(e.target.value)}
                         rows={4}
-                        placeholder="Paste messy WhatsApp chat or rough meeting notes here... Gemini will auto-extract Title, Summary, Final Decisions & Action Items!"
+                        placeholder={tr(
+                          'Paste messy WhatsApp chat or rough meeting notes here... Gemini will auto-extract Title, Summary, Final Decisions & Action Items!',
+                          'Tempel obrolan WhatsApp atau catatan rapat mentah di sini... Gemini akan otomatis merangkum Judul, Ringkasan, Keputusan Rapat & Tindak Lanjut!'
+                        )}
                         className="input-field text-xs resize-none"
                       />
                       <button
@@ -860,7 +933,11 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                         className="btn-primary w-full text-xs py-2"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>{summarizing ? 'Summarizing with Gemini...' : 'Auto-Fill Summary & Decisions'}</span>
+                        <span>
+                          {summarizing
+                            ? tr('Summarizing with Gemini...', 'Merangkum dengan Gemini...')
+                            : tr('Auto-Fill Summary & Decisions', 'Isi Otomatis Ringkasan & Keputusan')}
+                        </span>
                       </button>
                     </div>
                   )}
@@ -868,7 +945,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
 
                 {/* Type Selector */}
                 <div className="grid grid-cols-3 gap-1.5 bg-white/[0.04] p-1 rounded-xl border border-white/[0.07]">
-                  {NOTE_TYPES.map((t) => {
+                  {noteTypes.map((t) => {
                     const active = form.note_type === t.id;
                     return (
                       <button
@@ -888,15 +965,17 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
 
                 {/* Topic */}
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-zinc-400">Title / Topic *</label>
+                  <label className="text-[11px] font-medium text-zinc-400">
+                    {tr('Title / Topic *', 'Judul / Topik *')}
+                  </label>
                   <input
                     type="text"
                     value={form.topic}
                     onChange={(e) => setForm({ ...form, topic: e.target.value })}
                     placeholder={
                       form.note_type === 'meeting'
-                        ? 'e.g. Pertemuan 2 Keluarga — Bahas Tanggal Lamaran'
-                        : 'e.g. Konsep Acara & Daftar Lagu'
+                        ? tr('e.g. Family Meeting — Engagement Date & Budget', 'cth. Pertemuan 2 Keluarga — Bahas Tanggal Lamaran')
+                        : tr('e.g. Event Concept & Song Playlist', 'cth. Konsep Acara & Daftar Lagu')
                     }
                     className="input-field text-sm"
                     required
@@ -906,37 +985,39 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                 {/* Phase + Category + Vendor */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-zinc-400">Phase</label>
+                    <label className="text-[11px] font-medium text-zinc-400">{tr('Phase', 'Tahap')}</label>
                     <select
                       value={form.event_phase}
                       onChange={(e) => setForm({ ...form, event_phase: e.target.value })}
                       className="input-field text-xs"
                     >
-                      {PHASES.map((p) => (
+                      {phases.map((p) => (
                         <option key={p.id} value={p.id}>{p.label}</option>
                       ))}
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-zinc-400">Category</label>
+                    <label className="text-[11px] font-medium text-zinc-400">{tr('Category', 'Kategori')}</label>
                     <select
                       value={form.category}
                       onChange={(e) => setForm({ ...form, category: e.target.value })}
                       className="input-field text-xs"
                     >
                       {CATEGORIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
+                        <option key={c} value={c}>{categoryLabels[c] || c}</option>
                       ))}
                     </select>
                   </div>
                   <div className="space-y-1 col-span-2 sm:col-span-1">
-                    <label className="text-[11px] font-medium text-zinc-400">Linked Vendor</label>
+                    <label className="text-[11px] font-medium text-zinc-400">
+                      {tr('Linked Vendor', 'Vendor Terkait')}
+                    </label>
                     <select
                       value={form.vendor_id}
                       onChange={(e) => setForm({ ...form, vendor_id: e.target.value })}
                       className="input-field text-xs"
                     >
-                      <option value="">None</option>
+                      <option value="">{tr('None', 'Tidak ada')}</option>
                       {vendors.map((v) => (
                         <option key={v.id} value={v.id}>{v.name}</option>
                       ))}
@@ -948,7 +1029,9 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                 {form.note_type === 'meeting' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="space-y-1">
-                      <label className="text-[11px] font-medium text-zinc-400">Meeting Date</label>
+                      <label className="text-[11px] font-medium text-zinc-400">
+                        {tr('Meeting Date', 'Tanggal Rapat')}
+                      </label>
                       <input
                         type="date"
                         value={form.meeting_date}
@@ -957,22 +1040,27 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] font-medium text-zinc-400">Location / Zoom Link</label>
+                      <label className="text-[11px] font-medium text-zinc-400">
+                        {tr('Location / Zoom Link', 'Lokasi / Tautan Rapat')}
+                      </label>
                       <input
                         type="text"
                         value={form.location}
                         onChange={(e) => setForm({ ...form, location: e.target.value })}
-                        placeholder="e.g. Rumah Lila / Cafe / Google Meet"
+                        placeholder={tr('e.g. Family Home / Cafe / Google Meet', 'cth. Rumah Lila / Kafe / Google Meet')}
                         className="input-field text-xs"
                       />
                     </div>
                     <div className="space-y-1 sm:col-span-2">
-                      <label className="text-[11px] font-medium text-zinc-400">Attendees</label>
+                      <label className="text-[11px] font-medium text-zinc-400">{tr('Attendees', 'Peserta')}</label>
                       <input
                         type="text"
                         value={form.attendees}
                         onChange={(e) => setForm({ ...form, attendees: e.target.value })}
-                        placeholder="e.g. Hafi, Lila, Orang Tua Hafi, Orang Tua Lila, WO"
+                        placeholder={tr(
+                          'e.g. Hafi, Lila, Both Parents, Wedding Organizer',
+                          'cth. Hafi, Lila, Orang Tua Hafi, Orang Tua Lila, WO'
+                        )}
                         className="input-field text-xs"
                       />
                     </div>
@@ -982,25 +1070,33 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                 {/* Final Decisions */}
                 <div className="space-y-1">
                   <label className="text-[11px] font-medium text-zinc-400">
-                    Final Decisions / Keputusan Rapat (one per line)
+                    {tr('Final Decisions (one per line)', 'Keputusan Rapat (satu per baris)')}
                   </label>
                   <textarea
                     value={form.decisions}
                     onChange={(e) => setForm({ ...form, decisions: e.target.value })}
                     rows={3}
-                    placeholder={'e.g.\nLamaran disepakati tanggal 15 Juni 2027\nBudget catering maksimal Rp 25 juta'}
+                    placeholder={tr(
+                      'e.g.\nEngagement date set for June 15, 2027\nMaximum catering budget IDR 25 million',
+                      'cth.\nLamaran disepakati tanggal 15 Juni 2027\nAnggaran katering maksimal Rp 25 juta'
+                    )}
                     className="input-field text-xs resize-none"
                   />
                 </div>
 
                 {/* Discussion Notes */}
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-zinc-400">Discussion Notes / Details</label>
+                  <label className="text-[11px] font-medium text-zinc-400">
+                    {tr('Discussion Notes / Details', 'Catatan Diskusi / Detail')}
+                  </label>
                   <textarea
                     value={form.content}
                     onChange={(e) => setForm({ ...form, content: e.target.value })}
                     rows={4}
-                    placeholder="Write full meeting discussion, vendor quotes, or thoughts..."
+                    placeholder={tr(
+                      'Write full meeting discussion, vendor quotes, or thoughts...',
+                      'Tulis detail diskusi rapat, penawaran vendor, atau ide...'
+                    )}
                     className="input-field text-xs resize-none"
                   />
                 </div>
@@ -1008,7 +1104,10 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                 {/* Action Items Builder */}
                 <div className="space-y-2 pt-2 border-t border-white/[0.08]">
                   <label className="text-[11px] font-semibold text-zinc-300 block">
-                    Action Items (can be 1-tap synced to Wedding Checklist)
+                    {tr(
+                      'Action Items (can be 1-tap synced to Wedding Checklist)',
+                      'Tindak Lanjut (bisa disinkronkan 1 ketuk ke Daftar Tugas)'
+                    )}
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
@@ -1021,7 +1120,10 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                           addDraftActionItem();
                         }
                       }}
-                      placeholder="e.g. Hubungi vendor dekor untuk minta pricelist"
+                      placeholder={tr(
+                        'e.g. Contact decor vendor for price list',
+                        'cth. Hubungi vendor dekor untuk minta daftar harga'
+                      )}
                       className="input-field text-xs flex-1"
                     />
                     <div className="flex gap-1.5">
@@ -1030,7 +1132,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                         onChange={(e) => setNewActionAssignee(e.target.value)}
                         className="input-field text-xs w-28"
                       >
-                        <option value="together">Together</option>
+                        <option value="together">{tr('Together', 'Berdua')}</option>
                         {users.map((u) => (
                           <option key={u.id} value={u.display_name || u.username}>
                             {u.display_name || u.username}
@@ -1048,7 +1150,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                         onClick={addDraftActionItem}
                         className="btn-secondary text-xs px-3 shrink-0"
                       >
-                        Add
+                        {tr('Add', 'Tambah')}
                       </button>
                     </div>
                   </div>
@@ -1062,7 +1164,9 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                         >
                           <span className="truncate text-zinc-200">
                             {a.text}
-                            <span className="text-zinc-500"> · {a.assigned_to}</span>
+                            <span className="text-zinc-500">
+                              {' '}· {a.assigned_to === 'together' ? tr('Together', 'Berdua') : a.assigned_to}
+                            </span>
                           </span>
                           <button
                             type="button"
@@ -1088,7 +1192,7 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                   onClick={() => setModalOpen(false)}
                   className="btn-secondary flex-1 text-xs"
                 >
-                  Cancel
+                  {tr('Cancel', 'Batal')}
                 </button>
                 <button
                   type="submit"
@@ -1096,7 +1200,11 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                   disabled={saving}
                   className="btn-primary flex-1 text-xs"
                 >
-                  {saving ? 'Saving...' : form.id ? 'Save Changes' : 'Save Meeting / Note'}
+                  {saving
+                    ? tr('Saving...', 'Menyimpan...')
+                    : form.id
+                    ? tr('Save Changes', 'Simpan Perubahan')
+                    : tr('Save Meeting / Note', 'Simpan Rapat / Catatan')}
                 </button>
               </div>
             </div>

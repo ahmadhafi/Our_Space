@@ -212,7 +212,7 @@ export default function Layout() {
                 <p className="text-zinc-500 text-xs truncate">@{user?.username}</p>
               </div>
             </Link>
-            <button onClick={handleLogout} className="p-2 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-colors" title="Logout">
+            <button onClick={handleLogout} className="p-2 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-colors" title={t('common.logout')}>
               <LogoutIcon className="w-5 h-5" />
             </button>
           </div>

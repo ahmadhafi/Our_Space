@@ -4,7 +4,7 @@ import { Plus, Trash2, X, Check, Gift, ArrowRight } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import { apiPost, apiDelete } from '../hooks/useApi';
 import { useUi } from './UiProvider';
-import { useT } from '../i18n';
+import { useLanguage } from '../i18n';
 import BudgetCustomizer from './BudgetCustomizer';
 
 const formatRp = (n) => `Rp ${Math.round(Number(n || 0)).toLocaleString('id-ID')}`;
@@ -12,6 +12,32 @@ const formatRp = (n) => `Rp ${Math.round(Number(n || 0)).toLocaleString('id-ID')
 const INCOME_CATEGORIES = ['Setoran Hafi', 'Setoran Lila', 'Bantuan Keluarga', 'Bonus / THR', 'Hasil Investasi', 'Other Income'];
 const EXPENSE_CATEGORIES = ['Lamaran', 'Seserahan & Mahar', 'Cincin', 'Venue / Gedung', 'Catering', 'Dekorasi', 'MUA & Busana', 'Foto & Video', 'Undangan & Souvenir', 'Admin / KUA', 'Other'];
 const CHART_COLORS = ['#f472b6', '#a78bfa', '#34d399', '#fbbf24', '#38bdf8', '#fb7185', '#f97316', '#94a3b8'];
+
+function getFinanceCategoryLabel(cat, tr) {
+  const map = {
+    'Setoran Hafi': tr("Hafi's Deposit", 'Setoran Hafi'),
+    'Setoran Lila': tr("Lila's Deposit", 'Setoran Lila'),
+    'Bantuan Keluarga': tr('Family Support', 'Bantuan Keluarga'),
+    'Bonus / THR': tr('Bonus / Holiday Allowance', 'Bonus / THR'),
+    'Hasil Investasi': tr('Investment Returns', 'Hasil Investasi'),
+    'Other Income': tr('Other Income', 'Pemasukan Lainnya'),
+    'Lamaran': tr('Engagement', 'Lamaran'),
+    'Seserahan & Mahar': tr('Gifts & Dowry', 'Seserahan & Mahar'),
+    'Seserahan': tr('Planner / Gifts', 'Seserahan'),
+    'Cincin': tr('Rings', 'Cincin'),
+    'Venue / Gedung': tr('Venue / Hall', 'Lokasi / Gedung'),
+    'Catering': tr('Catering', 'Katering'),
+    'Dekorasi': tr('Decoration', 'Dekorasi'),
+    'MUA & Busana': tr('Makeup & Attire', 'MUA & Busana'),
+    'Foto & Video': tr('Photo & Video', 'Foto & Video'),
+    'Undangan & Souvenir': tr('Invitations & Favors', 'Undangan & Souvenir'),
+    'Admin / KUA': tr('Legal / Ceremony Admin', 'Admin / KUA'),
+    'Entertainment': tr('Entertainment', 'Hiburan'),
+    'Vendor': tr('Vendor', 'Vendor'),
+    'Other': tr('Other', 'Lainnya')
+  };
+  return map[cat] || cat;
+}
 
 export default function WeddingFinanceTab({
   financeData,
@@ -23,7 +49,7 @@ export default function WeddingFinanceTab({
   onOpenSeserahan
 }) {
   const { toast, confirm } = useUi();
-  const t = useT();
+  const { t, tr } = useLanguage();
   const [phaseFilter, setPhaseFilter] = useState('all'); // 'all' | 'lamaran' | 'wedding' | 'income' | 'expense'
   const [showTxModal, setShowTxModal] = useState(false);
 
@@ -89,7 +115,11 @@ export default function WeddingFinanceTab({
         date: new Date().toISOString().split('T')[0],
         note: ''
       });
-      toast.success(txForm.type === 'income' ? 'Wedding deposit recorded!' : 'Wedding expense recorded!');
+      toast.success(
+        txForm.type === 'income'
+          ? tr('Wedding deposit recorded!', 'Setoran pernikahan dicatat!')
+          : tr('Wedding expense recorded!', 'Pengeluaran pernikahan dicatat!')
+      );
       if (txForm.type === 'income' && onCelebrate) onCelebrate();
       await onRefresh();
     } catch (err) {
@@ -99,19 +129,27 @@ export default function WeddingFinanceTab({
 
   const handleDeleteTx = async (id) => {
     const ok = await confirm({
-      title: 'Delete wedding transaction?',
-      message: 'This entry will be removed from your separate wedding budget.',
+      title: tr('Delete wedding transaction?', 'Hapus transaksi pernikahan?'),
+      message: tr('This entry will be removed from your separate wedding budget.', 'Catatan ini akan dihapus dari buku kas khusus pernikahan.'),
       confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/finance/${id}`);
-      toast.success(t('common.delete'));
+      toast.success(tr('Transaction deleted', 'Transaksi dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
     }
+  };
+
+  const phaseFilterLabels = {
+    all: t('common.all'),
+    lamaran: t('seserahan.phaseLamaran'),
+    wedding: t('seserahan.phaseWedding'),
+    income: t('budget.income'),
+    expense: t('budget.expense')
   };
 
   return (
@@ -172,8 +210,12 @@ export default function WeddingFinanceTab({
         <div className="app-card p-5 flex flex-col justify-between gap-3 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">Income vs Expense %</h4>
-              <p className="text-[11px] text-zinc-500">Ratio of wedding spending to deposits</p>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
+                {tr('Income vs Expense %', 'Persentase Pemasukan vs Pengeluaran')}
+              </h4>
+              <p className="text-[11px] text-zinc-500">
+                {tr('Ratio of wedding spending to deposits', 'Rasio pengeluaran terhadap setoran pernikahan')}
+              </p>
             </div>
             <span className="badge text-[10px] shrink-0">
               {summary.savedPctOfIncome}% {t('wedding.saved')}
@@ -236,8 +278,12 @@ export default function WeddingFinanceTab({
         {/* Diagram 2: Expense Category % Breakdown */}
         <div className="app-card p-5 flex flex-col justify-between gap-3 min-w-0">
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">Expense Breakdown %</h4>
-            <p className="text-[11px] text-zinc-500">Where your lamaran & wedding funds go</p>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
+              {tr('Expense Breakdown %', 'Rincian Pengeluaran %')}
+            </h4>
+            <p className="text-[11px] text-zinc-500">
+              {tr('Where your engagement & wedding funds go', 'Alokasi dana lamaran & pernikahan kalian')}
+            </p>
           </div>
 
           {summary.expenseByCategory.length === 0 ? (
@@ -247,7 +293,7 @@ export default function WeddingFinanceTab({
               {summary.expenseByCategory.slice(0, 5).map((cat, idx) => (
                 <div key={cat.name} className="space-y-1 text-xs">
                   <div className="flex justify-between gap-2">
-                    <span className="text-zinc-200 font-medium truncate">{cat.name}</span>
+                    <span className="text-zinc-200 font-medium truncate">{getFinanceCategoryLabel(cat.name, tr)}</span>
                     <span className="text-zinc-400 shrink-0 tabular-nums">
                       <strong className="text-white">{cat.percentage}%</strong> · {formatRp(cat.value)}
                     </span>
@@ -273,8 +319,12 @@ export default function WeddingFinanceTab({
         <div className="app-card p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">Couple Contribution Share</h4>
-              <p className="text-[11px] text-zinc-500">Percentage of wedding deposits contributed together</p>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
+                {tr('Couple Contribution Share', 'Porsi Kontribusi Pasangan')}
+              </h4>
+              <p className="text-[11px] text-zinc-500">
+                {tr('Percentage of wedding deposits contributed together', 'Persentase setoran dana pernikahan bersama')}
+              </p>
             </div>
             <span className="text-xs font-bold text-white shrink-0 tabular-nums">{formatRp(summary.totalIncome)}</span>
           </div>
@@ -344,9 +394,9 @@ export default function WeddingFinanceTab({
                 key={f}
                 type="button"
                 onClick={() => setPhaseFilter(f)}
-                className={`chip capitalize text-[11px] ${phaseFilter === f ? 'chip-active' : ''}`}
+                className={`chip text-[11px] ${phaseFilter === f ? 'chip-active' : ''}`}
               >
-                {f}
+                {phaseFilterLabels[f]}
               </button>
             ))}
           </div>
@@ -360,13 +410,13 @@ export default function WeddingFinanceTab({
               <div key={tx.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-semibold text-white truncate">{tx.category}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.07] text-zinc-300 capitalize">
-                      {tx.event_phase}
+                    <span className="font-semibold text-white truncate">{getFinanceCategoryLabel(tx.category, tr)}</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.07] text-zinc-300">
+                      {tx.event_phase === 'lamaran' ? t('seserahan.phaseLamaran') : t('seserahan.phaseWedding')}
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-500 truncate">
-                    {tx.note || tx.type} · {tx.date} · {tx.display_name || tx.username}
+                    {tx.note || (tx.type === 'income' ? t('budget.income') : t('budget.expense'))} · {tx.date} · {tx.display_name || tx.username}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -377,7 +427,7 @@ export default function WeddingFinanceTab({
                     type="button"
                     onClick={() => handleDeleteTx(tx.id)}
                     className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10"
-                    aria-label="Delete wedding entry"
+                    aria-label={tr('Delete wedding entry', 'Hapus catatan pernikahan')}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -415,26 +465,28 @@ export default function WeddingFinanceTab({
                         category: tp === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0]
                       }))
                     }
-                    className={`py-2 rounded-lg text-xs font-semibold capitalize transition-all ${
+                    className={`py-2 rounded-lg text-xs font-semibold transition-all ${
                       txForm.type === tp ? 'text-[#0b0a0e]' : 'text-zinc-400 hover:text-white'
                     }`}
                     style={txForm.type === tp ? { background: 'var(--color-accent)' } : undefined}
                   >
-                    {tp === 'income' ? 'Income / Setoran' : 'Expense / Keluar'}
+                    {tp === 'income' ? tr('Income / Deposit', 'Pemasukan / Setoran') : tr('Expense / Outflow', 'Pengeluaran / Keluar')}
                   </button>
                 ))}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Event Phase</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Event Phase', 'Tahap Acara')}
+                  </label>
                   <select
                     value={txForm.event_phase}
                     onChange={(e) => setTxForm({ ...txForm, event_phase: e.target.value })}
                     className="input-field text-xs"
                   >
-                    <option value="lamaran">Lamaran (Engagement)</option>
-                    <option value="wedding">Wedding (Akad & Resepsi)</option>
+                    <option value="lamaran">{t('seserahan.phaseLamaran')}</option>
+                    <option value="wedding">{tr('Wedding (Ceremony & Reception)', 'Pernikahan (Akad & Resepsi)')}</option>
                   </select>
                 </div>
                 <div>
@@ -445,7 +497,7 @@ export default function WeddingFinanceTab({
                     className="input-field text-xs"
                   >
                     {(txForm.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                      <option key={c} value={c}>{getFinanceCategoryLabel(c, tr)}</option>
                     ))}
                   </select>
                 </div>
@@ -453,19 +505,23 @@ export default function WeddingFinanceTab({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Amount (IDR)</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Amount (IDR)', 'Nominal (Rp)')}
+                  </label>
                   <input
                     type="number"
                     value={txForm.amount}
                     onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })}
-                    placeholder="e.g. 2500000"
+                    placeholder={tr('e.g. 2500000', 'cth. 2500000')}
                     className="input-field text-sm font-semibold tabular-nums"
                     min="1"
                     required
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Date</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Date', 'Tanggal')}
+                  </label>
                   <input
                     type="date"
                     value={txForm.date}
@@ -484,7 +540,7 @@ export default function WeddingFinanceTab({
                   type="text"
                   value={txForm.note}
                   onChange={(e) => setTxForm({ ...txForm, note: e.target.value })}
-                  placeholder="e.g. DP Dekor Lamaran, Setoran Desember"
+                  placeholder={tr('e.g. Engagement decor deposit, December savings', 'cth. DP Dekor Lamaran, Setoran Desember')}
                   className="input-field text-xs"
                 />
               </div>

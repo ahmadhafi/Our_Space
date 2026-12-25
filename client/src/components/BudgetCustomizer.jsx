@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { useUi } from './UiProvider';
-import { useT } from '../i18n';
+import { useLanguage } from '../i18n';
 
 const formatRp = (n) => `Rp ${Math.round(Number(n || 0)).toLocaleString('id-ID')}`;
 
@@ -25,6 +25,24 @@ const BUDGET_CATEGORIES = [
   'Other'
 ];
 
+function getBudgetCategoryLabel(cat, tr) {
+  const map = {
+    'Lamaran': tr('Engagement', 'Lamaran'),
+    'Seserahan & Mahar': tr('Gifts & Dowry', 'Seserahan & Mahar'),
+    'Cincin': tr('Rings', 'Cincin'),
+    'Venue / Gedung': tr('Venue / Hall', 'Lokasi / Gedung'),
+    'Catering': tr('Catering', 'Katering'),
+    'Dekorasi': tr('Decoration', 'Dekorasi'),
+    'MUA & Busana': tr('Makeup & Attire', 'MUA & Busana'),
+    'Foto & Video': tr('Photo & Video', 'Foto & Video'),
+    'Undangan & Souvenir': tr('Invitations & Favors', 'Undangan & Souvenir'),
+    'Admin / KUA': tr('Legal / Ceremony Admin', 'Admin / KUA'),
+    'Entertainment': tr('Entertainment', 'Hiburan'),
+    'Other': tr('Other', 'Lainnya')
+  };
+  return map[cat] || cat;
+}
+
 export default function BudgetCustomizer({
   budgetData,
   savings,
@@ -33,7 +51,7 @@ export default function BudgetCustomizer({
   onRefresh
 }) {
   const { toast, confirm } = useUi();
-  const t = useT();
+  const { t, tr } = useLanguage();
 
   const items = budgetData?.items || [];
   const totals = budgetData?.totals || { lamaran: 0, wedding: 0, combined: 0 };
@@ -85,7 +103,7 @@ export default function BudgetCustomizer({
           : { target_budget: val, wedding_budget_mode: 'manual' };
       await apiPut('/api/wedding/settings', payload);
       setEditingPhaseBudget(null);
-      toast.success(t('common.save'));
+      toast.success(tr('Budget saved', 'Anggaran disimpan'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -151,7 +169,7 @@ export default function BudgetCustomizer({
       }
       setItemModal(null);
       setShowBreakdown(true);
-      toast.success(t('common.save'));
+      toast.success(tr('Budget item saved', 'Item anggaran disimpan'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -170,7 +188,7 @@ export default function BudgetCustomizer({
     if (!ok) return;
     try {
       await apiDelete(`/api/wedding/budget-items/${item.id}`);
-      toast.success(t('common.delete'));
+      toast.success(tr('Budget item deleted', 'Item anggaran dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -181,7 +199,7 @@ export default function BudgetCustomizer({
     setSeedingPhase(true);
     try {
       await apiPost('/api/wedding/budget-items/seed-defaults', { event_phase: phase });
-      toast.success(t('budget.loadTemplate'));
+      toast.success(tr('Starter breakdown loaded!', 'Templat rincian berhasil dimuat!'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -414,7 +432,7 @@ export default function BudgetCustomizer({
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-semibold text-zinc-100 break-words">{item.item_name}</span>
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-400">
-                              {item.category}
+                              {getBudgetCategoryLabel(item.category, tr)}
                             </span>
                           </div>
                           {item.notes && (
@@ -446,7 +464,7 @@ export default function BudgetCustomizer({
                       {spent > 0 && (
                         <div className="space-y-1">
                           <div className="flex justify-between text-[10px] text-zinc-500 tabular-nums">
-                            <span>{t('common.spent')} ({item.category}): {formatRp(spent)}</span>
+                            <span>{t('common.spent')} ({getBudgetCategoryLabel(item.category, tr)}): {formatRp(spent)}</span>
                             <span className={spent > planned ? 'text-rose-400 font-semibold' : 'text-zinc-400'}>
                               {pct}%
                             </span>
@@ -511,7 +529,9 @@ export default function BudgetCustomizer({
             <form onSubmit={handleSaveItem} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Phase</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Event Phase', 'Tahap Acara')}
+                  </label>
                   <select
                     value={itemForm.event_phase}
                     onChange={(e) => setItemForm({ ...itemForm, event_phase: e.target.value })}
@@ -529,7 +549,7 @@ export default function BudgetCustomizer({
                     className="input-field text-xs"
                   >
                     {BUDGET_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                      <option key={c} value={c}>{getBudgetCategoryLabel(c, tr)}</option>
                     ))}
                   </select>
                 </div>
@@ -541,7 +561,7 @@ export default function BudgetCustomizer({
                   type="text"
                   value={itemForm.item_name}
                   onChange={(e) => setItemForm({ ...itemForm, item_name: e.target.value })}
-                  placeholder="e.g. Catering 300 pax, Backdrop Lamaran"
+                  placeholder={tr('e.g. Catering 300 guests, Engagement backdrop', 'cth. Katering 300 orang, Backdrop Lamaran')}
                   className="input-field text-sm"
                   required
                 />
@@ -554,7 +574,7 @@ export default function BudgetCustomizer({
                   min="0"
                   value={itemForm.planned_amount}
                   onChange={(e) => setItemForm({ ...itemForm, planned_amount: e.target.value })}
-                  placeholder="e.g. 5000000"
+                  placeholder={tr('e.g. 5000000', 'cth. 5000000')}
                   className="input-field text-sm font-semibold tabular-nums"
                   required
                 />
@@ -568,7 +588,7 @@ export default function BudgetCustomizer({
                   type="text"
                   value={itemForm.notes}
                   onChange={(e) => setItemForm({ ...itemForm, notes: e.target.value })}
-                  placeholder="e.g. DP 30%, includes free buffet"
+                  placeholder={tr('e.g. 30% deposit, includes free buffet', 'cth. DP 30%, gratis prasmanan tambahan')}
                   className="input-field text-xs"
                 />
               </div>

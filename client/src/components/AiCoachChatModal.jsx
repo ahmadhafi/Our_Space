@@ -3,20 +3,42 @@ import { createPortal } from 'react-dom';
 import { Sparkles, Send, X, RotateCcw, Copy, Check } from 'lucide-react';
 import { apiGet, apiPost } from '../hooks/useApi';
 import { useUi } from './UiProvider';
+import { useLanguage } from '../i18n';
 
-const QUICK_PROMPTS = [
-  'Apakah tabungan & investasi kita cukup untuk Lamaran & Nikah tepat waktu?',
-  'Pengeluaran bulanan mana yang paling bisa kita hemat?',
-  'Berapa setoran ideal per bulan buat Hafi & Lila?',
-  'Saran strategi alokasi Bibit / Bareksa untuk dana nikah'
-];
+const QUICK_PROMPTS_BY_LANG = {
+  en: [
+    'Are our savings & investments on track for our Engagement & Wedding?',
+    'Which monthly expenses can we trim the most?',
+    'What is the ideal monthly deposit for both of us?',
+    'Suggest a Bibit / Bareksa allocation strategy for our wedding fund'
+  ],
+  id: [
+    'Apakah tabungan & investasi kita cukup untuk Lamaran & Nikah tepat waktu?',
+    'Pengeluaran bulanan mana yang paling bisa kita hemat?',
+    'Berapa setoran ideal per bulan buat Hafi & Lila?',
+    'Saran strategi alokasi Bibit / Bareksa untuk dana nikah'
+  ]
+};
 
 export default function AiCoachChatModal({ isOpen, onClose }) {
   const { toast } = useUi();
+  const { lang, tr } = useLanguage();
+
+  const welcomeText = tr(
+    "Hi! I'm OurSpace AI Coach. I've reviewed your live savings, investments, and Engagement & Wedding plan. What would you like to discuss today?",
+    'Halo! Aku Asisten AI OurSpace. Aku sudah baca data tabungan, investasi, dan rencana Lamaran & Pernikahan kalian secara langsung. Mau tanya atau diskusi apa hari ini?'
+  );
+  const resetText = tr(
+    'New conversation started! Ask anything about daily finances, investments, or your Engagement & Wedding goals.',
+    'Obrolan baru dimulai! Tanyakan apa saja tentang keuangan harian, investasi Bibit/Bareksa, atau target Lamaran & Pernikahan kalian.'
+  );
+  const quickPrompts = QUICK_PROMPTS_BY_LANG[lang] || QUICK_PROMPTS_BY_LANG.en;
+
   const [messages, setMessages] = useState([
     {
       role: 'model',
-      text: 'Halo! Aku OurSpace AI Coach. Aku sudah baca data tabungan, investasi, dan rencana Lamaran & Wedding kalian secara live. Mau tanya atau diskusi apa hari ini?'
+      text: welcomeText,
+      systemType: 'welcome'
     }
   ]);
   const [input, setInput] = useState('');
@@ -26,6 +48,18 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
   const [activeModel, setActiveModel] = useState('');
   const [copiedPro, setCopiedPro] = useState(false);
   const bottomRef = useRef(null);
+
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].systemType === 'welcome') {
+        return [{ role: 'model', text: welcomeText, systemType: 'welcome' }];
+      }
+      if (prev.length === 1 && prev[0].systemType === 'reset') {
+        return [{ role: 'model', text: resetText, systemType: 'reset' }];
+      }
+      return prev;
+    });
+  }, [lang, welcomeText, resetText]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -48,7 +82,7 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
     const clean = (textToSend ?? input).trim();
     if (!clean || sending) return;
 
-    const historyToSend = messages.slice(-8);
+    const historyToSend = messages.slice(-8).map(({ role, text }) => ({ role, text }));
     setMessages((prev) => [...prev, { role: 'user', text: clean }]);
     setInput('');
     setSending(true);
@@ -63,10 +97,16 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
       if (res.model) setActiveModel(res.model);
       setMessages((prev) => [...prev, { role: 'model', text: res.reply }]);
     } catch (err) {
-      toast.error(err.message || 'Could not reach AI Coach');
+      toast.error(err.message || tr('Could not reach AI Coach', 'Gagal menghubungi Asisten AI'));
       setMessages((prev) => [
         ...prev,
-        { role: 'model', text: 'Maaf, terjadi gangguan koneksi sebentar. Coba kirim ulang ya.' }
+        {
+          role: 'model',
+          text: tr(
+            'Sorry, there was a brief connection issue. Please try sending your message again.',
+            'Maaf, terjadi gangguan koneksi sebentar. Coba kirim ulang ya.'
+          )
+        }
       ]);
     } finally {
       setSending(false);
@@ -79,11 +119,16 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
       if (data?.prompt) {
         await navigator.clipboard.writeText(data.prompt);
         setCopiedPro(true);
-        toast.success('Copied live snapshot — paste directly into Gemini Pro!');
+        toast.success(
+          tr(
+            'Copied live snapshot — paste directly into Gemini Pro!',
+            'Ringkasan data langsung disalin — tempel langsung ke Gemini Pro!'
+          )
+        );
         setTimeout(() => setCopiedPro(false), 2500);
       }
     } catch {
-      toast.error('Could not copy snapshot');
+      toast.error(tr('Could not copy snapshot', 'Gagal menyalin ringkasan data'));
     }
   };
 
@@ -91,7 +136,8 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
     setMessages([
       {
         role: 'model',
-        text: 'Obrolan baru dimulai! Tanyakan apa saja tentang keuangan harian, Bibit/Bareksa, atau target Lamaran & Wedding kalian.'
+        text: resetText,
+        systemType: 'reset'
       }
     ]);
   };
@@ -113,11 +159,20 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-bold text-sm text-white truncate">OurSpace AI Coach</h3>
+                <h3 className="font-bold text-sm text-white truncate">
+                  {tr('OurSpace AI Coach', 'Asisten AI OurSpace')}
+                </h3>
                 <p className="text-[11px] text-zinc-400 truncate">
                   {isGemini
-                    ? `Powered by ${activeModel && activeModel !== 'smart-local' ? activeModel : mode === 'pro' ? 'Gemini Pro' : 'Gemini Flash'} · Live Data`
-                    : 'Smart Live Financial Advisor'}
+                    ? tr('Powered by {model} · Live Data', 'Didukung oleh {model} · Data Langsung', {
+                        model:
+                          activeModel && activeModel !== 'smart-local'
+                            ? activeModel
+                            : mode === 'pro'
+                            ? 'Gemini Pro'
+                            : 'Gemini Flash'
+                      })
+                    : tr('Smart Live Financial Advisor', 'Penasihat Keuangan Cerdas Langsung')}
                 </p>
               </div>
             </div>
@@ -127,8 +182,8 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
                 type="button"
                 onClick={handleCopyForGeminiPro}
                 className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
-                title="Copy live snapshot for external Gemini Pro"
-                aria-label="Copy live snapshot"
+                title={tr('Copy live snapshot for external Gemini Pro', 'Salin ringkasan data untuk Gemini Pro eksternal')}
+                aria-label={tr('Copy live snapshot', 'Salin ringkasan data')}
               >
                 {copiedPro ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
@@ -136,8 +191,8 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
                 type="button"
                 onClick={handleReset}
                 className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
-                title="New conversation"
-                aria-label="New conversation"
+                title={tr('New conversation', 'Obrolan baru')}
+                aria-label={tr('New conversation', 'Obrolan baru')}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -145,7 +200,7 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
                 type="button"
                 onClick={onClose}
                 className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
-                aria-label="Close AI Coach"
+                aria-label={tr('Close AI Coach', 'Tutup Asisten AI')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -155,8 +210,8 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
           {/* Model Mode Toggle: Pro vs Fast */}
           <div className="flex items-center bg-white/[0.04] p-0.5 rounded-xl border border-white/[0.07] gap-1">
             {[
-              { id: 'pro', label: 'Gemini Pro (Smartest)' },
-              { id: 'fast', label: 'Gemini Flash (Fastest)' }
+              { id: 'pro', label: tr('Gemini Pro (Smartest)', 'Gemini Pro (Tercerdas)') },
+              { id: 'fast', label: tr('Gemini Flash (Fastest)', 'Gemini Flash (Tercepat)') }
             ].map((opt) => {
               const active = mode === opt.id;
               return (
@@ -210,10 +265,10 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
           {messages.length === 1 && !sending && (
             <div className="pt-2 space-y-2">
               <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 px-1">
-                Quick Questions
+                {tr('Quick Questions', 'Pertanyaan Cepat')}
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {QUICK_PROMPTS.map((q) => (
+                {quickPrompts.map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -243,7 +298,7 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask about savings, Lamaran, Bibit..."
+            placeholder={tr('Ask about savings, engagement, investments...', 'Tanya soal tabungan, lamaran, investasi...')}
             className="input-field text-sm py-2.5 flex-1 min-w-0 rounded-full"
             maxLength={1500}
             autoComplete="off"
@@ -253,7 +308,7 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
             disabled={!input.trim() || sending}
             className="w-10 h-10 rounded-full flex items-center justify-center text-[#0b0a0e] shrink-0 active:scale-95 transition-all disabled:opacity-40"
             style={{ background: 'var(--color-accent)' }}
-            aria-label="Send message"
+            aria-label={tr('Send message', 'Kirim pesan')}
           >
             <Send className="w-4 h-4" />
           </button>

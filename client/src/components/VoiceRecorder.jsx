@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
+import { useLanguage } from '../i18n';
 
 export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
+  const { t, tr } = useLanguage();
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   const [audioBlob, setAudioBlob] = useState(null);
@@ -18,7 +20,7 @@ export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
       stopTimer();
       stopVisualization();
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current.getTracks().forEach(track => track.stop());
       }
       if (audioUrl) URL.revokeObjectURL(audioUrl);
     };
@@ -108,9 +110,9 @@ export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
       const types = ['audio/webm', 'audio/mp4', 'audio/ogg'];
       let mimeType = '';
       if (typeof MediaRecorder.isTypeSupported === 'function') {
-        for (const t of types) {
-          if (MediaRecorder.isTypeSupported(t)) {
-            mimeType = t;
+        for (const mt of types) {
+          if (MediaRecorder.isTypeSupported(mt)) {
+            mimeType = mt;
             break;
           }
         }
@@ -132,7 +134,7 @@ export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
         const blob = new Blob(chunksRef.current, { type });
         setAudioBlob(blob);
         setAudioUrl(URL.createObjectURL(blob));
-        stream.getTracks().forEach(t => t.stop());
+        stream.getTracks().forEach(track => track.stop());
         stopVisualization();
       };
 
@@ -142,7 +144,7 @@ export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
       startVisualization(stream);
     } catch (err) {
       console.error('Microphone access denied:', err);
-      alert('Please allow microphone access to record voice notes.');
+      alert(tr('Please allow microphone access to record voice notes.', 'Mohon izinkan akses mikrofon untuk merekam pesan suara.'));
     }
   };
 
@@ -171,7 +173,7 @@ export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
     setAudioBlob(null);
     setAudioUrl(null);
     setDuration(0);
-    onCancel();
+    onCancel?.();
   };
 
   return (
@@ -179,7 +181,7 @@ export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
       <div className="flex items-center gap-3 mb-3">
         <div className={`w-3 h-3 rounded-full ${isRecording ? 'bg-red-500 animate-pulse-soft' : 'bg-gray-300'}`} />
         <span className="text-sm font-medium">
-          {isRecording ? 'Recording...' : audioBlob ? 'Recording complete' : 'Voice Note'}
+          {isRecording ? tr('Recording...', 'Merekam...') : audioBlob ? tr('Recording complete', 'Rekaman selesai') : tr('Voice Note', 'Pesan Suara')}
         </span>
         <span className="text-sm text-gray-500 ml-auto font-mono">{formatTime(duration)}</span>
       </div>
@@ -199,31 +201,31 @@ export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
         {!isRecording && !audioBlob && (
           <button onClick={startRecording} className="btn-primary flex items-center gap-2 text-sm">
             <MicIcon className="w-4 h-4" />
-            Start Recording
+            {tr('Start Recording', 'Mulai Rekam')}
           </button>
         )}
 
         {isRecording && (
           <button onClick={stopRecording} className="btn-danger flex items-center gap-2 text-sm">
             <StopIcon className="w-4 h-4" />
-            Stop
+            {tr('Stop', 'Berhenti')}
           </button>
         )}
 
         {audioBlob && !isRecording && (
           <>
             <button onClick={handleConfirm} className="btn-primary text-sm">
-              Use Recording
+              {tr('Use Recording', 'Gunakan Rekaman')}
             </button>
             <button onClick={handleDiscard} className="btn-secondary text-sm">
-              Discard
+              {tr('Discard', 'Buang')}
             </button>
           </>
         )}
 
-        {!audioBlob && !isRecording && (
+        {!audioBlob && !isRecording && onCancel && (
           <button onClick={onCancel} className="btn-secondary text-sm">
-            Cancel
+            {t('common.cancel')}
           </button>
         )}
       </div>

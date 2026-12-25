@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { ThemeProvider } from './hooks/useTheme';
-import { LanguageProvider } from './i18n';
+import { LanguageProvider, useT } from './i18n';
 import { UiProvider } from './components/UiProvider';
 import Layout from './components/Layout';
 import './index.css';
@@ -19,11 +19,12 @@ const ChatRoom = lazy(() => import('./pages/ChatRoom'));
 const WeddingPage = lazy(() => import('./pages/WeddingPage'));
 
 function PageLoader() {
+  const t = useT();
   return (
     <div className="min-h-[50vh] flex items-center justify-center p-8">
       <div className="text-center space-y-3">
         <div className="spinner !w-8 !h-8 mx-auto" />
-        <p className="text-xs text-gray-400 font-medium">Loading...</p>
+        <p className="text-xs text-gray-400 font-medium">{t('common.loading')}</p>
       </div>
     </div>
   );
@@ -31,13 +32,14 @@ function PageLoader() {
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
+  const t = useT();
 
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--color-bg)' }}>
         <div className="text-center">
           <div className="spinner !w-10 !h-10 mx-auto mb-4" />
-          <p className="text-sm text-gray-400">Loading...</p>
+          <p className="text-sm text-gray-400">{t('common.loading')}</p>
         </div>
       </div>
     );

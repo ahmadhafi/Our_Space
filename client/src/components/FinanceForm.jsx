@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
-import CategoryPickerModal, { getCategoryColor } from './CategoryPickerModal';
+import CategoryPickerModal, { getCategoryColor, getCategoryLabel } from './CategoryPickerModal';
 import { apiPost } from '../hooks/useApi';
+import { useLanguage } from '../i18n';
 
 export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType = 'personal', asModal = true }) {
+  const { lang, tr } = useLanguage();
   const [type, setType] = useState('expense'); // 'expense' | 'income' | 'debt'
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('Food');
@@ -32,7 +34,7 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
 
     const amountInt = parseInt(amount, 10);
     if (isNaN(amountInt) || amountInt < 1) {
-      setError('Amount must be a positive number');
+      setError(tr('Amount must be a positive number', 'Nominal harus berupa angka positif'));
       return;
     }
 
@@ -54,7 +56,7 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
       setNote('');
       if (onEntryCreated) onEntryCreated(data.entry);
     } catch (err) {
-      setError(err.message || 'Failed to save transaction');
+      setError(err.message || tr('Failed to save transaction', 'Gagal menyimpan transaksi'));
     } finally {
       setLoading(false);
     }
@@ -65,15 +67,17 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
         <div>
-          <h3 className="text-base font-bold text-white">New Transaction</h3>
-          <p className="text-[11px] text-zinc-500">Record personal or shared couple cashflow</p>
+          <h3 className="text-base font-bold text-white">{tr('New Transaction', 'Transaksi Baru')}</h3>
+          <p className="text-[11px] text-zinc-500">
+            {tr('Record personal or shared couple cashflow', 'Catat arus kas pribadi atau bersama pasangan')}
+          </p>
         </div>
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
             className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
-            aria-label="Close"
+            aria-label={tr('Close', 'Tutup')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -84,9 +88,9 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
         {/* Type Toggle */}
         <div className="grid grid-cols-3 rounded-xl p-1 bg-black/35 border border-white/[0.08] gap-1">
           {[
-            { id: 'expense', label: 'Expense' },
-            { id: 'income', label: 'Income' },
-            { id: 'debt', label: 'Debt / Loan' }
+            { id: 'expense', label: tr('Expense', 'Pengeluaran') },
+            { id: 'income', label: tr('Income', 'Pemasukan') },
+            { id: 'debt', label: tr('Debt / Loan', 'Utang / Cicilan') }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -105,7 +109,7 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
         {/* Amount Input */}
         <div className="app-card-elevated px-4 py-3.5 flex items-center gap-3">
           <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-white/[0.06] text-zinc-300">
-            IDR
+            {tr('IDR', 'Rp')}
           </span>
           <input
             type="number"
@@ -127,13 +131,17 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
             className="app-card-elevated p-3 text-left flex items-center justify-between hover:border-white/20 transition-colors"
           >
             <div className="min-w-0">
-              <span className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 block">Category</span>
+              <span className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 block">
+                {tr('Category', 'Kategori')}
+              </span>
               <div className="flex items-center gap-2 mt-1">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: getCategoryColor(category) }}
                 />
-                <span className="text-xs font-semibold text-white truncate">{category}</span>
+                <span className="text-xs font-semibold text-white truncate">
+                  {getCategoryLabel(category, lang)}
+                </span>
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
@@ -141,7 +149,7 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
 
           <div className="app-card-elevated p-3 flex flex-col justify-between">
             <span className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 block mb-1.5">
-              Split Mode
+              {tr('Split Mode', 'Mode Pembagian')}
             </span>
             <div className="grid grid-cols-2 rounded-lg p-0.5 bg-black/35 border border-white/[0.08]">
               <button
@@ -151,7 +159,7 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
                   splitType === 'personal' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                Personal
+                {tr('Personal', 'Pribadi')}
               </button>
               <button
                 type="button"
@@ -160,7 +168,7 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
                   splitType === 'shared' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                Shared
+                {tr('Shared', 'Bersama')}
               </button>
             </div>
           </div>
@@ -169,7 +177,9 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
         {/* Date Row */}
         <div className="app-card-elevated px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div>
-            <span className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 block">Date</span>
+            <span className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 block">
+              {tr('Date', 'Tanggal')}
+            </span>
             <input
               type="date"
               value={date}
@@ -182,7 +192,7 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
               type="button"
               onClick={() => adjustDate(-1)}
               className="w-6 h-6 rounded hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white"
-              aria-label="Previous day"
+              aria-label={tr('Previous day', 'Hari sebelumnya')}
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -191,13 +201,13 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
               onClick={() => setDate(new Date().toISOString().split('T')[0])}
               className="px-2 py-0.5 text-[10px] font-semibold text-zinc-300 hover:bg-white/10 rounded"
             >
-              Today
+              {tr('Today', 'Hari Ini')}
             </button>
             <button
               type="button"
               onClick={() => adjustDate(1)}
               className="w-6 h-6 rounded hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white"
-              aria-label="Next day"
+              aria-label={tr('Next day', 'Hari berikutnya')}
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -206,12 +216,14 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
 
         {/* Note */}
         <div>
-          <label className="text-[11px] font-medium text-zinc-400 block mb-1">Note (optional)</label>
+          <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+            {tr('Note (optional)', 'Catatan (opsional)')}
+          </label>
           <input
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. Dinner date, Groceries, Monthly savings"
+            placeholder={tr('e.g. Dinner date, Groceries, Monthly savings', 'cth. Makan malam, Belanja bulanan, Tabungan rutin')}
             className="input-field text-xs"
             maxLength={250}
           />
@@ -226,7 +238,7 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
         <div className="flex gap-2.5 pt-1">
           {onCancel && (
             <button type="button" onClick={onCancel} className="btn-secondary flex-1 text-xs">
-              Cancel
+              {tr('Cancel', 'Batal')}
             </button>
           )}
           <button
@@ -234,7 +246,7 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
             disabled={!amount || loading}
             className="btn-primary flex-1 text-xs disabled:opacity-50"
           >
-            {loading ? 'Saving...' : 'Save Transaction'}
+            {loading ? tr('Saving...', 'Menyimpan...') : tr('Save Transaction', 'Simpan Transaksi')}
           </button>
         </div>
       </form>

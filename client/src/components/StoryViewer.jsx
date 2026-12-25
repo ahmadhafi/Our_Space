@@ -4,11 +4,11 @@ import { Eye, Pause, Play, Trash2, X } from 'lucide-react';
 import { getMediaUrl } from '../utils/media';
 import { useAuth } from '../hooks/useAuth';
 import { apiPost, apiDelete } from '../hooks/useApi';
-import { useT } from '../i18n';
+import { useLanguage } from '../i18n';
 
 export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryViewed }) {
   const { user: currentUser } = useAuth();
-  const t = useT();
+  const { t, tr, locale } = useLanguage();
   const stories = user?.stories || [];
 
   // Start at the first unseen story (like Instagram / WhatsApp), or 0 if all seen
@@ -126,7 +126,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryView
       setPaused(false);
     } catch (err) {
       console.error('Failed to reply', err);
-      alert('Failed to send reply');
+      alert(tr('Failed to send reply', 'Gagal mengirim balasan'));
     } finally {
       setSending(false);
     }
@@ -144,7 +144,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryView
       handleNext();
     } catch (err) {
       console.error('Failed to delete story', err);
-      alert('Failed to delete story');
+      alert(tr('Failed to delete story', 'Gagal menghapus cerita'));
       setPaused(false);
     }
   };
@@ -201,7 +201,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryView
           <div className="flex flex-col drop-shadow-md">
             <span className="text-white font-semibold text-sm">{user.display_name || user.username}</span>
             <span className="text-white/80 text-xs">
-              {new Date(currentStory.created_at).toLocaleString(undefined, {
+              {new Date(currentStory.created_at).toLocaleString(locale, {
                 month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
               })}
             </span>
@@ -212,7 +212,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryView
             type="button"
             onClick={(e) => { e.stopPropagation(); setPaused(!paused); }}
             className="text-white p-2 drop-shadow-md hover:text-gray-300 transition-colors"
-            aria-label={paused ? 'Play' : 'Pause'}
+            aria-label={paused ? tr('Play', 'Putar') : tr('Pause', 'Jeda')}
           >
             {paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
           </button>
@@ -221,7 +221,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryView
               type="button"
               onClick={handleDelete}
               className="text-white p-2 drop-shadow-md hover:text-rose-400 transition-colors"
-              aria-label="Delete story"
+              aria-label={tr('Delete story', 'Hapus cerita')}
             >
               <Trash2 className="w-5 h-5" />
             </button>
@@ -230,7 +230,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryView
             type="button"
             onClick={onClose}
             className="text-white p-2 drop-shadow-md hover:text-gray-300 transition-colors"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <X className="w-6 h-6" />
           </button>
@@ -338,7 +338,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryView
             ) : (
               <button
                 type="button"
-                onClick={() => sendReply('❤️ Reacted to your story')}
+                onClick={() => sendReply(tr('❤️ Reacted to your story', '❤️ Menyukai ceritamu'))}
                 disabled={sending}
                 className="text-2xl hover:scale-110 transition-transform disabled:opacity-50"
               >

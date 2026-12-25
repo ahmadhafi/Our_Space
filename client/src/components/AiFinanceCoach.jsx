@@ -1,18 +1,21 @@
 import { useState } from 'react';
 import { Sparkles, RefreshCw, TrendingUp, AlertTriangle, Info, MessageCircle } from 'lucide-react';
 import AiCoachChatModal from './AiCoachChatModal';
-
-const formatRp = (n) => `Rp ${Math.round(Number(n || 0)).toLocaleString('id-ID')}`;
+import { useLanguage } from '../i18n';
 
 export default function AiFinanceCoach({ insights, loading, hideBalance, onRefresh }) {
+  const { tr, locale } = useLanguage();
   const [chatOpen, setChatOpen] = useState(false);
+  const formatRp = (n) => `Rp ${Math.round(Number(n || 0)).toLocaleString(locale)}`;
   const displayAmount = (amt) => (hideBalance ? 'Rp ••••••' : formatRp(amt));
 
   if (loading && !insights) {
     return (
       <div className="app-card p-6 flex items-center justify-center gap-3">
         <div className="spinner !w-5 !h-5" />
-        <span className="text-xs text-zinc-400">Analyzing your couple financial & wedding roadmap...</span>
+        <span className="text-xs text-zinc-400">
+          {tr('Analyzing your couple financial & wedding roadmap...', 'Menganalisis peta jalan keuangan & pernikahan kalian...')}
+        </span>
       </div>
     );
   }
@@ -29,7 +32,7 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
           <div className="flex items-center gap-2 flex-wrap">
             <span className="badge text-[10px] inline-flex items-center gap-1">
               <Sparkles className="w-3 h-3" />
-              {aiPowered ? 'Gemini AI Coach' : 'Smart Couple Coach'}
+              {aiPowered ? tr('Gemini AI Coach', 'Asisten AI Gemini') : tr('Smart Couple Coach', 'Asisten Keuangan Pasangan')}
             </span>
             <button
               type="button"
@@ -38,7 +41,7 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
               className="text-[11px] text-zinc-400 hover:text-white inline-flex items-center gap-1 transition-colors"
             >
               <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
+              {tr('Refresh', 'Muat Ulang')}
             </button>
           </div>
           <h3 className="text-base font-bold text-white leading-snug">{headline}</h3>
@@ -53,7 +56,7 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
         >
           <div className="w-full h-full rounded-full bg-[#141219] flex flex-col items-center justify-center">
             <span className="text-base font-extrabold text-white leading-none">{score}</span>
-            <span className="text-[8px] text-zinc-500 uppercase tracking-wider mt-0.5">Score</span>
+            <span className="text-[8px] text-zinc-500 uppercase tracking-wider mt-0.5">{tr('Score', 'Skor')}</span>
           </div>
         </div>
       </div>
@@ -67,9 +70,14 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
         }}
       >
         <div className="space-y-0.5">
-          <p className="text-xs font-semibold text-white">Ask OurSpace AI Coach Anything</p>
+          <p className="text-xs font-semibold text-white">
+            {tr('Ask OurSpace AI Coach Anything', 'Tanya Apa Saja ke Asisten AI OurSpace')}
+          </p>
           <p className="text-[11px] text-zinc-400">
-            Chat live about your savings, Bibit/Bareksa investments, Lamaran & Wedding roadmap.
+            {tr(
+              'Chat live about your savings, investments, Engagement & Wedding roadmap.',
+              'Obrolan langsung tentang tabungan, investasi Bibit/Bareksa, serta rencana Lamaran & Pernikahan.'
+            )}
           </p>
         </div>
         <button
@@ -78,36 +86,36 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
           className="btn-primary text-xs py-2 px-4 shrink-0 inline-flex items-center justify-center gap-1.5"
         >
           <MessageCircle className="w-3.5 h-3.5" />
-          <span>Chat with AI Coach</span>
+          <span>{tr('Chat with AI Coach', 'Obrol dengan Asisten AI')}</span>
         </button>
       </div>
 
       {/* Equal-proportion Key Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 text-xs">
         <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0 overflow-hidden">
-          <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Savings Rate</span>
+          <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">{tr('Savings Rate', 'Rasio Tabungan')}</span>
           <span className="text-sm font-bold text-emerald-400 mt-1 block tabular-nums">
             {metrics.savingsRatePct ?? 0}%
           </span>
         </div>
         <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0 overflow-hidden">
-          <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Investments</span>
+          <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">{tr('Investments', 'Investasi')}</span>
           <span className="text-xs sm:text-sm font-bold text-white mt-1 block tabular-nums break-words">
             {displayAmount(metrics.totalInvestmentValue || 0)}
           </span>
         </div>
         <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0 overflow-hidden">
-          <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Wedding Fund</span>
+          <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">{tr('Wedding Fund', 'Dana Pernikahan')}</span>
           <span className="text-xs sm:text-sm font-bold text-white mt-1 block tabular-nums break-words">
             {displayAmount(metrics.combinedWeddingFund || 0)}
           </span>
         </div>
         <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0 overflow-hidden">
-          <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Monthly Target</span>
+          <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">{tr('Monthly Target', 'Target Bulanan')}</span>
           <span className="text-xs sm:text-sm font-bold mt-1 block tabular-nums break-words" style={{ color: 'var(--color-accent)' }}>
             {metrics.monthlyNeededForWedding > 0
-              ? `${displayAmount(metrics.monthlyNeededForWedding)}/mo`
-              : 'On Track'}
+              ? tr('{amount}/mo', '{amount}/bln', { amount: displayAmount(metrics.monthlyNeededForWedding) })
+              : tr('On Track', 'Sesuai Target')}
           </span>
         </div>
       </div>

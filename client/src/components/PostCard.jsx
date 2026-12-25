@@ -17,11 +17,13 @@ import { useAuth } from '../hooks/useAuth';
 import { apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { getMediaUrl } from '../utils/media';
 import { useUi } from './UiProvider';
+import { useLanguage } from '../i18n';
 import CommentSection from './CommentSection';
 
 export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle }) {
   const { user } = useAuth();
   const { toast, confirm, openLightbox } = useUi();
+  const { t, tr, locale } = useLanguage();
 
   const [liked, setLiked] = useState(Boolean(post.user_liked));
   const [likeCount, setLikeCount] = useState(Number(post.like_count) || 0);
@@ -70,7 +72,7 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
     } catch {
       setLiked(prevLiked);
       setLikeCount(prevCount);
-      toast.error('Failed to update like');
+      toast.error(tr('Failed to update like', 'Gagal memperbarui suka'));
     } finally {
       setLikeLoading(false);
     }
@@ -86,11 +88,11 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
       const data = await apiPost(`/api/posts/${post.id}/bookmark`, {});
       const nextState = Boolean(data.bookmarked);
       setBookmarked(nextState);
-      toast.success(nextState ? 'Saved to Memories' : 'Removed from Saved Memories');
+      toast.success(nextState ? tr('Saved to Memories', 'Disimpan ke Kenangan') : tr('Removed from Saved Memories', 'Dihapus dari Kenangan Tersimpan'));
       if (onBookmarkToggle) onBookmarkToggle(post.id, nextState);
     } catch {
       setBookmarked(prev);
-      toast.error('Failed to update bookmark');
+      toast.error(tr('Failed to update bookmark', 'Gagal memperbarui simpanan'));
     } finally {
       setBookmarkLoading(false);
     }
@@ -103,10 +105,10 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
       const updatedText = data.post?.text ?? editDraft.trim();
       setCaption(updatedText);
       setIsEditing(false);
-      toast.success('Caption updated');
+      toast.success(tr('Caption updated', 'Keterangan diperbarui'));
       if (onUpdate) onUpdate({ ...post, text: updatedText });
     } catch (err) {
-      toast.error(err.message || 'Failed to update caption');
+      toast.error(err.message || tr('Failed to update caption', 'Gagal memperbarui keterangan'));
     } finally {
       setSavingEdit(false);
     }
@@ -115,19 +117,19 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
   const handleDelete = async () => {
     setShowMenu(false);
     const ok = await confirm({
-      title: 'Delete this post?',
-      message: 'This memory and its comments will be permanently removed.',
-      confirmText: 'Delete',
+      title: tr('Delete this post?', 'Hapus kiriman ini?'),
+      message: tr('This memory and its comments will be permanently removed.', 'Kenangan ini beserta komentarnya akan dihapus permanen.'),
+      confirmText: t('common.delete'),
       danger: true
     });
     if (!ok) return;
 
     try {
       await apiDelete(`/api/posts/${post.id}`);
-      toast.success('Post deleted');
+      toast.success(tr('Post deleted', 'Kiriman dihapus'));
       if (onDelete) onDelete(post.id);
     } catch (err) {
-      toast.error(err.message || 'Failed to delete post');
+      toast.error(err.message || tr('Failed to delete post', 'Gagal menghapus kiriman'));
     }
   };
 
@@ -165,11 +167,11 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
     const now = new Date();
     const diff = (now - date) / 1000;
 
-    if (diff < 60) return 'just now';
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
-    return date.toLocaleDateString('en-US', {
+    if (diff < 60) return tr('just now', 'baru saja');
+    if (diff < 3600) return tr(`${Math.floor(diff / 60)}m ago`, `${Math.floor(diff / 60)} mnt lalu`);
+    if (diff < 86400) return tr(`${Math.floor(diff / 3600)}h ago`, `${Math.floor(diff / 3600)} jam lalu`);
+    if (diff < 604800) return tr(`${Math.floor(diff / 86400)}d ago`, `${Math.floor(diff / 86400)} hr lalu`);
+    return date.toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric',
       year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
@@ -219,7 +221,7 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
               type="button"
               onClick={() => setShowMenu((v) => !v)}
               className="p-2 rounded-full hover:bg-white/10 transition-colors text-zinc-400 hover:text-white"
-              aria-label="Post options"
+              aria-label={tr('Post options', 'Opsi kiriman')}
             >
               <MoreVertical className="w-4 h-4" />
             </button>
@@ -238,7 +240,7 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
                     className="w-full text-left px-4 py-3 text-sm text-zinc-200 font-medium hover:bg-white/5 transition-colors flex items-center gap-2.5"
                   >
                     <Pencil className="w-4 h-4 text-zinc-400" />
-                    Edit Caption
+                    {tr('Edit Caption', 'Ubah Keterangan')}
                   </button>
                   <button
                     type="button"
@@ -246,7 +248,7 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
                     className="w-full text-left px-4 py-3 text-sm text-red-400 font-semibold hover:bg-white/5 transition-colors flex items-center gap-2.5 border-t border-white/5"
                   >
                     <Trash2 className="w-4 h-4" />
-                    Delete Post
+                    {tr('Delete Post', 'Hapus Kiriman')}
                   </button>
                 </div>
               </>
@@ -264,7 +266,7 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
             rows={3}
             maxLength={2000}
             className="input-field w-full text-sm resize-none"
-            placeholder="Write a caption..."
+            placeholder={tr('Write a caption...', 'Tulis keterangan...')}
             autoFocus
           />
           <div className="flex items-center justify-end gap-2">
@@ -275,7 +277,7 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
               className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-zinc-300 flex items-center gap-1"
             >
               <X className="w-3.5 h-3.5" />
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -284,7 +286,7 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
               className="btn-primary px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
-              {savingEdit ? 'Saving...' : 'Save'}
+              {savingEdit ? t('common.saving') : t('common.save')}
             </button>
           </div>
         </div>
@@ -437,8 +439,8 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
               ? 'text-amber-400 scale-105'
               : 'text-zinc-400 hover:text-white hover:bg-white/5'
           }`}
-          title={bookmarked ? 'Saved to Memories' : 'Save Memory'}
-          aria-label={bookmarked ? 'Remove from Saved Memories' : 'Save Memory'}
+          title={bookmarked ? tr('Saved to Memories', 'Disimpan ke Kenangan') : tr('Save Memory', 'Simpan Kenangan')}
+          aria-label={bookmarked ? tr('Remove from Saved Memories', 'Hapus dari Kenangan Tersimpan') : tr('Save Memory', 'Simpan Kenangan')}
         >
           <Bookmark className={`w-5 h-5 ${bookmarked ? 'fill-amber-400' : ''}`} />
         </button>

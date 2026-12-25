@@ -13,27 +13,36 @@ import {
 import { apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { scanReceiptImage } from '../utils/receiptOcr';
 import { useUi } from './UiProvider';
+import { useLanguage } from '../i18n';
 
 const PLATFORMS = ['Bibit', 'Bareksa', 'Stockbit', 'Ajaib', 'Pegadaian', 'Deposito', 'Pluang', 'Other'];
-const ASSET_TYPES = [
-  { id: 'mutual_fund', label: 'Mutual Fund (Reksa Dana)' },
-  { id: 'gold', label: 'Gold (Gram — Live Sync)' },
-  { id: 'stock', label: 'Stocks (Ticker — Live Sync)' },
-  { id: 'crypto', label: 'Crypto (Symbol — Live Sync)' },
-  { id: 'deposit', label: 'Time Deposit / Bank' },
-  { id: 'other', label: 'Other Asset' }
-];
 
 const formatRp = (n) => `Rp ${Math.round(Number(n || 0)).toLocaleString('id-ID')}`;
 
 export default function InvestmentVault({ investmentsData, hideBalance, onRefresh, onCelebrate }) {
   const { toast, confirm } = useUi();
+  const { lang, tr } = useLanguage();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const scanInputRef = useRef(null);
+
+  const assetTypes = [
+    { id: 'mutual_fund', label: tr('Mutual Fund', 'Reksa Dana') },
+    { id: 'gold', label: tr('Gold (Gram — Live Sync)', 'Emas (Gram — Sinkron Langsung)') },
+    { id: 'stock', label: tr('Stocks (Ticker — Live Sync)', 'Saham (Ticker — Sinkron Langsung)') },
+    { id: 'crypto', label: tr('Crypto (Symbol — Live Sync)', 'Kripto (Simbol — Sinkron Langsung)') },
+    { id: 'deposit', label: tr('Time Deposit / Bank', 'Deposito / Bank') },
+    { id: 'other', label: tr('Other Asset', 'Aset Lainnya') }
+  ];
+
+  const getPlatformLabel = (p) => {
+    if (p === 'Deposito') return tr('Time Deposit', 'Deposito');
+    if (p === 'Other') return tr('Other', 'Lainnya');
+    return p;
+  };
 
   const [form, setForm] = useState({
     platform: 'Bibit',
@@ -97,7 +106,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
     if (e.target) e.target.value = '';
 
     setScanning(true);
-    toast.info('Scanning Bibit / Bareksa screenshot...');
+    toast.info(tr('Scanning Bibit / Bareksa screenshot...', 'Memindai tangkapan layar Bibit / Bareksa...'));
     try {
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -123,7 +132,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
 
       openAddModal({
         platform: detectedPlatform,
-        name: `${detectedPlatform} Portfolio`,
+        name: tr('{platform} Portfolio', 'Portofolio {platform}', { platform: detectedPlatform }),
         asset_type: detectedPlatform === 'Pegadaian' ? 'gold' : 'mutual_fund',
         current_value: largestAmount > 0 ? largestAmount : '',
         invested_amount: largestAmount > 0 ? largestAmount : '',
@@ -131,12 +140,29 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
       });
 
       if (largestAmount > 0) {
-        toast.success(`Detected ${detectedPlatform}: ${formatRp(largestAmount)}. Confirm details to save.`);
+        toast.success(
+          tr(
+            'Detected {platform}: {amount}. Confirm details to save.',
+            'Terdeteksi {platform}: {amount}. Konfirmasi detail untuk menyimpan.',
+            { platform: detectedPlatform, amount: formatRp(largestAmount) }
+          )
+        );
       } else {
-        toast.info(`Screenshot scanned (${detectedPlatform}). Enter your latest balance below.`);
+        toast.info(
+          tr(
+            'Screenshot scanned ({platform}). Enter your latest balance below.',
+            'Tangkapan layar dipindai ({platform}). Masukkan saldo terbaru di bawah.',
+            { platform: detectedPlatform }
+          )
+        );
       }
     } catch {
-      toast.error('Could not read screenshot automatically. You can enter the value manually.');
+      toast.error(
+        tr(
+          'Could not read screenshot automatically. You can enter the value manually.',
+          'Tidak dapat membaca tangkapan layar secara otomatis. Kamu bisa mengisi nilainya secara manual.'
+        )
+      );
       openAddModal();
     } finally {
       setScanning(false);
@@ -166,16 +192,16 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
 
       if (editingId) {
         await apiPut(`/api/investments/${editingId}`, payload);
-        toast.success('Investment updated');
+        toast.success(tr('Investment updated', 'Investasi diperbarui'));
       } else {
         await apiPost('/api/investments', payload);
-        toast.success('Investment added to vault');
+        toast.success(tr('Investment added to vault', 'Investasi ditambahkan ke brankas'));
       }
       setModalOpen(false);
       if (onCelebrate) onCelebrate();
       await onRefresh();
     } catch (err) {
-      toast.error(err.message || 'Failed to save investment');
+      toast.error(err.message || tr('Failed to save investment', 'Gagal menyimpan investasi'));
     } finally {
       setSaving(false);
     }
@@ -186,13 +212,30 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
     try {
       const res = await apiPost('/api/investments/sync-prices', {});
       if (res.syncedCount > 0) {
-        toast.success(`Synced live prices for ${res.syncedCount} asset${res.syncedCount > 1 ? 's' : ''}`);
+        toast.success(
+          res.syncedCount > 1
+            ? tr(
+                'Synced live prices for {count} assets',
+                'Harga pasar langsung disinkronkan untuk {count} aset',
+                { count: res.syncedCount }
+              )
+            : tr(
+                'Synced live price for {count} asset',
+                'Harga pasar langsung disinkronkan untuk {count} aset',
+                { count: res.syncedCount }
+              )
+        );
         await onRefresh();
       } else {
-        toast.info('Add Gold, Stock (e.g. BBCA.JK), or Crypto (e.g. BTC) with units > 0 to auto-sync live prices.');
+        toast.info(
+          tr(
+            'Add Gold, Stock (e.g. BBCA.JK), or Crypto (e.g. BTC) with units > 0 to auto-sync live prices.',
+            'Tambahkan Emas, Saham (cth. BBCA.JK), atau Kripto (cth. BTC) dengan unit > 0 untuk sinkronisasi harga otomatis.'
+          )
+        );
       }
     } catch (err) {
-      toast.error(err.message || 'Live price sync unavailable right now');
+      toast.error(err.message || tr('Live price sync unavailable right now', 'Sinkronisasi harga langsung tidak tersedia saat ini'));
     } finally {
       setSyncing(false);
     }
@@ -200,15 +243,15 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
 
   const handleDelete = async (inv) => {
     const ok = await confirm({
-      title: `Remove "${inv.name}"?`,
-      message: 'This investment pocket will be removed from your vault.',
-      confirmText: 'Remove',
+      title: tr('Remove "{name}"?', 'Hapus "{name}"?', { name: inv.name }),
+      message: tr('This investment pocket will be removed from your vault.', 'Kantong investasi ini akan dihapus dari brankasmu.'),
+      confirmText: tr('Remove', 'Hapus'),
       danger: true
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/investments/${inv.id}`);
-      toast.success('Investment removed');
+      toast.success(tr('Investment removed', 'Investasi dihapus'));
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -235,7 +278,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">
-              Couple Investment Vault
+              {tr('Couple Investment Vault', 'Brankas Investasi Pasangan')}
             </span>
             <div className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mt-1 break-words">
               {displayAmount(summary.totalValue)}
@@ -253,7 +296,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
               <span className="text-zinc-500">•</span>
               <span className="text-zinc-300 flex items-center gap-1">
                 <Heart className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--color-accent)' }} />
-                {displayAmount(summary.weddingAllocatedValue)} for Wedding
+                {displayAmount(summary.weddingAllocatedValue)} {tr('for Wedding', 'untuk Pernikahan')}
               </span>
             </div>
           </div>
@@ -264,20 +307,20 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
               onClick={() => scanInputRef.current?.click()}
               disabled={scanning}
               className="btn-secondary text-xs py-2 px-3 flex-1 sm:flex-none"
-              title="Upload Bibit or Bareksa portfolio screenshot"
+              title={tr('Upload Bibit or Bareksa portfolio screenshot', 'Unggah tangkapan layar portofolio Bibit atau Bareksa')}
             >
               <Camera className="w-3.5 h-3.5 shrink-0" />
-              <span>{scanning ? 'Scanning...' : 'Scan Bibit / Bareksa'}</span>
+              <span>{scanning ? tr('Scanning...', 'Memindai...') : tr('Scan Bibit / Bareksa', 'Pindai Bibit / Bareksa')}</span>
             </button>
             <button
               type="button"
               onClick={handleSyncPrices}
               disabled={syncing}
               className="btn-secondary text-xs py-2 px-3 flex-1 sm:flex-none"
-              title="Sync live market prices for Gold, Stocks & Crypto"
+              title={tr('Sync live market prices for Gold, Stocks & Crypto', 'Sinkronkan harga pasar langsung untuk Emas, Saham & Kripto')}
             >
               <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
-              <span>Live Prices</span>
+              <span>{tr('Live Prices', 'Harga Langsung')}</span>
             </button>
             <button
               type="button"
@@ -285,7 +328,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
               className="btn-primary text-xs py-2 px-3.5 flex-1 sm:flex-none"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span>Add Pocket</span>
+              <span>{tr('Add Pocket', 'Tambah Kantong')}</span>
             </button>
           </div>
         </div>
@@ -299,7 +342,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                   key={p.name}
                   className="px-2.5 py-1 rounded-full bg-white/[0.06] text-zinc-200 font-medium"
                 >
-                  {p.name} · {p.percentage}%
+                  {getPlatformLabel(p.name)} · {p.percentage}%
                 </span>
               ))}
             </div>
@@ -317,19 +360,24 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
             <TrendingUp className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h3 className="font-bold text-base text-white">Track Your Bibit, Bareksa & Gold</h3>
+            <h3 className="font-bold text-base text-white">
+              {tr('Track Your Bibit, Bareksa & Gold', 'Pantau Bibit, Bareksa & Emas Kalian')}
+            </h3>
             <p className="text-xs text-zinc-400 max-w-sm mx-auto leading-relaxed">
-              Add your mutual fund pockets, scan a Bibit/Bareksa screenshot, or link Gold & Stocks with live market prices. Any pocket marked for Wedding automatically counts toward your Wedding Fund!
+              {tr(
+                'Add your mutual fund pockets, scan a Bibit/Bareksa screenshot, or link Gold & Stocks with live market prices. Any pocket marked for Wedding automatically counts toward your Wedding Fund!',
+                'Tambahkan kantong reksa dana, pindai tangkapan layar Bibit/Bareksa, atau hubungkan Emas & Saham dengan harga pasar langsung. Kantong yang ditandai untuk Pernikahan otomatis terhitung ke Dana Pernikahan!'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2 pt-1">
             <button type="button" onClick={() => scanInputRef.current?.click()} className="btn-secondary text-xs">
               <Camera className="w-3.5 h-3.5" />
-              Scan Screenshot
+              {tr('Scan Screenshot', 'Pindai Tangkapan Layar')}
             </button>
             <button type="button" onClick={() => openAddModal()} className="btn-primary text-xs">
               <Plus className="w-3.5 h-3.5" />
-              Add First Pocket
+              {tr('Add First Pocket', 'Tambah Kantong Pertama')}
             </button>
           </div>
         </div>
@@ -342,11 +390,11 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="badge text-[10px]">{inv.platform}</span>
+                      <span className="badge text-[10px]">{getPlatformLabel(inv.platform)}</span>
                       {inv.include_in_wedding && (
                         <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-300">
                           <Heart className="w-2.5 h-2.5" style={{ color: 'var(--color-accent)' }} />
-                          Wedding
+                          {tr('Wedding', 'Pernikahan')}
                         </span>
                       )}
                     </div>
@@ -354,7 +402,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                     <p className="text-[11px] text-zinc-500">
                       {inv.display_name || inv.username}
                       {inv.ticker ? ` · ${inv.ticker}` : ''}
-                      {inv.units > 0 ? ` · ${inv.units} units` : ''}
+                      {inv.units > 0 ? ` · ${inv.units} ${tr('units', 'unit')}` : ''}
                     </p>
                   </div>
 
@@ -363,7 +411,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                       type="button"
                       onClick={() => openEditModal(inv)}
                       className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
-                      aria-label="Edit investment"
+                      aria-label={tr('Edit investment', 'Ubah investasi')}
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -371,7 +419,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                       type="button"
                       onClick={() => handleDelete(inv)}
                       className="p-2 rounded-xl text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                      aria-label="Delete investment"
+                      aria-label={tr('Delete investment', 'Hapus investasi')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -380,7 +428,9 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
 
                 <div className="pt-2 border-t border-white/[0.06] flex items-end justify-between gap-2">
                   <div>
-                    <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Current Value</span>
+                    <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">
+                      {tr('Current Value', 'Nilai Saat Ini')}
+                    </span>
                     <span className="text-lg font-bold text-white">{displayAmount(inv.current_value)}</span>
                   </div>
                   <div className="text-right">
@@ -389,7 +439,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                       {inv.gain_pct}%
                     </span>
                     <span className="text-[10px] text-zinc-500">
-                      Modal {displayAmount(inv.invested_amount)}
+                      {tr('Invested', 'Modal')} {displayAmount(inv.invested_amount)}
                     </span>
                   </div>
                 </div>
@@ -405,11 +455,14 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
           <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
               <h3 className="font-bold text-base text-white">
-                {editingId ? 'Update Investment Pocket' : 'Add Investment Pocket'}
+                {editingId
+                  ? tr('Update Investment Pocket', 'Ubah Kantong Investasi')
+                  : tr('Add Investment Pocket', 'Tambah Kantong Investasi')}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
+                aria-label={tr('Close', 'Tutup')}
                 className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -419,25 +472,29 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
             <form onSubmit={handleSubmit} className="space-y-3.5">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Platform</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Platform', 'Platform')}
+                  </label>
                   <select
                     value={form.platform}
                     onChange={(e) => setForm({ ...form, platform: e.target.value })}
                     className="input-field text-xs"
                   >
                     {PLATFORMS.map((p) => (
-                      <option key={p} value={p}>{p}</option>
+                      <option key={p} value={p}>{getPlatformLabel(p)}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Asset Type</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Asset Type', 'Jenis Aset')}
+                  </label>
                   <select
                     value={form.asset_type}
                     onChange={(e) => setForm({ ...form, asset_type: e.target.value })}
                     className="input-field text-xs"
                   >
-                    {ASSET_TYPES.map((a) => (
+                    {assetTypes.map((a) => (
                       <option key={a.id} value={a.id}>{a.label}</option>
                     ))}
                   </select>
@@ -445,12 +502,14 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
               </div>
 
               <div>
-                <label className="text-[11px] font-medium text-zinc-400 block mb-1">Pocket / Asset Name</label>
+                <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                  {tr('Pocket / Asset Name', 'Nama Kantong / Aset')}
+                </label>
                 <input
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. Bibit Dana Nikah (RDPU), Antam Gold, BBCA"
+                  placeholder={tr('e.g. Wedding Mutual Fund, Antam Gold, BBCA', 'cth. Bibit Dana Nikah (RDPU), Emas Antam, BBCA')}
                   className="input-field text-sm"
                   required
                 />
@@ -458,24 +517,28 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Current Value (IDR)</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Current Value (IDR)', 'Nilai Saat Ini (Rp)')}
+                  </label>
                   <input
                     type="number"
                     value={form.current_value}
                     onChange={(e) => setForm({ ...form, current_value: e.target.value })}
-                    placeholder="e.g. 25000000"
+                    placeholder={tr('e.g. 25000000', 'cth. 25000000')}
                     className="input-field text-sm font-semibold"
                     min="0"
                     required
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Total Invested / Modal (IDR)</label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {tr('Total Invested (IDR)', 'Total Modal (Rp)')}
+                  </label>
                   <input
                     type="number"
                     value={form.invested_amount}
                     onChange={(e) => setForm({ ...form, invested_amount: e.target.value })}
-                    placeholder="Optional"
+                    placeholder={tr('Optional', 'Opsional')}
                     className="input-field text-sm"
                     min="0"
                   />
@@ -487,30 +550,36 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                   <div>
                     <label className="text-[11px] font-medium text-zinc-400 block mb-1">
                       {form.asset_type === 'gold'
-                        ? 'Grams Owned'
+                        ? tr('Grams Owned', 'Jumlah Gram')
                         : form.asset_type === 'stock'
-                        ? 'Shares (Lembar)'
-                        : 'Coins Owned'}
+                        ? tr('Shares Owned', 'Jumlah Lembar Saham')
+                        : tr('Coins Owned', 'Jumlah Koin')}
                     </label>
                     <input
                       type="number"
                       step="any"
                       value={form.units}
                       onChange={(e) => setForm({ ...form, units: e.target.value })}
-                      placeholder="e.g. 10"
+                      placeholder={tr('e.g. 10', 'cth. 10')}
                       className="input-field text-xs"
                     />
                   </div>
                   <div>
                     <label className="text-[11px] font-medium text-zinc-400 block mb-1">
-                      {form.asset_type === 'gold' ? 'Symbol' : 'Ticker (for Live Sync)'}
+                      {form.asset_type === 'gold'
+                        ? tr('Symbol', 'Simbol')
+                        : tr('Ticker (for Live Sync)', 'Ticker (untuk Sinkron Langsung)')}
                     </label>
                     <input
                       type="text"
                       value={form.asset_type === 'gold' ? 'XAU' : form.ticker}
                       onChange={(e) => setForm({ ...form, ticker: e.target.value })}
                       disabled={form.asset_type === 'gold'}
-                      placeholder={form.asset_type === 'stock' ? 'e.g. BBCA.JK' : 'e.g. BTC'}
+                      placeholder={
+                        form.asset_type === 'stock'
+                          ? tr('e.g. BBCA.JK', 'cth. BBCA.JK')
+                          : tr('e.g. BTC', 'cth. BTC')
+                      }
                       className="input-field text-xs"
                     />
                   </div>
@@ -526,7 +595,11 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                   style={{ accentColor: 'var(--color-accent)' }}
                 />
                 <span className="text-xs text-zinc-200">
-                  Count this investment toward our <strong>Wedding Fund</strong> progress
+                  {lang === 'id' ? (
+                    <>Hitung investasi ini dalam progres <strong>Dana Pernikahan</strong> kita</>
+                  ) : (
+                    <>Count this investment toward our <strong>Wedding Fund</strong> progress</>
+                  )}
                 </span>
               </label>
 
@@ -536,7 +609,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                   onClick={() => setModalOpen(false)}
                   className="btn-secondary flex-1 text-xs"
                 >
-                  Cancel
+                  {tr('Cancel', 'Batal')}
                 </button>
                 <button
                   type="submit"
@@ -544,7 +617,11 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
                   className="btn-primary flex-1 text-xs disabled:opacity-50"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Add Pocket'}
+                  {saving
+                    ? tr('Saving...', 'Menyimpan...')
+                    : editingId
+                    ? tr('Save Changes', 'Simpan Perubahan')
+                    : tr('Add Pocket', 'Tambah Kantong')}
                 </button>
               </div>
             </form>

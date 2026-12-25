@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { apiPost } from '../hooks/useApi';
 import { compressFiles } from '../hooks/useImageCompress';
+import { useLanguage } from '../i18n';
 import VoiceRecorder from './VoiceRecorder';
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
@@ -8,6 +9,7 @@ const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
 const MAX_AUDIO_SIZE = 20 * 1024 * 1024;
 
 export default function CreatePost({ onPostCreated }) {
+  const { tr } = useLanguage();
   const [text, setText] = useState('');
   const [files, setFiles] = useState([]);
   const [previews, setPreviews] = useState([]);
@@ -23,20 +25,20 @@ export default function CreatePost({ onPostCreated }) {
     // Validate file sizes and types
     for (const file of selected) {
       if (file.type.startsWith('image/') && file.size > MAX_IMAGE_SIZE) {
-        setError(`Image "${file.name}" exceeds 10MB limit`);
+        setError(tr(`Image "${file.name}" exceeds 10MB limit`, `Gambar "${file.name}" melebihi batas 10MB`));
         return;
       }
       if (file.type.startsWith('video/')) {
         if (file.size > MAX_VIDEO_SIZE) {
-          setError(`Video "${file.name}" exceeds 50MB limit`);
+          setError(tr(`Video "${file.name}" exceeds 50MB limit`, `Video "${file.name}" melebihi batas 50MB`));
           return;
         }
         if (file.size > 50 * 1024 * 1024) {
-          setError(`Video "${file.name}" is very large. Consider compressing it first.`);
+          setError(tr(`Video "${file.name}" is very large. Consider compressing it first.`, `Video "${file.name}" terlalu besar. Kompres terlebih dahulu.`));
         }
       }
       if (file.type.startsWith('audio/') && file.size > MAX_AUDIO_SIZE) {
-        setError(`Audio "${file.name}" exceeds 20MB limit`);
+        setError(tr(`Audio "${file.name}" exceeds 20MB limit`, `Audio "${file.name}" melebihi batas 20MB`));
         return;
       }
     }
@@ -110,7 +112,7 @@ export default function CreatePost({ onPostCreated }) {
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="What's on your mind? 💭"
+          placeholder={tr("What's on your mind? 💭", 'Apa yang sedang kamu pikirkan? 💭')}
           className="input-field resize-none min-h-[80px]"
           rows={3}
         />
@@ -179,7 +181,7 @@ export default function CreatePost({ onPostCreated }) {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="p-3 rounded-full hover:bg-white/10 transition-colors text-white bg-[#2A2A2A]"
-              title="Add media"
+              title={tr('Add media', 'Tambah media')}
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z" />
@@ -189,7 +191,7 @@ export default function CreatePost({ onPostCreated }) {
               type="button"
               onClick={() => setShowVoiceRecorder(!showVoiceRecorder)}
               className="p-3 rounded-full hover:bg-white/10 transition-colors text-white bg-[#2A2A2A]"
-              title="Record voice note"
+              title={tr('Record voice note', 'Rekam catatan suara')}
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
@@ -205,9 +207,9 @@ export default function CreatePost({ onPostCreated }) {
             {loading ? (
               <span className="flex items-center gap-2">
                 <span className="spinner !w-4 !h-4 !border-t-black" />
-                Posting...
+                {tr('Posting...', 'Mengunggah...')}
               </span>
-            ) : 'Post'}
+            ) : tr('Post', 'Unggah')}
           </button>
         </div>
       </form>
