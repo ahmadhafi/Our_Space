@@ -91,7 +91,7 @@ router.get('/export/excel', async (req, res) => {
       db.query('SELECT stage, category, title, assigned_to, due_date, is_completed, notes FROM wedding_tasks ORDER BY stage ASC, id ASC'),
       db.query('SELECT name, category, event_phase, status, total_price, paid_amount, due_date, contact_info, notes FROM wedding_vendors ORDER BY id DESC'),
       db.query('SELECT name, side, pax, invitation_status, notes FROM wedding_guests ORDER BY side ASC, name ASC'),
-      db.query('SELECT event_phase, section, item_name, category, quantity, estimated_price, actual_price, status, link, notes FROM wedding_seserahan ORDER BY event_phase ASC, section ASC, id ASC'),
+      db.query('SELECT event_phase, recipient, section, item_name, category, brand, quantity, estimated_price, actual_price, status, purchase_type, link, notes FROM wedding_seserahan ORDER BY event_phase ASC, recipient ASC, section ASC, id ASC'),
       db.query('SELECT note_type, event_phase, meeting_date, topic, attendees, location, decisions, content FROM wedding_notes ORDER BY is_pinned DESC, COALESCE(meeting_date, \'\') DESC, id DESC'),
       db.query('SELECT event_phase, category, item_name, planned_amount, notes FROM wedding_budget_items ORDER BY event_phase ASC, sort_order ASC, id ASC')
     ]);
@@ -226,24 +226,35 @@ router.get('/export/excel', async (req, res) => {
         name: 'Seserahan',
         columns: [
           { header: 'Phase', key: 'event_phase', width: 12 },
-          { header: 'Section', key: 'section', width: 20 },
-          { header: 'Item Name', key: 'item_name', width: 28 },
+          { header: 'For (Wanita/Pria)', key: 'recipient_label', width: 16 },
+          { header: 'Kategori / Section', key: 'section', width: 22 },
+          { header: 'Detail Item', key: 'item_name', width: 28 },
+          { header: 'Status', key: 'status', width: 12 },
+          { header: 'Brand', key: 'brand', width: 18 },
           { header: 'Qty', key: 'quantity', width: 8, type: 'number' },
-          { header: 'Estimated (Rp)', key: 'estimated_price', width: 20, type: 'currency' },
-          { header: 'Actual (Rp)', key: 'actual_price', width: 20, type: 'currency' },
-          { header: 'Status', key: 'status', width: 14 },
-          { header: 'E-Commerce Link', key: 'link', width: 34 },
-          { header: 'Remark', key: 'notes', width: 28 }
+          { header: 'Budget (Rp)', key: 'estimated_price', width: 18, type: 'currency' },
+          { header: 'Realisasi (Rp)', key: 'actual_price', width: 18, type: 'currency' },
+          { header: 'Selisih / Hemat (Rp)', key: 'variance', width: 18, type: 'currency' },
+          { header: 'Channel / Link', key: 'channel_link', width: 34 },
+          { header: 'Remark', key: 'notes', width: 26 }
         ],
-        rows: seserahanRes.rows.map((r) => ({
-          ...r,
-          event_phase: r.event_phase || 'lamaran',
-          section: r.section || r.category || 'Seserahan',
-          quantity: Number(r.quantity || 1),
-          estimated_price: Number(r.estimated_price || 0),
-          actual_price: Number(r.actual_price || 0),
-          link: r.link || ''
-        }))
+        rows: seserahanRes.rows.map((r) => {
+          const est = Number(r.estimated_price || 0);
+          const act = Number(r.actual_price || 0);
+          const rec = r.recipient === 'groom' ? 'Pria' : r.recipient === 'shared' ? 'Bersama' : 'Wanita';
+          return {
+            ...r,
+            event_phase: r.event_phase || 'lamaran',
+            recipient_label: rec,
+            section: r.section || r.category || 'Seserahan',
+            brand: r.brand || '',
+            quantity: Number(r.quantity || 1),
+            estimated_price: est,
+            actual_price: act,
+            variance: act > 0 ? est - act : 0,
+            channel_link: r.purchase_type === 'offline' ? 'Offline' : (r.link || '')
+          };
+        })
       },
       {
         name: 'Meetings & MoM',

@@ -1641,14 +1641,84 @@ router.delete('/budget-items/:id', [param('id').isInt().toInt()], async (req, re
   }
 });
 
-// ── Seserahan / Hantaran Planner (Lamaran & Wedding separated, Custom Sections, Remarks, Tracker, E-Commerce Links) ──
+// ── Seserahan / Hantaran Planner (Lamaran & Wedding × Wanita & Pria, Brand, Status Order/Done/Wrapped, Online/Offline Links, Budget vs Realisasi) ──
+
+const VALID_RECIPIENTS = ['bride', 'groom', 'shared'];
+const VALID_SESERAHAN_STATUSES = ['planned', 'ordered', 'bought', 'wrapped'];
+
+const CURATED_SESERAHAN_TEMPLATES = {
+  bride: [
+    // 1. Pakaian
+    { section: 'Pakaian', item_name: 'Dress', brand: '', estimated_price: 300000 },
+    { section: 'Pakaian', item_name: 'Jilbab / Pashmina', brand: '', estimated_price: 100000 },
+    { section: 'Pakaian', item_name: 'Tas & Sepatu / Heels', brand: '', estimated_price: 500000 },
+    // 2. Perlengkapan Ibadah
+    { section: 'Perlengkapan Ibadah', item_name: "Al-Qur'an", brand: '', estimated_price: 110000 },
+    { section: 'Perlengkapan Ibadah', item_name: 'Mukena', brand: '', estimated_price: 250000 },
+    { section: 'Perlengkapan Ibadah', item_name: 'Sajadah', brand: '', estimated_price: 100000 },
+    { section: 'Perlengkapan Ibadah', item_name: 'Tasbih', brand: '', estimated_price: 25000, purchase_type: 'offline' },
+    // 3. Makeup
+    { section: 'Makeup', item_name: 'Primer', brand: '', estimated_price: 60000 },
+    { section: 'Makeup', item_name: 'Foundation / Cushion', brand: '', estimated_price: 100000 },
+    { section: 'Makeup', item_name: 'Loose Powder', brand: '', estimated_price: 130000 },
+    { section: 'Makeup', item_name: 'Eyeshadow & Blush', brand: '', estimated_price: 110000 },
+    { section: 'Makeup', item_name: 'Eyeliner & Mascara', brand: '', estimated_price: 110000 },
+    { section: 'Makeup', item_name: 'Highlighter & Lip Matte', brand: '', estimated_price: 150000 },
+    { section: 'Makeup', item_name: 'Setting Spray & Makeup Remover', brand: '', estimated_price: 115000 },
+    // 4. Skincare
+    { section: 'Skincare', item_name: 'Facial Wash', brand: '', estimated_price: 100000 },
+    { section: 'Skincare', item_name: 'Toner', brand: '', estimated_price: 150000 },
+    { section: 'Skincare', item_name: 'Moisturizer', brand: '', estimated_price: 110000 },
+    { section: 'Skincare', item_name: 'Sunscreen', brand: '', estimated_price: 85000 },
+    { section: 'Skincare', item_name: 'Serum', brand: '', estimated_price: 125000 },
+    { section: 'Skincare', item_name: 'Day Cream & Night Cream', brand: '', estimated_price: 115000 },
+    // 5. Bodycare & Haircare
+    { section: 'Bodycare & Haircare', item_name: 'Bodycare Set', brand: '', estimated_price: 185000 },
+    { section: 'Bodycare & Haircare', item_name: 'Parfum', brand: '', estimated_price: 100000 },
+    { section: 'Bodycare & Haircare', item_name: 'Shampo & Conditioner', brand: '', estimated_price: 130000 },
+    { section: 'Bodycare & Haircare', item_name: 'Hair Tonic / Hair Serum', brand: '', estimated_price: 90000 },
+    // 6. Pakaian Dalam
+    { section: 'Pakaian Dalam', item_name: 'Piyama / Lingerie', brand: '', estimated_price: 140000 },
+    { section: 'Pakaian Dalam', item_name: 'Bra & CD Set', brand: '', estimated_price: 270000 }
+  ],
+  groom: [
+    // 1. Pakaian
+    { section: 'Pakaian', item_name: 'Kemeja', brand: '', estimated_price: 250000 },
+    { section: 'Pakaian', item_name: 'Batik', brand: '', estimated_price: 300000 },
+    { section: 'Pakaian', item_name: 'Celana', brand: '', estimated_price: 250000 },
+    { section: 'Pakaian', item_name: 'Kaos', brand: '', estimated_price: 150000 },
+    // 2. Perlengkapan Ibadah
+    { section: 'Perlengkapan Ibadah', item_name: 'Sarung', brand: '', estimated_price: 150000 },
+    { section: 'Perlengkapan Ibadah', item_name: 'Baju Koko', brand: '', estimated_price: 220000 },
+    { section: 'Perlengkapan Ibadah', item_name: 'Sajadah', brand: '', estimated_price: 100000 },
+    { section: 'Perlengkapan Ibadah', item_name: 'Peci', brand: '', estimated_price: 50000 },
+    // 3. Skincare, Bodycare, Haircare
+    { section: 'Skincare, Bodycare & Haircare', item_name: 'Facial Wash', brand: '', estimated_price: 65000 },
+    { section: 'Skincare, Bodycare & Haircare', item_name: 'Sunscreen', brand: '', estimated_price: 75000 },
+    { section: 'Skincare, Bodycare & Haircare', item_name: 'Body Wash & Deodorant', brand: '', estimated_price: 85000 },
+    { section: 'Skincare, Bodycare & Haircare', item_name: 'Parfum Pria', brand: '', estimated_price: 200000 },
+    // 4. Aksesoris
+    { section: 'Aksesoris', item_name: 'Tas', brand: '', estimated_price: 350000 },
+    { section: 'Aksesoris', item_name: 'Dompet & Ikat Pinggang', brand: '', estimated_price: 250000 },
+    { section: 'Aksesoris', item_name: 'Sandal & Sepatu', brand: '', estimated_price: 500000 },
+    { section: 'Aksesoris', item_name: 'Jam Tangan', brand: '', estimated_price: 450000 },
+    // 5. Hias Box
+    { section: 'Hias Box', item_name: 'Box Seserahan & Jasa Hias', brand: '', estimated_price: 500000, purchase_type: 'offline' }
+  ]
+};
 
 function computeSeserahanPhaseStats(items) {
   const totalItems = items.length;
+  const orderedItems = items.filter((i) => i.status === 'ordered').length;
   const checkedItems = items.filter((i) => i.status === 'bought' || i.status === 'wrapped').length;
   const wrappedItems = items.filter((i) => i.status === 'wrapped').length;
   const totalPlanned = items.reduce((s, i) => s + Number(i.estimated_price || 0), 0);
   const totalActual = items.reduce((s, i) => s + Number(i.actual_price || 0), 0);
+  // Budget vs Realisasi variance for items that have actual_price > 0 (positive = saved / hemat!)
+  const realizedBudget = items
+    .filter((i) => Number(i.actual_price || 0) > 0)
+    .reduce((s, i) => s + Number(i.estimated_price || 0), 0);
+  const variance = realizedBudget - totalActual;
   const remainingNeeded = items.reduce((s, i) => {
     const est = Number(i.estimated_price || 0);
     const act = Number(i.actual_price || 0);
@@ -1656,7 +1726,17 @@ function computeSeserahanPhaseStats(items) {
     return s + Math.max(0, est - act);
   }, 0);
   const progressPct = totalItems > 0 ? Math.round((checkedItems / totalItems) * 100) : 0;
-  return { totalItems, checkedItems, wrappedItems, totalPlanned, totalActual, remainingNeeded, progressPct };
+  return {
+    totalItems,
+    orderedItems,
+    checkedItems,
+    wrappedItems,
+    totalPlanned,
+    totalActual,
+    variance,
+    remainingNeeded,
+    progressPct
+  };
 }
 
 router.get('/seserahan', async (req, res) => {
@@ -1667,19 +1747,22 @@ router.get('/seserahan', async (req, res) => {
     const [itemsRes, sectionsRes] = await Promise.all([
       phaseFilter
         ? db.query('SELECT * FROM wedding_seserahan WHERE event_phase = $1 ORDER BY sort_order ASC, id ASC', [phaseFilter])
-        : db.query('SELECT * FROM wedding_seserahan ORDER BY event_phase ASC, sort_order ASC, id ASC'),
+        : db.query('SELECT * FROM wedding_seserahan ORDER BY event_phase ASC, recipient ASC, sort_order ASC, id ASC'),
       phaseFilter
         ? db.query('SELECT * FROM wedding_seserahan_sections WHERE event_phase = $1 ORDER BY sort_order ASC, id ASC', [phaseFilter])
-        : db.query('SELECT * FROM wedding_seserahan_sections ORDER BY event_phase ASC, sort_order ASC, id ASC')
+        : db.query('SELECT * FROM wedding_seserahan_sections ORDER BY event_phase ASC, recipient ASC, sort_order ASC, id ASC')
     ]);
 
     const items = itemsRes.rows.map((r) => ({
       ...r,
       event_phase: r.event_phase || 'lamaran',
+      recipient: VALID_RECIPIENTS.includes(r.recipient) ? r.recipient : 'bride',
       section: r.section || r.category || 'Seserahan',
+      brand: r.brand || '',
       quantity: Number(r.quantity || 1),
       estimated_price: Number(r.estimated_price || 0),
       actual_price: Number(r.actual_price || 0),
+      purchase_type: r.purchase_type === 'offline' ? 'offline' : 'online',
       link: r.link || ''
     }));
 
@@ -1688,11 +1771,24 @@ router.get('/seserahan', async (req, res) => {
 
     res.json({
       items,
-      sections: sectionsRes.rows,
+      sections: sectionsRes.rows.map((s) => ({
+        ...s,
+        recipient: VALID_RECIPIENTS.includes(s.recipient) ? s.recipient : 'bride'
+      })),
       summary: {
         overall: computeSeserahanPhaseStats(items),
         lamaran: computeSeserahanPhaseStats(lamaranItems),
-        wedding: computeSeserahanPhaseStats(weddingItems)
+        wedding: computeSeserahanPhaseStats(weddingItems),
+        byPhaseRecipient: {
+          lamaran: {
+            bride: computeSeserahanPhaseStats(lamaranItems.filter((i) => i.recipient === 'bride')),
+            groom: computeSeserahanPhaseStats(lamaranItems.filter((i) => i.recipient === 'groom'))
+          },
+          wedding: {
+            bride: computeSeserahanPhaseStats(weddingItems.filter((i) => i.recipient === 'bride')),
+            groom: computeSeserahanPhaseStats(weddingItems.filter((i) => i.recipient === 'groom'))
+          }
+        }
       }
     });
   } catch (err) {
@@ -1704,6 +1800,7 @@ router.get('/seserahan', async (req, res) => {
 router.post('/seserahan/sections',
   [
     body('event_phase').isIn(['lamaran', 'wedding']).withMessage('Phase must be lamaran or wedding'),
+    body('recipient').optional().isIn(VALID_RECIPIENTS),
     body('name').trim().isLength({ min: 1, max: 80 }).withMessage('Section name is required')
   ],
   async (req, res) => {
@@ -1712,12 +1809,13 @@ router.post('/seserahan/sections',
     try {
       const db = getDb();
       const { event_phase, name } = req.body;
+      const recipient = VALID_RECIPIENTS.includes(req.body.recipient) ? req.body.recipient : 'bride';
       const { rows } = await db.query(
-        `INSERT INTO wedding_seserahan_sections (event_phase, name)
-         VALUES ($1, $2)
-         ON CONFLICT (event_phase, name) DO UPDATE SET name = EXCLUDED.name
+        `INSERT INTO wedding_seserahan_sections (event_phase, recipient, name)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (event_phase, recipient, name) DO UPDATE SET name = EXCLUDED.name
          RETURNING *`,
-        [event_phase, name.trim()]
+        [event_phase, recipient, name.trim()]
       );
       res.status(201).json({ section: rows[0] });
     } catch (err) {
@@ -1739,10 +1837,69 @@ router.delete('/seserahan/sections/:id', [param('id').isInt().toInt()], async (r
   }
 });
 
+// Complete Wanita / Pria Seserahan template loader (inspired by Indonesian Seserahan checklist)
+router.post('/seserahan/seed-template', async (req, res) => {
+  try {
+    const db = getDb();
+    const phase = req.body?.event_phase === 'wedding' ? 'wedding' : 'lamaran';
+    const recipient = req.body?.recipient === 'groom' ? 'groom' : 'bride';
+    const template = CURATED_SESERAHAN_TEMPLATES[recipient] || [];
+
+    const { rows: existing } = await db.query(
+      'SELECT COUNT(*)::int AS count FROM wedding_seserahan WHERE event_phase = $1 AND recipient = $2',
+      [phase, recipient]
+    );
+    if (existing[0].count > 0) {
+      return res.status(400).json({
+        error: `Template already loaded or items exist for ${phase} (${recipient === 'groom' ? 'Pria' : 'Wanita'}).`
+      });
+    }
+
+    const seenSections = new Set();
+    let secOrder = 0;
+    for (let idx = 0; idx < template.length; idx++) {
+      const item = template[idx];
+      if (!seenSections.has(item.section)) {
+        seenSections.add(item.section);
+        await db.query(
+          `INSERT INTO wedding_seserahan_sections (event_phase, recipient, name, sort_order)
+           VALUES ($1, $2, $3, $4) ON CONFLICT (event_phase, recipient, name) DO NOTHING`,
+          [phase, recipient, item.section, secOrder++]
+        );
+      }
+      await db.query(
+        `INSERT INTO wedding_seserahan (event_phase, recipient, section, item_name, category, brand, estimated_price, purchase_type, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          phase,
+          recipient,
+          item.section,
+          item.item_name,
+          item.section,
+          item.brand || '',
+          Number(item.estimated_price || 0),
+          item.purchase_type === 'offline' ? 'offline' : 'online',
+          idx
+        ]
+      );
+    }
+
+    const { rows } = await db.query(
+      'SELECT * FROM wedding_seserahan WHERE event_phase = $1 AND recipient = $2 ORDER BY sort_order ASC, id ASC',
+      [phase, recipient]
+    );
+    res.status(201).json({ items: rows, count: rows.length });
+  } catch (err) {
+    console.error('Seed seserahan template error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.post('/seserahan/seed-defaults', async (req, res) => {
   try {
     const db = getDb();
     const phase = req.body?.event_phase === 'wedding' ? 'wedding' : 'lamaran';
+    const recipient = VALID_RECIPIENTS.includes(req.body?.recipient) ? req.body.recipient : 'bride';
     const { rows: existing } = await db.query(
       'SELECT COUNT(*)::int AS count FROM wedding_seserahan WHERE event_phase = $1',
       [phase]
@@ -1754,14 +1911,14 @@ router.post('/seserahan/seed-defaults', async (req, res) => {
     for (let idx = 0; idx < defaults.length; idx++) {
       const item = defaults[idx];
       await db.query(
-        `INSERT INTO wedding_seserahan_sections (event_phase, name, sort_order)
-         VALUES ($1, $2, $3) ON CONFLICT (event_phase, name) DO NOTHING`,
-        [phase, item.section, idx]
+        `INSERT INTO wedding_seserahan_sections (event_phase, recipient, name, sort_order)
+         VALUES ($1, $2, $3, $4) ON CONFLICT (event_phase, recipient, name) DO NOTHING`,
+        [phase, recipient, item.section, idx]
       );
       await db.query(
-        `INSERT INTO wedding_seserahan (event_phase, section, item_name, category, estimated_price, sort_order)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [phase, item.section, item.item_name, item.category, item.estimated_price, idx]
+        `INSERT INTO wedding_seserahan (event_phase, recipient, section, item_name, category, estimated_price, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [phase, recipient, item.section, item.item_name, item.category, item.estimated_price, idx]
       );
     }
     const { rows } = await db.query(
@@ -1779,12 +1936,15 @@ router.post('/seserahan',
   [
     body('item_name').trim().isLength({ min: 1, max: 140 }).withMessage('Item name is required'),
     body('event_phase').optional().isIn(['lamaran', 'wedding']),
+    body('recipient').optional().isIn(VALID_RECIPIENTS),
     body('section').optional().trim().isLength({ min: 1, max: 80 }),
     body('category').optional().trim().isLength({ max: 80 }),
+    body('brand').optional().trim().isLength({ max: 80 }),
     body('quantity').optional().isInt({ min: 1, max: 999 }),
     body('estimated_price').optional().isInt({ min: 0 }),
     body('actual_price').optional().isInt({ min: 0 }),
-    body('status').optional().isIn(['planned', 'bought', 'wrapped']),
+    body('status').optional().isIn(VALID_SESERAHAN_STATUSES),
+    body('purchase_type').optional().isIn(['online', 'offline']),
     body('link').optional().trim().isLength({ max: 500 }),
     body('notes').optional().trim().isLength({ max: 500 })
   ],
@@ -1794,29 +1954,32 @@ router.post('/seserahan',
     try {
       const db = getDb();
       const event_phase = req.body.event_phase === 'wedding' ? 'wedding' : 'lamaran';
+      const recipient = VALID_RECIPIENTS.includes(req.body.recipient) ? req.body.recipient : 'bride';
       const section = (req.body.section || req.body.category || 'Seserahan').trim();
       const category = (req.body.category || section).trim();
+      const brand = (req.body.brand || '').trim();
       const quantity = Math.max(1, parseInt(req.body.quantity || '1', 10) || 1);
       const estimated_price = Number(req.body.estimated_price) || 0;
       const actual_price = Number(req.body.actual_price) || 0;
-      const status = req.body.status || 'planned';
+      const status = VALID_SESERAHAN_STATUSES.includes(req.body.status) ? req.body.status : 'planned';
+      const purchase_type = req.body.purchase_type === 'offline' ? 'offline' : 'online';
       const notes = (req.body.notes || '').trim();
-      const cleanLink = sanitizeEcommerceUrl(req.body.link);
+      const cleanLink = purchase_type === 'offline' ? '' : sanitizeEcommerceUrl(req.body.link);
       if (cleanLink === null) {
         return res.status(400).json({ error: 'Please enter a valid e-commerce URL (starting with https:// or http://)' });
       }
 
       // Ensure section exists in wedding_seserahan_sections
       await db.query(
-        `INSERT INTO wedding_seserahan_sections (event_phase, name)
-         VALUES ($1, $2) ON CONFLICT (event_phase, name) DO NOTHING`,
-        [event_phase, section]
+        `INSERT INTO wedding_seserahan_sections (event_phase, recipient, name)
+         VALUES ($1, $2, $3) ON CONFLICT (event_phase, recipient, name) DO NOTHING`,
+        [event_phase, recipient, section]
       );
 
       const { rows } = await db.query(
-        `INSERT INTO wedding_seserahan (event_phase, section, item_name, category, quantity, estimated_price, actual_price, status, link, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-        [event_phase, section, req.body.item_name.trim(), category, quantity, estimated_price, actual_price, status, cleanLink, notes]
+        `INSERT INTO wedding_seserahan (event_phase, recipient, section, item_name, category, brand, quantity, estimated_price, actual_price, status, purchase_type, link, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
+        [event_phase, recipient, section, req.body.item_name.trim(), category, brand, quantity, estimated_price, actual_price, status, purchase_type, cleanLink, notes]
       );
       res.status(201).json({
         item: {
@@ -1837,10 +2000,13 @@ router.put('/seserahan/:id',
   [
     param('id').isInt().toInt(),
     body('event_phase').optional().isIn(['lamaran', 'wedding']),
+    body('recipient').optional().isIn(VALID_RECIPIENTS),
     body('section').optional().trim().isLength({ min: 1, max: 80 }),
     body('item_name').optional().trim().isLength({ min: 1, max: 140 }),
+    body('brand').optional().trim().isLength({ max: 80 }),
     body('quantity').optional().isInt({ min: 1, max: 999 }),
-    body('status').optional().isIn(['planned', 'bought', 'wrapped']),
+    body('status').optional().isIn(VALID_SESERAHAN_STATUSES),
+    body('purchase_type').optional().isIn(['online', 'offline']),
     body('estimated_price').optional().isInt({ min: 0 }),
     body('actual_price').optional().isInt({ min: 0 }),
     body('link').optional().trim().isLength({ max: 500 }),
@@ -1855,8 +2021,11 @@ router.put('/seserahan/:id',
       if (!curRows.length) return res.status(404).json({ error: 'Item not found' });
       const cur = curRows[0];
 
+      const nextPurchaseType = req.body.purchase_type ?? cur.purchase_type ?? 'online';
       let nextLink = cur.link || '';
-      if (req.body.link !== undefined) {
+      if (nextPurchaseType === 'offline') {
+        nextLink = '';
+      } else if (req.body.link !== undefined) {
         const clean = sanitizeEcommerceUrl(req.body.link);
         if (clean === null) {
           return res.status(400).json({ error: 'Please enter a valid e-commerce URL (starting with https:// or http://)' });
@@ -1865,28 +2034,35 @@ router.put('/seserahan/:id',
       }
 
       const nextPhase = req.body.event_phase ?? cur.event_phase ?? 'lamaran';
+      const nextRecipient = VALID_RECIPIENTS.includes(req.body.recipient)
+        ? req.body.recipient
+        : (VALID_RECIPIENTS.includes(cur.recipient) ? cur.recipient : 'bride');
       const nextSection = req.body.section ?? req.body.category ?? cur.section ?? cur.category ?? 'Seserahan';
 
       await db.query(
-        `INSERT INTO wedding_seserahan_sections (event_phase, name)
-         VALUES ($1, $2) ON CONFLICT (event_phase, name) DO NOTHING`,
-        [nextPhase, nextSection]
+        `INSERT INTO wedding_seserahan_sections (event_phase, recipient, name)
+         VALUES ($1, $2, $3) ON CONFLICT (event_phase, recipient, name) DO NOTHING`,
+        [nextPhase, nextRecipient, nextSection]
       );
 
       const { rows } = await db.query(
         `UPDATE wedding_seserahan
-         SET event_phase = $1, section = $2, item_name = $3, category = $4, quantity = $5,
-             estimated_price = $6, actual_price = $7, status = $8, link = $9, notes = $10
-         WHERE id = $11 RETURNING *`,
+         SET event_phase = $1, recipient = $2, section = $3, item_name = $4, category = $5, brand = $6,
+             quantity = $7, estimated_price = $8, actual_price = $9, status = $10, purchase_type = $11,
+             link = $12, notes = $13
+         WHERE id = $14 RETURNING *`,
         [
           nextPhase,
+          nextRecipient,
           nextSection,
           req.body.item_name ?? cur.item_name,
           req.body.category ?? nextSection,
+          req.body.brand !== undefined ? req.body.brand.trim() : (cur.brand || ''),
           req.body.quantity !== undefined ? Number(req.body.quantity) : Number(cur.quantity || 1),
           req.body.estimated_price !== undefined ? Number(req.body.estimated_price) : Number(cur.estimated_price),
           req.body.actual_price !== undefined ? Number(req.body.actual_price) : Number(cur.actual_price),
           req.body.status ?? cur.status,
+          nextPurchaseType,
           nextLink,
           req.body.notes !== undefined ? req.body.notes : cur.notes,
           req.params.id

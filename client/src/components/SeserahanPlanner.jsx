@@ -2,7 +2,8 @@ import { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Plus, FolderPlus, Pencil, Trash2, X, Check, ExternalLink,
-  Sparkles, Gift, ShoppingBag, MessageSquare
+  Sparkles, Gift, ShoppingBag, MessageSquare, LayoutGrid, Table2,
+  Shirt, BookOpen, Droplets, Heart, Watch, Package, Store, Tag
 } from 'lucide-react';
 import { apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { useUi } from './UiProvider';
@@ -28,6 +29,18 @@ function detectStoreLabel(url, fallbackLabel) {
   }
 }
 
+function getCategoryIcon(name = '') {
+  const n = name.toLowerCase();
+  if (n.includes('ibadah') || n.includes('quran') || n.includes('sholat')) return BookOpen;
+  if (n.includes('pakaian') || n.includes('fashion') || n.includes('busana') || n.includes('baju')) return Shirt;
+  if (n.includes('makeup') || n.includes('perhiasan') || n.includes('mahar')) return Sparkles;
+  if (n.includes('skincare') || n.includes('bodycare') || n.includes('haircare') || n.includes('parfum') || n.includes('perawatan')) return Droplets;
+  if (n.includes('aksesoris') || n.includes('jam') || n.includes('sepatu') || n.includes('tas')) return Watch;
+  if (n.includes('box') || n.includes('hias') || n.includes('kotak')) return Package;
+  if (n.includes('dalam') || n.includes('piyama')) return Heart;
+  return Gift;
+}
+
 export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate }) {
   const { toast, confirm } = useUi();
   const t = useT();
@@ -35,16 +48,18 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
   const allItems = seserahanData?.items || [];
   const savedSections = seserahanData?.sections || [];
   const summary = seserahanData?.summary || {
-    overall: { totalItems: 0, checkedItems: 0, totalPlanned: 0, totalActual: 0, remainingNeeded: 0, progressPct: 0 },
-    lamaran: { totalItems: 0, checkedItems: 0, totalPlanned: 0, totalActual: 0, remainingNeeded: 0, progressPct: 0 },
-    wedding: { totalItems: 0, checkedItems: 0, totalPlanned: 0, totalActual: 0, remainingNeeded: 0, progressPct: 0 }
+    overall: { totalItems: 0, orderedItems: 0, checkedItems: 0, totalPlanned: 0, totalActual: 0, variance: 0, remainingNeeded: 0, progressPct: 0 },
+    lamaran: { totalItems: 0, orderedItems: 0, checkedItems: 0, totalPlanned: 0, totalActual: 0, variance: 0, remainingNeeded: 0, progressPct: 0 },
+    wedding: { totalItems: 0, orderedItems: 0, checkedItems: 0, totalPlanned: 0, totalActual: 0, variance: 0, remainingNeeded: 0, progressPct: 0 }
   };
 
   const [activePhase, setActivePhase] = useState('lamaran'); // 'lamaran' | 'wedding'
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'unchecked' | 'done'
+  const [activeRecipient, setActiveRecipient] = useState('bride'); // 'bride' | 'groom' | 'all'
+  const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'ordered' | 'done'
   const [seeding, setSeeding] = useState(false);
 
-  // Add Section Modal
+  // Add Category / Section Modal
   const [showSectionModal, setShowSectionModal] = useState(false);
   const [newSectionName, setNewSectionName] = useState('');
   const [savingSection, setSavingSection] = useState(false);
@@ -53,13 +68,16 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
   const [itemModal, setItemModal] = useState(null); // null | { mode: 'add' | 'edit', item?: object }
   const [itemForm, setItemForm] = useState({
     event_phase: 'lamaran',
+    recipient: 'bride',
     section: '',
     customSection: '',
     item_name: '',
+    brand: '',
     quantity: '1',
     estimated_price: '',
     actual_price: '',
     status: 'planned',
+    purchase_type: 'online',
     link: '',
     notes: ''
   });
@@ -67,50 +85,103 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
 
   const STATUS_META = {
     planned: { label: t('seserahan.statusPlanned'), cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' },
-    bought: { label: t('seserahan.statusBought'), cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-    wrapped: { label: t('seserahan.statusWrapped'), cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' }
+    ordered: { label: t('seserahan.statusOrdered'), cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
+    bought: { label: t('seserahan.statusBought'), cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
+    wrapped: { label: t('seserahan.statusWrapped'), cls: 'bg-purple-500/15 text-purple-300 border-purple-500/35' }
   };
 
-  const phaseItems = useMemo(
-    () => allItems.filter((i) => (i.event_phase || 'lamaran') === activePhase),
-    [allItems, activePhase]
-  );
+  // Items matching active phase + recipient
+  const scopedItems = useMemo(() => {
+    return allItems.filter((i) => {
+      if ((i.event_phase || 'lamaran') !== activePhase) return false;
+      if (activeRecipient !== 'all' && (i.recipient || 'bride') !== activeRecipient) return false;
+      return true;
+    });
+  }, [allItems, activePhase, activeRecipient]);
 
-  const phaseSections = useMemo(() => {
+  // Compute live stats for current phase + recipient scope
+  const scopeStats = useMemo(() => {
+    const totalItems = scopedItems.length;
+    const orderedItems = scopedItems.filter((i) => i.status === 'ordered').length;
+    const checkedItems = scopedItems.filter((i) => i.status === 'bought' || i.status === 'wrapped').length;
+    const totalPlanned = scopedItems.reduce((s, i) => s + Number(i.estimated_price || 0), 0);
+    const totalActual = scopedItems.reduce((s, i) => s + Number(i.actual_price || 0), 0);
+    const realizedBudget = scopedItems
+      .filter((i) => Number(i.actual_price || 0) > 0)
+      .reduce((s, i) => s + Number(i.estimated_price || 0), 0);
+    const variance = realizedBudget - totalActual;
+    const remainingNeeded = scopedItems.reduce((s, i) => {
+      if (i.status === 'bought' || i.status === 'wrapped') return s;
+      return s + Math.max(0, Number(i.estimated_price || 0) - Number(i.actual_price || 0));
+    }, 0);
+    const progressPct = totalItems > 0 ? Math.round((checkedItems / totalItems) * 100) : 0;
+    return { totalItems, orderedItems, checkedItems, totalPlanned, totalActual, variance, remainingNeeded, progressPct };
+  }, [scopedItems]);
+
+  // Recipient counts inside active phase
+  const recipientCounts = useMemo(() => {
+    const phaseOnly = allItems.filter((i) => (i.event_phase || 'lamaran') === activePhase);
+    const bride = phaseOnly.filter((i) => (i.recipient || 'bride') === 'bride');
+    const groom = phaseOnly.filter((i) => i.recipient === 'groom');
+    return {
+      brideTotal: bride.length,
+      brideDone: bride.filter((i) => i.status === 'bought' || i.status === 'wrapped').length,
+      groomTotal: groom.length,
+      groomDone: groom.filter((i) => i.status === 'bought' || i.status === 'wrapped').length,
+      allTotal: phaseOnly.length
+    };
+  }, [allItems, activePhase]);
+
+  // Grouped Category Boxes
+  const categoryGroups = useMemo(() => {
     const map = new Map();
     for (const s of savedSections) {
-      if ((s.event_phase || 'lamaran') === activePhase) {
-        map.set(s.name, { id: s.id, name: s.name, items: [] });
-      }
+      if ((s.event_phase || 'lamaran') !== activePhase) continue;
+      if (activeRecipient !== 'all' && (s.recipient || 'bride') !== activeRecipient) continue;
+      const key = activeRecipient === 'all' ? `${s.recipient || 'bride'}::${s.name}` : s.name;
+      map.set(key, { id: s.id, name: s.name, recipient: s.recipient || 'bride', items: [] });
     }
-    for (const item of phaseItems) {
+    for (const item of scopedItems) {
       const secName = item.section || item.category || 'Seserahan';
-      if (!map.has(secName)) {
-        map.set(secName, { id: null, name: secName, items: [] });
+      const rec = item.recipient || 'bride';
+      const key = activeRecipient === 'all' ? `${rec}::${secName}` : secName;
+      if (!map.has(key)) {
+        map.set(key, { id: null, name: secName, recipient: rec, items: [] });
       }
-      map.get(secName).items.push(item);
+      map.get(key).items.push(item);
     }
     return Array.from(map.values());
-  }, [savedSections, phaseItems, activePhase]);
-
-  const phaseStats = activePhase === 'wedding' ? summary.wedding : summary.lamaran;
-  const phaseLabel = activePhase === 'wedding' ? t('seserahan.phaseWedding') : t('seserahan.phaseLamaran');
+  }, [savedSections, scopedItems, activePhase, activeRecipient]);
 
   const sectionNamesForForm = useMemo(() => {
     const names = new Set();
     for (const s of savedSections) {
-      if ((s.event_phase || 'lamaran') === itemForm.event_phase) names.add(s.name);
+      if ((s.event_phase || 'lamaran') === itemForm.event_phase && (s.recipient || 'bride') === itemForm.recipient) {
+        names.add(s.name);
+      }
     }
     for (const i of allItems) {
-      if ((i.event_phase || 'lamaran') === itemForm.event_phase) {
+      if ((i.event_phase || 'lamaran') === itemForm.event_phase && (i.recipient || 'bride') === itemForm.recipient) {
         names.add(i.section || i.category || 'Seserahan');
       }
     }
     if (names.size === 0) {
-      ['Ibadah', 'Skincare & Makeup', 'Fashion', 'Perhiasan', 'Mahar', 'Konsumsi & Hantaran'].forEach((n) => names.add(n));
+      const defaults =
+        itemForm.recipient === 'groom'
+          ? ['Pakaian', 'Perlengkapan Ibadah', 'Skincare, Bodycare & Haircare', 'Aksesoris', 'Hias Box']
+          : ['Pakaian', 'Perlengkapan Ibadah', 'Makeup', 'Skincare', 'Bodycare & Haircare', 'Pakaian Dalam'];
+      defaults.forEach((n) => names.add(n));
     }
     return Array.from(names);
-  }, [savedSections, allItems, itemForm.event_phase]);
+  }, [savedSections, allItems, itemForm.event_phase, itemForm.recipient]);
+
+  const phaseLabel = activePhase === 'wedding' ? t('seserahan.phaseWedding') : t('seserahan.phaseLamaran');
+  const recipientLabel =
+    activeRecipient === 'groom'
+      ? t('seserahan.groom')
+      : activeRecipient === 'bride'
+      ? t('seserahan.bride')
+      : t('seserahan.allRecipients');
 
   const handleAddSection = async (e) => {
     e.preventDefault();
@@ -119,6 +190,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     try {
       await apiPost('/api/wedding/seserahan/sections', {
         event_phase: activePhase,
+        recipient: activeRecipient === 'groom' ? 'groom' : 'bride',
         name: newSectionName.trim()
       });
       setNewSectionName('');
@@ -132,10 +204,10 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     }
   };
 
-  const handleDeleteEmptySection = async (sectionObj) => {
-    if (!sectionObj?.id) return;
+  const handleDeleteEmptySection = async (sec) => {
+    if (!sec?.id) return;
     try {
-      await apiDelete(`/api/wedding/seserahan/sections/${sectionObj.id}`);
+      await apiDelete(`/api/wedding/seserahan/sections/${sec.id}`);
       toast.success(t('common.delete'));
       await onRefresh();
     } catch (err) {
@@ -143,17 +215,21 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     }
   };
 
-  const openAddItemModal = (defaultSection = '') => {
-    const firstSec = defaultSection || phaseSections[0]?.name || 'Seserahan';
+  const openAddItemModal = (defaultSection = '', defaultRec = null) => {
+    const rec = defaultRec || (activeRecipient === 'groom' ? 'groom' : 'bride');
+    const firstSec = defaultSection || categoryGroups[0]?.name || 'Pakaian';
     setItemForm({
       event_phase: activePhase,
+      recipient: rec,
       section: firstSec,
       customSection: '',
       item_name: '',
+      brand: '',
       quantity: '1',
       estimated_price: '',
       actual_price: '',
       status: 'planned',
+      purchase_type: 'online',
       link: '',
       notes: ''
     });
@@ -163,13 +239,16 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
   const openEditItemModal = (item) => {
     setItemForm({
       event_phase: item.event_phase || 'lamaran',
+      recipient: item.recipient || 'bride',
       section: item.section || item.category || 'Seserahan',
       customSection: '',
       item_name: item.item_name || '',
+      brand: item.brand || '',
       quantity: String(item.quantity || 1),
       estimated_price: String(item.estimated_price || 0),
       actual_price: String(item.actual_price || 0),
       status: item.status || 'planned',
+      purchase_type: item.purchase_type === 'offline' ? 'offline' : 'online',
       link: item.link || '',
       notes: item.notes || ''
     });
@@ -188,14 +267,17 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     try {
       const payload = {
         event_phase: itemForm.event_phase,
+        recipient: itemForm.recipient,
         section: resolvedSection,
         category: resolvedSection,
         item_name: itemForm.item_name.trim(),
+        brand: itemForm.brand.trim(),
         quantity: Math.max(1, parseInt(itemForm.quantity || '1', 10) || 1),
         estimated_price: Math.max(0, parseInt(itemForm.estimated_price || '0', 10) || 0),
         actual_price: Math.max(0, parseInt(itemForm.actual_price || '0', 10) || 0),
         status: itemForm.status,
-        link: itemForm.link.trim(),
+        purchase_type: itemForm.purchase_type,
+        link: itemForm.purchase_type === 'offline' ? '' : itemForm.link.trim(),
         notes: itemForm.notes.trim()
       };
 
@@ -215,28 +297,21 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     }
   };
 
-  const handleToggleCheck = async (item) => {
-    const isChecked = item.status === 'bought' || item.status === 'wrapped';
-    const nextStatus = isChecked ? 'planned' : 'bought';
+  const handleStatusChange = async (item, nextStatus) => {
     try {
       await apiPut(`/api/wedding/seserahan/${item.id}`, { status: nextStatus });
-      if (!isChecked && onCelebrate) onCelebrate();
+      if ((nextStatus === 'bought' || nextStatus === 'wrapped') && onCelebrate) {
+        onCelebrate();
+      }
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
     }
   };
 
-  const handleCycleStatus = async (item) => {
-    const order = ['planned', 'bought', 'wrapped'];
-    const next = order[(order.indexOf(item.status) + 1) % order.length];
-    try {
-      await apiPut(`/api/wedding/seserahan/${item.id}`, { status: next });
-      if (next === 'wrapped' && onCelebrate) onCelebrate();
-      await onRefresh();
-    } catch (err) {
-      toast.error(err.message);
-    }
+  const handleToggleCheck = async (item) => {
+    const isDone = item.status === 'bought' || item.status === 'wrapped';
+    await handleStatusChange(item, isDone ? 'planned' : 'bought');
   };
 
   const handleDeleteItem = async (item) => {
@@ -256,11 +331,14 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
     }
   };
 
-  const handleSeedDefaults = async () => {
+  const handleSeedTemplate = async (targetRecipient) => {
     setSeeding(true);
     try {
-      await apiPost('/api/wedding/seserahan/seed-defaults', { event_phase: activePhase });
-      toast.success(t('seserahan.loadStarter', { phase: phaseLabel }));
+      const res = await apiPost('/api/wedding/seserahan/seed-template', {
+        event_phase: activePhase,
+        recipient: targetRecipient
+      });
+      toast.success(`Loaded ${res?.count || ''} items!`);
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -270,16 +348,17 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
   };
 
   const filterItem = (item) => {
-    const checked = item.status === 'bought' || item.status === 'wrapped';
-    if (statusFilter === 'unchecked') return !checked;
-    if (statusFilter === 'done') return checked;
+    const isDone = item.status === 'bought' || item.status === 'wrapped';
+    if (statusFilter === 'pending') return item.status === 'planned';
+    if (statusFilter === 'ordered') return item.status === 'ordered';
+    if (statusFilter === 'done') return isDone;
     return true;
   };
 
   return (
     <div className="space-y-4">
-      {/* Header & Combined Lamaran + Wedding Budget Totals */}
-      <div className="app-card p-5 space-y-4">
+      {/* Main Header + Controls */}
+      <div className="app-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2.5 pb-3 border-b border-white/[0.07]">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -288,7 +367,8 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
             </h3>
             <p className="text-[11px] text-zinc-500 mt-0.5">{t('seserahan.subtitle')}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setShowSectionModal(true)}
@@ -308,15 +388,21 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
           </div>
         </div>
 
-        {/* Combined Overall Banner (Lamaran + Wedding) */}
+        {/* Combined Grand Total Strip (Lamaran + Wedding) */}
         <div className="rounded-2xl p-3.5 bg-white/[0.03] border border-white/[0.07] space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider">
               {t('seserahan.combinedOverview')}
             </span>
-            <span className="text-sm font-bold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
-              {formatRp(summary.overall.totalPlanned)}
-            </span>
+            <div className="flex items-center gap-2 tabular-nums">
+              <span className="text-[11px] text-zinc-400">
+                Realisasi: <strong className="text-emerald-400">{formatRp(summary.overall.totalActual)}</strong>
+              </span>
+              <span className="text-zinc-600">/</span>
+              <span className="text-sm font-bold whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
+                {formatRp(summary.overall.totalPlanned)}
+              </span>
+            </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-zinc-400">
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-black/25 min-w-0">
@@ -334,7 +420,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
           </div>
         </div>
 
-        {/* Phase Switcher: Separate Lamaran & Wedding Tabs */}
+        {/* Row 1: Phase Tabs (Lamaran vs Wedding) */}
         <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-black/35 border border-white/[0.08]">
           {(['lamaran', 'wedding']).map((ph) => {
             const active = activePhase === ph;
@@ -344,7 +430,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                 key={ph}
                 type="button"
                 onClick={() => setActivePhase(ph)}
-                className={`py-2.5 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
+                className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
                   active ? 'text-[#0b0a0e] shadow-sm' : 'text-zinc-400 hover:text-white'
                 }`}
                 style={active ? { background: 'var(--color-accent)' } : undefined}
@@ -362,14 +448,66 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
           })}
         </div>
 
-        {/* Active Phase 3-Metric Budget Cards (Zero Rupiah Overflow) */}
+        {/* Row 2: Seserahan Wanita vs Seserahan Pria Switcher + Cards/Sheet View Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08] overflow-x-auto scrollbar-hide">
+            {[
+              { id: 'bride', label: t('seserahan.bride'), count: `${recipientCounts.brideDone}/${recipientCounts.brideTotal}` },
+              { id: 'groom', label: t('seserahan.groom'), count: `${recipientCounts.groomDone}/${recipientCounts.groomTotal}` },
+              { id: 'all', label: t('seserahan.allRecipients'), count: `${recipientCounts.allTotal}` }
+            ].map((tab) => {
+              const active = activeRecipient === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveRecipient(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                    active ? 'bg-white/15 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/30 text-zinc-300 tabular-nums">
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Cards vs Sheet (Table) View Toggle */}
+          <div className="inline-flex items-center p-1 rounded-xl bg-white/[0.04] border border-white/[0.08] shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-all ${
+                viewMode === 'cards' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>{t('seserahan.cardView')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-all ${
+                viewMode === 'table' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" />
+              <span>{t('seserahan.tableView')}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Budget vs Realisasi vs Variance 3-Metric Cards (Zero Overflow) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5 text-xs">
           <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
             <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">
               {t('seserahan.totalNeeded')}
             </span>
             <span className="text-sm font-bold text-white tabular-nums whitespace-nowrap">
-              {formatRp(phaseStats.totalPlanned)}
+              {formatRp(scopeStats.totalPlanned)}
             </span>
           </div>
           <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
@@ -377,75 +515,105 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
               {t('seserahan.totalSpent')}
             </span>
             <span className="text-sm font-bold text-emerald-400 tabular-nums whitespace-nowrap">
-              {formatRp(phaseStats.totalActual)}
+              {formatRp(scopeStats.totalActual)}
             </span>
           </div>
           <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
             <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">
-              {t('seserahan.stillNeeded')}
+              {scopeStats.totalActual > 0
+                ? (scopeStats.variance >= 0 ? t('seserahan.savingsLabel') : t('seserahan.overLabel'))
+                : t('seserahan.stillNeeded')}
             </span>
-            <span className="text-sm font-bold text-amber-300 tabular-nums whitespace-nowrap">
-              {formatRp(phaseStats.remainingNeeded)}
+            <span
+              className={`text-sm font-bold tabular-nums whitespace-nowrap ${
+                scopeStats.totalActual > 0
+                  ? (scopeStats.variance >= 0 ? 'text-emerald-300' : 'text-rose-400')
+                  : 'text-amber-300'
+              }`}
+            >
+              {scopeStats.totalActual > 0
+                ? `${scopeStats.variance >= 0 ? '+' : '-'}${formatRp(Math.abs(scopeStats.variance))}`
+                : formatRp(scopeStats.remainingNeeded)}
             </span>
           </div>
         </div>
 
-        {/* Tracker Progress Bar */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
+        {/* Checklist Progress Bar + Status Filters */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
             <span className="text-zinc-400">
-              {t('seserahan.checkedProgress')} ({phaseLabel})
+              {t('seserahan.checkedProgress')} · <strong className="text-zinc-200">{recipientLabel}</strong>
             </span>
             <span className="font-semibold text-zinc-100 tabular-nums">
-              {t('seserahan.doneCount', { done: phaseStats.checkedItems, total: phaseStats.totalItems })} · {phaseStats.progressPct}%
+              {t('seserahan.doneCount', { done: scopeStats.checkedItems, total: scopeStats.totalItems })}
+              {scopeStats.orderedItems > 0 ? ` · ${t('seserahan.inOrder', { count: scopeStats.orderedItems })}` : ''}
+              {' · '}{scopeStats.progressPct}%
             </span>
           </div>
           <div className="h-2 rounded-full bg-white/[0.07] overflow-hidden">
             <div
               className="h-full rounded-full transition-all duration-300"
-              style={{ width: `${phaseStats.progressPct}%`, background: 'var(--color-accent)' }}
+              style={{ width: `${scopeStats.progressPct}%`, background: 'var(--color-accent)' }}
             />
           </div>
-        </div>
 
-        {/* Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pt-1">
-          {[
-            { id: 'all', label: t('seserahan.filterAll') },
-            { id: 'unchecked', label: t('seserahan.filterUnchecked') },
-            { id: 'done', label: t('seserahan.filterDone') }
-          ].map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setStatusFilter(f.id)}
-              className={`chip text-[11px] ${statusFilter === f.id ? 'chip-active' : ''}`}
-            >
-              {f.label}
-            </button>
-          ))}
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pt-1">
+            {[
+              { id: 'all', label: t('seserahan.filterAll') },
+              { id: 'pending', label: t('seserahan.filterUnchecked') },
+              { id: 'ordered', label: t('seserahan.filterOrdered') },
+              { id: 'done', label: t('seserahan.filterDone') }
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setStatusFilter(f.id)}
+                className={`chip text-[11px] ${statusFilter === f.id ? 'chip-active' : ''}`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* Sections & Items List */}
-      {phaseSections.length === 0 ? (
-        <div className="app-card p-8 text-center space-y-3">
+      {/* Empty State with 1-Tap Curated Wanita / Pria Template Loader */}
+      {categoryGroups.length === 0 ? (
+        <div className="app-card p-8 text-center space-y-3.5">
           <div className="w-12 h-12 rounded-2xl bg-white/[0.06] flex items-center justify-center mx-auto">
             <ShoppingBag className="w-6 h-6" style={{ color: 'var(--color-accent)' }} />
           </div>
-          <h4 className="font-bold text-sm text-zinc-100">
-            {t('seserahan.emptyPhase', { phase: phaseLabel })}
-          </h4>
+          <div>
+            <h4 className="font-bold text-sm text-zinc-100">
+              {t('seserahan.emptyPhase', { phase: phaseLabel, recipient: recipientLabel })}
+            </h4>
+            <p className="text-xs text-zinc-500 mt-1 max-w-md mx-auto">
+              Start instantly with our curated Indonesian checklist (Pakaian, Ibadah, Makeup, Skincare, Aksesoris, Hias Box) or add your own custom categories.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleSeedDefaults}
-              disabled={seeding}
-              className="btn-primary text-xs"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{seeding ? t('common.loading') : t('seserahan.loadStarter', { phase: phaseLabel })}</span>
-            </button>
+            {(activeRecipient === 'bride' || activeRecipient === 'all') && (
+              <button
+                type="button"
+                onClick={() => handleSeedTemplate('bride')}
+                disabled={seeding}
+                className="btn-primary text-xs"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{seeding ? t('common.loading') : t('seserahan.loadTemplateBride')}</span>
+              </button>
+            )}
+            {(activeRecipient === 'groom' || activeRecipient === 'all') && (
+              <button
+                type="button"
+                onClick={() => handleSeedTemplate('groom')}
+                disabled={seeding}
+                className={activeRecipient === 'groom' ? 'btn-primary text-xs' : 'btn-secondary text-xs'}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{seeding ? t('common.loading') : t('seserahan.loadTemplateGroom')}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowSectionModal(true)}
@@ -456,36 +624,233 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
             </button>
           </div>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {phaseSections.map((sec) => {
-            const visibleItems = sec.items.filter(filterItem);
-            const secDone = sec.items.filter((i) => i.status === 'bought' || i.status === 'wrapped').length;
-            const secPlanned = sec.items.reduce((s, i) => s + Number(i.estimated_price || 0), 0);
-            const secActual = sec.items.reduce((s, i) => s + Number(i.actual_price || 0), 0);
+      ) : viewMode === 'table' ? (
+        /* ─────────────────────── COMPACT SHEET / TABLE VIEW (Excel-inspired!) ─────────────────────── */
+        <div className="app-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs min-w-[680px]">
+              <thead>
+                <tr className="bg-white/[0.05] text-[10px] uppercase tracking-wider text-zinc-400 border-b border-white/[0.08]">
+                  <th className="py-3 px-3 w-10 text-center">#</th>
+                  <th className="py-3 px-3">Detail</th>
+                  <th className="py-3 px-3 w-28">Status</th>
+                  <th className="py-3 px-3 w-32">{t('seserahan.brand')}</th>
+                  <th className="py-3 px-3 text-right w-28">Budget</th>
+                  <th className="py-3 px-3 text-right w-28">Realisasi</th>
+                  <th className="py-3 px-3 w-28">Link / Toko</th>
+                  <th className="py-3 px-2 w-16 text-right">Act</th>
+                </tr>
+              </thead>
+              <tbody>
+                {categoryGroups.map((sec, secIdx) => {
+                  const visibleItems = sec.items.filter(filterItem);
+                  if (statusFilter !== 'all' && visibleItems.length === 0) return null;
+                  const secBudget = sec.items.reduce((s, i) => s + Number(i.estimated_price || 0), 0);
+                  const secActual = sec.items.reduce((s, i) => s + Number(i.actual_price || 0), 0);
+                  const secDone = sec.items.filter((i) => i.status === 'bought' || i.status === 'wrapped').length;
+                  const allBoxDone = sec.items.length > 0 && secDone === sec.items.length;
+                  const IconComp = getCategoryIcon(sec.name);
 
+                  return [
+                    <tr key={`hdr-${sec.recipient}-${sec.name}`} className="bg-white/[0.03] border-t border-b border-white/[0.08]">
+                      <td className="py-2.5 px-3 text-center">
+                        <span
+                          className={`w-5 h-5 rounded-md inline-flex items-center justify-center text-[10px] font-bold ${
+                            allBoxDone ? 'bg-emerald-500 text-black' : 'bg-white/10 text-zinc-300'
+                          }`}
+                        >
+                          {allBoxDone ? '✓' : secIdx + 1}
+                        </span>
+                      </td>
+                      <td colSpan={6} className="py-2.5 px-3">
+                        <div className="flex items-center gap-2">
+                          <IconComp className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--color-accent)' }} />
+                          <span className="font-bold text-white">{sec.name}</span>
+                          {activeRecipient === 'all' && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
+                              {sec.recipient === 'groom' ? 'Pria' : 'Wanita'}
+                            </span>
+                          )}
+                          <span className="text-[10px] text-zinc-400 tabular-nums">({secDone}/{sec.items.length})</span>
+                        </div>
+                      </td>
+                      <td className="py-2 px-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openAddItemModal(sec.name, sec.recipient)}
+                          className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+                          title={t('seserahan.addItem')}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>,
+                    ...visibleItems.map((item) => {
+                      const stMeta = STATUS_META[item.status] || STATUS_META.planned;
+                      const storeLabel = detectStoreLabel(item.link, t('seserahan.openLink'));
+                      return (
+                        <tr key={item.id} className="border-b border-white/[0.05] hover:bg-white/[0.02]">
+                          <td className="py-2 px-3 text-center">
+                            <input
+                              type="checkbox"
+                              checked={item.status === 'bought' || item.status === 'wrapped'}
+                              onChange={() => handleToggleCheck(item)}
+                              className="w-4 h-4 rounded accent-pink-400 cursor-pointer"
+                            />
+                          </td>
+                          <td className="py-2 px-3">
+                            <p className={`font-medium ${item.status === 'bought' || item.status === 'wrapped' ? 'line-through text-zinc-500' : 'text-zinc-100'}`}>
+                              {item.item_name}{item.quantity > 1 ? ` (${item.quantity})` : ''}
+                            </p>
+                            {item.notes && <p className="text-[10px] text-zinc-500 truncate max-w-[200px]">{item.notes}</p>}
+                          </td>
+                          <td className="py-2 px-3">
+                            <select
+                              value={item.status}
+                              onChange={(e) => handleStatusChange(item, e.target.value)}
+                              className={`text-[10px] font-semibold px-2 py-1 rounded-full border cursor-pointer focus:outline-none ${stMeta.cls}`}
+                              style={{ backgroundColor: 'rgba(20,18,25,0.9)' }}
+                            >
+                              <option value="planned">{t('seserahan.statusPlanned')}</option>
+                              <option value="ordered">{t('seserahan.statusOrdered')}</option>
+                              <option value="bought">{t('seserahan.statusBought')}</option>
+                              <option value="wrapped">{t('seserahan.statusWrapped')}</option>
+                            </select>
+                          </td>
+                          <td className="py-2 px-3 text-zinc-300 truncate max-w-[130px]">{item.brand || '—'}</td>
+                          <td className="py-2 px-3 text-right tabular-nums text-zinc-200 whitespace-nowrap">
+                            {item.estimated_price > 0 ? formatRp(item.estimated_price) : '—'}
+                          </td>
+                          <td className="py-2 px-3 text-right tabular-nums text-emerald-400 font-semibold whitespace-nowrap">
+                            {item.actual_price > 0 ? formatRp(item.actual_price) : '—'}
+                          </td>
+                          <td className="py-2 px-3">
+                            {item.purchase_type === 'offline' ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-white/[0.08] text-zinc-300">
+                                <Store className="w-3 h-3" /> Offline
+                              </span>
+                            ) : item.link ? (
+                              <a
+                                href={item.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[10px] text-sky-300 hover:underline font-medium"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                {storeLabel}
+                              </a>
+                            ) : (
+                              <span className="text-zinc-600">—</span>
+                            )}
+                          </td>
+                          <td className="py-2 px-2 text-right">
+                            <div className="inline-flex items-center gap-0.5">
+                              <button type="button" onClick={() => openEditItemModal(item)} className="p-1 text-zinc-500 hover:text-white">
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button type="button" onClick={() => handleDeleteItem(item)} className="p-1 text-zinc-500 hover:text-rose-400">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }),
+                    <tr key={`tot-${sec.recipient}-${sec.name}`} className="bg-amber-500/[0.07] border-b border-white/[0.08] font-bold">
+                      <td colSpan={4} className="py-2 px-3 text-right text-[11px] text-amber-200/90">
+                        Total {sec.name}
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-nums text-amber-100 whitespace-nowrap">
+                        {formatRp(secBudget)}
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-nums text-emerald-300 whitespace-nowrap">
+                        {formatRp(secActual)}
+                      </td>
+                      <td colSpan={2} className="py-2 px-3 text-[10px] tabular-nums text-zinc-400">
+                        {secActual > 0 && (
+                          <span className={secBudget - secActual >= 0 ? 'text-emerald-300' : 'text-rose-400'}>
+                            {secBudget - secActual >= 0 ? `Hemat ${formatRp(secBudget - secActual)}` : `Over ${formatRp(secActual - secBudget)}`}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ];
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="bg-white/[0.08] font-extrabold text-white border-t-2 border-white/15">
+                  <td colSpan={4} className="py-3 px-3 text-right uppercase tracking-wider text-[11px]">
+                    Total Semua ({recipientLabel})
+                  </td>
+                  <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatRp(scopeStats.totalPlanned)}</td>
+                  <td className="py-3 px-3 text-right tabular-nums text-emerald-400 whitespace-nowrap">{formatRp(scopeStats.totalActual)}</td>
+                  <td colSpan={2} className="py-3 px-3 text-[11px] tabular-nums">
+                    {scopeStats.totalActual > 0 && (
+                      <span className={scopeStats.variance >= 0 ? 'text-emerald-300' : 'text-rose-400'}>
+                        {scopeStats.variance >= 0 ? `+${formatRp(scopeStats.variance)}` : `-${formatRp(Math.abs(scopeStats.variance))}`}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      ) : (
+        /* ─────────────────────── MOBILE-FIRST CATEGORY BOX CARDS VIEW ─────────────────────── */
+        <div className="space-y-3.5">
+          {categoryGroups.map((sec, secIdx) => {
+            const visibleItems = sec.items.filter(filterItem);
             if (statusFilter !== 'all' && visibleItems.length === 0) return null;
 
+            const secDone = sec.items.filter((i) => i.status === 'bought' || i.status === 'wrapped').length;
+            const secOrdered = sec.items.filter((i) => i.status === 'ordered').length;
+            const secBudget = sec.items.reduce((s, i) => s + Number(i.estimated_price || 0), 0);
+            const secActual = sec.items.reduce((s, i) => s + Number(i.actual_price || 0), 0);
+            const secRealizedBudget = sec.items
+              .filter((i) => Number(i.actual_price || 0) > 0)
+              .reduce((s, i) => s + Number(i.estimated_price || 0), 0);
+            const secDiff = secRealizedBudget - secActual;
+            const allBoxDone = sec.items.length > 0 && secDone === sec.items.length;
+            const IconComp = getCategoryIcon(sec.name);
+
             return (
-              <div key={sec.name} className="app-card p-4 space-y-2.5">
-                {/* Section Header */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-sm text-white truncate">{sec.name}</h4>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.07] text-zinc-300 tabular-nums">
-                        {secDone}/{sec.items.length}
-                      </span>
+              <div key={`${sec.recipient}-${sec.name}`} className="app-card overflow-hidden">
+                {/* Category Box Header (Matches spreadsheet's No + Box Checklist + Category + Icon) */}
+                <div className="p-4 bg-white/[0.02] border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
+                        allBoxDone
+                          ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                          : 'bg-white/[0.05] border-white/10 text-zinc-200'
+                      }`}
+                    >
+                      {allBoxDone ? <Check className="w-5 h-5 stroke-[2.5]" /> : <IconComp className="w-5 h-5" style={{ color: 'var(--color-accent)' }} />}
                     </div>
-                    <p className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
-                      {t('seserahan.sectionSubtotal')}: <strong className="text-zinc-300">{formatRp(secPlanned)}</strong>
-                      {secActual > 0 ? ` · ${t('seserahan.totalSpent')}: ${formatRp(secActual)}` : ''}
-                    </p>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-zinc-400 tabular-nums">
+                          #{secIdx + 1}
+                        </span>
+                        <h4 className="font-bold text-sm text-white truncate">{sec.name}</h4>
+                        {activeRecipient === 'all' && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.07] text-zinc-300">
+                            {sec.recipient === 'groom' ? 'Pria' : 'Wanita'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-zinc-400 tabular-nums">
+                        <span>{secDone}/{sec.items.length} Done</span>
+                        {secOrdered > 0 && <span className="text-amber-300">· {secOrdered} Order</span>}
+                      </div>
+                    </div>
                   </div>
+
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => openAddItemModal(sec.name)}
+                      onClick={() => openAddItemModal(sec.name, sec.recipient)}
                       className="btn-secondary text-[11px] py-1.5 px-2.5"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -504,13 +869,13 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                   </div>
                 </div>
 
-                {/* Section Items */}
+                {/* Items List */}
                 {visibleItems.length === 0 ? (
-                  <p className="text-xs text-zinc-500 py-3 text-center">{t('seserahan.emptySection')}</p>
+                  <p className="text-xs text-zinc-500 py-4 text-center">{t('seserahan.emptySection')}</p>
                 ) : (
-                  <div className="divide-y divide-white/[0.06]">
+                  <div className="divide-y divide-white/[0.06] px-4">
                     {visibleItems.map((item) => {
-                      const checked = item.status === 'bought' || item.status === 'wrapped';
+                      const isDone = item.status === 'bought' || item.status === 'wrapped';
                       const stMeta = STATUS_META[item.status] || STATUS_META.planned;
                       const storeLabel = detectStoreLabel(item.link, t('seserahan.openLink'));
                       return (
@@ -521,27 +886,35 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                             onClick={() => handleToggleCheck(item)}
                             className="mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-all border active:scale-90"
                             style={
-                              checked
+                              isDone
                                 ? { background: 'var(--color-accent)', borderColor: 'var(--color-accent)', color: '#09090b' }
                                 : { borderColor: 'rgba(255,255,255,0.22)', background: 'transparent' }
                             }
-                            aria-label="Toggle seserahan tracker"
+                            aria-label="Toggle seserahan item"
                           >
-                            {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            {isDone && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                           </button>
 
-                          {/* Item Details */}
-                          <div className="flex-1 min-w-0 space-y-1">
+                          {/* Item Content */}
+                          <div className="flex-1 min-w-0 space-y-1.5">
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <p className={`text-sm font-semibold break-words ${checked ? 'line-through text-zinc-500' : 'text-zinc-100'}`}>
-                                  {item.item_name}
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className={`text-sm font-semibold break-words ${isDone ? 'line-through text-zinc-500' : 'text-zinc-100'}`}>
+                                    {item.item_name}
+                                  </span>
                                   {item.quantity > 1 && (
-                                    <span className="ml-1.5 text-[11px] font-medium px-1.5 py-0.5 rounded bg-white/[0.07] text-zinc-300 no-underline inline-block">
+                                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/[0.07] text-zinc-300">
                                       ×{item.quantity}
                                     </span>
                                   )}
-                                </p>
+                                  {item.brand && (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-300 border border-white/[0.07]">
+                                      <Tag className="w-2.5 h-2.5 text-zinc-400" />
+                                      {item.brand}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
                                 <button
@@ -571,21 +944,26 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                               </p>
                             )}
 
-                            {/* Price + Status Pill + Direct E-Commerce Link */}
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-400 tabular-nums">
+                            {/* Budget vs Realisasi + Inline Status Dropdown + Link/Offline */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-zinc-400 tabular-nums">
                                 <span>
-                                  {t('common.planned')}: <strong className="text-zinc-200">{formatRp(item.estimated_price)}</strong>
+                                  Budget: <strong className="text-zinc-200">{formatRp(item.estimated_price)}</strong>
                                 </span>
                                 {item.actual_price > 0 && (
                                   <span>
-                                    · {t('seserahan.totalSpent')}: <strong className="text-emerald-400">{formatRp(item.actual_price)}</strong>
+                                    Realisasi: <strong className="text-emerald-400">{formatRp(item.actual_price)}</strong>
                                   </span>
                                 )}
                               </div>
 
                               <div className="flex flex-wrap items-center gap-1.5">
-                                {item.link && (
+                                {item.purchase_type === 'offline' ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-white/[0.07] text-zinc-300 border border-white/10">
+                                    <Store className="w-3 h-3" />
+                                    <span>Offline</span>
+                                  </span>
+                                ) : item.link ? (
                                   <a
                                     href={item.link}
                                     target="_blank"
@@ -595,15 +973,21 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                                     <ExternalLink className="w-3 h-3" />
                                     <span>{storeLabel}</span>
                                   </a>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleCycleStatus(item)}
-                                  className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-all active:scale-95 ${stMeta.cls}`}
-                                  title="Tap to cycle status"
+                                ) : null}
+
+                                {/* 1-Tap Inline Status Dropdown Pill (Planned / Order / Done / Wrapped) */}
+                                <select
+                                  value={item.status}
+                                  onChange={(e) => handleStatusChange(item, e.target.value)}
+                                  className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border cursor-pointer focus:outline-none ${stMeta.cls}`}
+                                  style={{ backgroundColor: 'rgba(20,18,25,0.92)' }}
+                                  aria-label="Status"
                                 >
-                                  {stMeta.label}
-                                </button>
+                                  <option value="planned">{t('seserahan.statusPlanned')}</option>
+                                  <option value="ordered">{t('seserahan.statusOrdered')}</option>
+                                  <option value="bought">{t('seserahan.statusBought')}</option>
+                                  <option value="wrapped">{t('seserahan.statusWrapped')}</option>
+                                </select>
                               </div>
                             </div>
                           </div>
@@ -612,19 +996,43 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                     })}
                   </div>
                 )}
+
+                {/* Category Subtotal Footer (Inspired by the spreadsheet's golden Total row) */}
+                <div className="px-4 py-2.5 bg-amber-500/[0.06] border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+                  <span className="font-bold text-amber-200/90">
+                    {t('seserahan.sectionSubtotal')} {sec.name}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-zinc-300">
+                      Budget: <strong className="text-white">{formatRp(secBudget)}</strong>
+                    </span>
+                    <span className="text-zinc-300">
+                      Realisasi: <strong className="text-emerald-400">{formatRp(secActual)}</strong>
+                    </span>
+                    {secActual > 0 && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          secDiff >= 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
+                        }`}
+                      >
+                        {secDiff >= 0 ? `Hemat ${formatRp(secDiff)}` : `Over ${formatRp(Math.abs(secDiff))}`}
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
             );
           })}
         </div>
       )}
 
-      {/* Add Section Modal (Portaled above nav) */}
+      {/* Add Category Modal (Portaled above nav) */}
       {showSectionModal && createPortal(
         <div className="modal-overlay" onClick={() => setShowSectionModal(false)}>
           <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
               <h3 className="font-bold text-base text-white">
-                {t('seserahan.addSection')} ({phaseLabel})
+                {t('seserahan.addSection')} ({phaseLabel} · {activeRecipient === 'groom' ? 'Pria' : 'Wanita'})
               </h3>
               <button
                 type="button"
@@ -668,7 +1076,7 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
       {/* Add / Edit Item Modal (Portaled above nav) */}
       {itemModal && createPortal(
         <div className="modal-overlay" onClick={() => setItemModal(null)}>
-          <div className="modal-sheet space-y-4 max-h-[88vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-sheet space-y-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
               <h3 className="font-bold text-base text-white">
                 {itemModal.mode === 'edit' ? t('seserahan.editItem') : t('seserahan.addItem')}
@@ -695,27 +1103,39 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
-                    {t('seserahan.sectionName')}
-                  </label>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">For</label>
                   <select
-                    value={sectionNamesForForm.includes(itemForm.section) ? itemForm.section : '__new__'}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setItemForm({
-                        ...itemForm,
-                        section: val,
-                        customSection: val === '__new__' ? itemForm.customSection : ''
-                      });
-                    }}
+                    value={itemForm.recipient}
+                    onChange={(e) => setItemForm({ ...itemForm, recipient: e.target.value })}
                     className="input-field text-xs"
                   >
-                    {sectionNamesForForm.map((name) => (
-                      <option key={name} value={name}>{name}</option>
-                    ))}
-                    <option value="__new__">+ {t('seserahan.addSection')}...</option>
+                    <option value="bride">{t('seserahan.brideShort')}</option>
+                    <option value="groom">{t('seserahan.groomShort')}</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                  {t('seserahan.sectionName')}
+                </label>
+                <select
+                  value={sectionNamesForForm.includes(itemForm.section) ? itemForm.section : '__new__'}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setItemForm({
+                      ...itemForm,
+                      section: val,
+                      customSection: val === '__new__' ? itemForm.customSection : ''
+                    });
+                  }}
+                  className="input-field text-xs"
+                >
+                  {sectionNamesForForm.map((name) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                  <option value="__new__">+ {t('seserahan.addSection')}...</option>
+                </select>
               </div>
 
               {(!sectionNamesForForm.includes(itemForm.section) || itemForm.section === '__new__') && (
@@ -766,6 +1186,35 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {t('seserahan.brand')} ({t('common.optional')})
+                  </label>
+                  <input
+                    type="text"
+                    value={itemForm.brand}
+                    onChange={(e) => setItemForm({ ...itemForm, brand: e.target.value })}
+                    placeholder={t('seserahan.brandPlaceholder')}
+                    className="input-field text-xs"
+                    maxLength={80}
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Status</label>
+                  <select
+                    value={itemForm.status}
+                    onChange={(e) => setItemForm({ ...itemForm, status: e.target.value })}
+                    className="input-field text-xs"
+                  >
+                    <option value="planned">{t('seserahan.statusPlanned')}</option>
+                    <option value="ordered">{t('seserahan.statusOrdered')}</option>
+                    <option value="bought">{t('seserahan.statusBought')}</option>
+                    <option value="wrapped">{t('seserahan.statusWrapped')}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
                     {t('seserahan.estimatedPrice')}
                   </label>
                   <input
@@ -792,31 +1241,42 @@ export default function SeserahanPlanner({ seserahanData, onRefresh, onCelebrate
                 </div>
               </div>
 
-              <div>
-                <label className="text-[11px] font-medium text-zinc-400 block mb-1">Status</label>
-                <select
-                  value={itemForm.status}
-                  onChange={(e) => setItemForm({ ...itemForm, status: e.target.value })}
-                  className="input-field text-xs"
-                >
-                  <option value="planned">{t('seserahan.statusPlanned')}</option>
-                  <option value="bought">{t('seserahan.statusBought')}</option>
-                  <option value="wrapped">{t('seserahan.statusWrapped')}</option>
-                </select>
-              </div>
-
+              {/* Online vs Offline Channel Toggle */}
               <div>
                 <label className="text-[11px] font-medium text-zinc-400 block mb-1">
-                  {t('seserahan.ecommerceLink')} ({t('common.optional')})
+                  {t('seserahan.channel')}
                 </label>
-                <input
-                  type="url"
-                  value={itemForm.link}
-                  onChange={(e) => setItemForm({ ...itemForm, link: e.target.value })}
-                  placeholder={t('seserahan.linkPlaceholder')}
-                  className="input-field text-xs"
-                />
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/35 border border-white/[0.08]">
+                  {(['online', 'offline']).map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => setItemForm({ ...itemForm, purchase_type: ch })}
+                      className={`py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                        itemForm.purchase_type === ch ? 'text-[#0b0a0e]' : 'text-zinc-400 hover:text-white'
+                      }`}
+                      style={itemForm.purchase_type === ch ? { background: 'var(--color-accent)' } : undefined}
+                    >
+                      {ch === 'online' ? t('seserahan.online') : t('seserahan.offline')}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {itemForm.purchase_type === 'online' && (
+                <div>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">
+                    {t('seserahan.ecommerceLink')} ({t('common.optional')})
+                  </label>
+                  <input
+                    type="url"
+                    value={itemForm.link}
+                    onChange={(e) => setItemForm({ ...itemForm, link: e.target.value })}
+                    placeholder={t('seserahan.linkPlaceholder')}
+                    className="input-field text-xs"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="text-[11px] font-medium text-zinc-400 block mb-1">

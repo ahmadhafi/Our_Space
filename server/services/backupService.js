@@ -377,19 +377,22 @@ async function restoreDatabaseSnapshot(db, snapshot) {
 
     // 11. Wedding Seserahan Sections & Items
     for (const s of t.wedding_seserahan_sections || []) {
+      const rec = ['bride', 'groom', 'shared'].includes(s.recipient) ? s.recipient : 'bride';
       await client.query(
-        `INSERT INTO wedding_seserahan_sections (event_phase, name, sort_order)
-         VALUES ($1, $2, $3) ON CONFLICT (event_phase, name) DO NOTHING`,
-        [s.event_phase === 'wedding' ? 'wedding' : 'lamaran', s.name, Number(s.sort_order || 0)]
+        `INSERT INTO wedding_seserahan_sections (event_phase, recipient, name, sort_order)
+         VALUES ($1, $2, $3, $4) ON CONFLICT (event_phase, recipient, name) DO NOTHING`,
+        [s.event_phase === 'wedding' ? 'wedding' : 'lamaran', rec, s.name, Number(s.sort_order || 0)]
       );
     }
     for (const r of t.wedding_seserahan || []) {
       const phase = r.event_phase === 'wedding' ? 'wedding' : 'lamaran';
+      const rec = ['bride', 'groom', 'shared'].includes(r.recipient) ? r.recipient : 'bride';
       const sec = r.section || r.category || 'Seserahan';
+      const pType = r.purchase_type === 'offline' ? 'offline' : 'online';
       await client.query(
-        `INSERT INTO wedding_seserahan (event_phase, section, item_name, category, quantity, estimated_price, actual_price, status, link, notes, sort_order)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [phase, sec, r.item_name, r.category || sec, Number(r.quantity || 1), Number(r.estimated_price || 0), Number(r.actual_price || 0), r.status || 'planned', r.link || '', r.notes || '', Number(r.sort_order || 0)]
+        `INSERT INTO wedding_seserahan (event_phase, recipient, section, item_name, category, brand, quantity, estimated_price, actual_price, status, purchase_type, link, notes, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        [phase, rec, sec, r.item_name, r.category || sec, r.brand || '', Number(r.quantity || 1), Number(r.estimated_price || 0), Number(r.actual_price || 0), r.status || 'planned', pType, r.link || '', r.notes || '', Number(r.sort_order || 0)]
       );
     }
     restoredCounts.wedding_seserahan = (t.wedding_seserahan || []).length;

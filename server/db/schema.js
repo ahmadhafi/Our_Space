@@ -292,13 +292,16 @@ async function initializeSchema(sql) {
       CREATE TABLE IF NOT EXISTS wedding_seserahan (
         id SERIAL PRIMARY KEY,
         event_phase TEXT NOT NULL DEFAULT 'lamaran' CHECK(event_phase IN ('lamaran', 'wedding')),
+        recipient TEXT NOT NULL DEFAULT 'bride' CHECK(recipient IN ('bride', 'groom', 'shared')),
         section TEXT NOT NULL DEFAULT 'Seserahan',
         item_name TEXT NOT NULL,
         category TEXT NOT NULL DEFAULT 'Seserahan',
+        brand TEXT NOT NULL DEFAULT '',
         quantity INTEGER NOT NULL DEFAULT 1,
         estimated_price BIGINT NOT NULL DEFAULT 0,
         actual_price BIGINT NOT NULL DEFAULT 0,
-        status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned', 'bought', 'wrapped')),
+        status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned', 'ordered', 'bought', 'wrapped')),
+        purchase_type TEXT NOT NULL DEFAULT 'online' CHECK(purchase_type IN ('online', 'offline')),
         link TEXT NOT NULL DEFAULT '',
         notes TEXT NOT NULL DEFAULT '',
         sort_order INTEGER NOT NULL DEFAULT 0,
@@ -329,10 +332,10 @@ async function initializeSchema(sql) {
       CREATE TABLE IF NOT EXISTS wedding_seserahan_sections (
         id SERIAL PRIMARY KEY,
         event_phase TEXT NOT NULL DEFAULT 'lamaran' CHECK(event_phase IN ('lamaran', 'wedding')),
+        recipient TEXT NOT NULL DEFAULT 'bride' CHECK(recipient IN ('bride', 'groom', 'shared')),
         name TEXT NOT NULL,
         sort_order INTEGER NOT NULL DEFAULT 0,
-        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-        UNIQUE(event_phase, name)
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
       );
     `);
 
@@ -416,10 +419,18 @@ async function initializeSchema(sql) {
       "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS attachments JSONB NOT NULL DEFAULT '[]'::jsonb",
       "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT FALSE",
       "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS event_phase TEXT NOT NULL DEFAULT 'lamaran'",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS recipient TEXT NOT NULL DEFAULT 'bride'",
       "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT 'Seserahan'",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS brand TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 1",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS purchase_type TEXT NOT NULL DEFAULT 'online'",
       "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS link TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE wedding_seserahan DROP CONSTRAINT IF EXISTS wedding_seserahan_status_check",
+      "ALTER TABLE wedding_seserahan ADD CONSTRAINT wedding_seserahan_status_check CHECK (status IN ('planned', 'ordered', 'bought', 'wrapped'))",
+      "ALTER TABLE wedding_seserahan_sections ADD COLUMN IF NOT EXISTS recipient TEXT NOT NULL DEFAULT 'bride'",
+      "ALTER TABLE wedding_seserahan_sections DROP CONSTRAINT IF EXISTS wedding_seserahan_sections_event_phase_name_key",
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_wedding_seserahan_sec_uniq ON wedding_seserahan_sections(event_phase, recipient, name)",
       "UPDATE wedding_seserahan SET section = category WHERE section = 'Seserahan' AND category IS NOT NULL AND category != '' AND category != 'Seserahan'"
     ];
 

@@ -1162,41 +1162,58 @@ test('Our Space Full Application Test Suite', async (t) => {
     const lamItemRes = await request('POST', '/api/wedding/seserahan', {
       body: {
         event_phase: 'lamaran',
+        recipient: 'bride',
         section: 'Skincare & Makeup',
         item_name: 'Serum & Sunscreen Bundle',
+        brand: 'Skintific',
         quantity: 2,
         estimated_price: 1200000,
         actual_price: 1100000,
         status: 'bought',
+        purchase_type: 'online',
         link: 'https://shopee.co.id/product/12345',
         notes: 'Beli pas tanggal kembar'
       }
     });
     assert.equal(lamItemRes.status, 201);
     assert.equal(lamItemRes.data.item.link, 'https://shopee.co.id/product/12345');
+    assert.equal(lamItemRes.data.item.brand, 'Skintific');
 
     const wedItemRes = await request('POST', '/api/wedding/seserahan', {
       body: {
         event_phase: 'wedding',
+        recipient: 'groom',
         section: 'Mahar & Emas',
         item_name: 'Logam Mulia 10gr',
+        brand: 'Antam',
         quantity: 1,
         estimated_price: 15000000,
         actual_price: 0,
-        status: 'planned',
-        link: 'https://www.tokopedia.com/antam-official/lm-10gr',
+        status: 'ordered',
+        purchase_type: 'offline',
         notes: 'Cek harga Antam minggu depan'
       }
     });
     assert.equal(wedItemRes.status, 201);
+    assert.equal(wedItemRes.data.item.status, 'ordered');
+    assert.equal(wedItemRes.data.item.purchase_type, 'offline');
 
     const sesGetRes = await request('GET', '/api/wedding/seserahan');
     assert.equal(sesGetRes.status, 200);
     assert.equal(sesGetRes.data.summary.lamaran.totalPlanned, 1200000);
+    assert.equal(sesGetRes.data.summary.lamaran.variance, 100000);
     assert.equal(sesGetRes.data.summary.lamaran.checkedItems, 1);
+    assert.equal(sesGetRes.data.summary.wedding.orderedItems, 1);
     assert.equal(sesGetRes.data.summary.wedding.totalPlanned, 15000000);
     assert.equal(sesGetRes.data.summary.wedding.remainingNeeded, 15000000);
     assert.equal(sesGetRes.data.summary.overall.totalPlanned, 16200000);
+
+    // Seed complete Pria template for Lamaran (curated 5 categories)
+    const seedTplRes = await request('POST', '/api/wedding/seserahan/seed-template', {
+      body: { event_phase: 'lamaran', recipient: 'groom' }
+    });
+    assert.equal(seedTplRes.status, 201);
+    assert.ok(seedTplRes.data.count >= 15, 'Groom template should seed full categorized items');
 
     // Cleanup test rows
     await getDb().query('DELETE FROM wedding_budget_items');
