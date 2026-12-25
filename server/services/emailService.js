@@ -5,9 +5,14 @@
  * 2. Local sendmail / Exim on cPanel Linux servers
  */
 
-const nodemailer = require('nodemailer');
-
 function createTransporter() {
+  let nodemailer;
+  try {
+    nodemailer = require('nodemailer');
+  } catch (err) {
+    throw new Error('Package "nodemailer" is not installed yet. Click "Run NPM Install" in cPanel Setup Node.js App.');
+  }
+
   if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
     const port = parseInt(process.env.SMTP_PORT || '587', 10);
     return nodemailer.createTransport({

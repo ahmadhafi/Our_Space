@@ -110,7 +110,12 @@ app.use('/api/wedding', require('./routes/wedding'));
 
 // ── Health Check ──
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    deployment: 'cpanel',
+    version: '2.0.0-wedding',
+    timestamp: new Date().toISOString()
+  });
 });
 
 // ── Serve Client Build (production) ──
