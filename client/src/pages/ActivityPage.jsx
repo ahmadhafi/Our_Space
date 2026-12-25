@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet, apiDelete } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
+import { useT } from '../i18n';
 import { getMediaUrl } from '../utils/media';
 import { useUi } from '../components/UiProvider';
 
@@ -25,6 +26,7 @@ const ACTION_LABELS = {
 export default function ActivityPage() {
   const { user } = useAuth();
   const { toast, confirm } = useUi();
+  const t = useT();
   const [logs, setLogs] = useState([]);
   const [users, setUsers] = useState([]);
   const [actionTypes, setActionTypes] = useState([]);
@@ -107,7 +109,7 @@ export default function ActivityPage() {
   return (
     <div className="animate-fade-in px-4">
       <h1 className="text-2xl font-bold mb-6 text-white tracking-tight">
-        Activity
+        {t('activity.title')}
       </h1>
 
       {/* Filters */}

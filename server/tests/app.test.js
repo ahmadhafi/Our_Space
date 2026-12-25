@@ -1067,7 +1067,145 @@ test('Our Space Full Application Test Suite', async (t) => {
     }
   });
 
-  await t.test('15. Logout', async () => {
+  await t.test('15. Revisions: Story Seen Rings, Budget Breakdown Auto-Sync, Language Preference & Lamaran/Wedding Seserahan Planner', async () => {
+    await getDb().query('DELETE FROM wedding_budget_items');
+    await getDb().query('DELETE FROM wedding_seserahan');
+    await getDb().query('DELETE FROM wedding_seserahan_sections');
+
+    // 1. Story seen state: create story -> unseen -> mark viewed -> all_viewed becomes true
+    const textStoryRes = await request('POST', '/api/stories', {
+      body: { media_type: 'text', text_content: 'Seen ring test!', bg_color: '#ec4899' }
+    });
+    assert.equal(textStoryRes.status, 201);
+    const storyId = textStoryRes.data.story.id;
+
+    const beforeView = await request('GET', '/api/stories');
+    assert.equal(beforeView.status, 200);
+    const myGroupBefore = beforeView.data.users.find((u) => u.stories.some((s) => s.id === storyId));
+    assert.ok(myGroupBefore, 'Story group should exist');
+    const storyBefore = myGroupBefore.stories.find((s) => s.id === storyId);
+    assert.equal(storyBefore.viewed, false, 'New story should start unseen');
+    assert.equal(myGroupBefore.all_viewed, false, 'Group ring should be active while unseen');
+
+    const markViewRes = await request('POST', `/api/stories/${storyId}/view`, { body: {} });
+    assert.equal(markViewRes.status, 200);
+    assert.equal(markViewRes.data.viewed, true);
+
+    const afterView = await request('GET', '/api/stories');
+    const myGroupAfter = afterView.data.users.find((u) => u.stories.some((s) => s.id === storyId));
+    const storyAfter = myGroupAfter.stories.find((s) => s.id === storyId);
+    assert.equal(storyAfter.viewed, true, 'Story should be marked viewed after POST /view');
+    assert.equal(myGroupAfter.all_viewed, true, 'Group ring should turn off once all stories are viewed');
+
+    await request('DELETE', `/api/stories/${storyId}`);
+
+    // 2. Budget Customization & Breakdown Auto-Sync
+    const addLamItem1 = await request('POST', '/api/wedding/budget-items', {
+      body: { event_phase: 'lamaran', category: 'Dekorasi', item_name: 'Backdrop Lamaran', planned_amount: 3500000, notes: 'Vendor A' }
+    });
+    assert.equal(addLamItem1.status, 201);
+
+    const addLamItem2 = await request('POST', '/api/wedding/budget-items', {
+      body: { event_phase: 'lamaran', category: 'Catering', item_name: 'Konsumsi Keluarga', planned_amount: 6500000 }
+    });
+    assert.equal(addLamItem2.status, 201);
+
+    // Enable auto-sync breakdown mode for Lamaran -> lamaran_budget should become 10,000,000
+    const modeRes = await request('PUT', '/api/wedding/settings', {
+      body: { lamaran_budget_mode: 'breakdown' }
+    });
+    assert.equal(modeRes.status, 200);
+    assert.equal(Number(modeRes.data.settings.lamaran_budget), 10000000);
+
+    // Update one breakdown item -> lamaran_budget auto-updates to 12,000,000
+    const updItemRes = await request('PUT', `/api/wedding/budget-items/${addLamItem1.data.item.id}`, {
+      body: { planned_amount: 5500000 }
+    });
+    assert.equal(updItemRes.status, 200);
+
+    const budgetListRes = await request('GET', '/api/wedding/budget-items');
+    assert.equal(budgetListRes.status, 200);
+    assert.equal(budgetListRes.data.totals.lamaran, 12000000);
+    assert.equal(budgetListRes.data.budgets.lamaran, 12000000);
+    assert.equal(budgetListRes.data.modes.lamaran, 'breakdown');
+
+    // 3. Language preference (ID / EN)
+    const setIdRes = await request('PUT', '/api/profile/language', { body: { language: 'id' } });
+    assert.equal(setIdRes.status, 200);
+    assert.equal(setIdRes.data.language, 'id');
+
+    const meIdRes = await request('GET', '/api/auth/me');
+    assert.equal(meIdRes.status, 200);
+    assert.equal(meIdRes.data.user.language, 'id');
+
+    const setEnRes = await request('PUT', '/api/profile/language', { body: { language: 'en' } });
+    assert.equal(setEnRes.status, 200);
+    assert.equal(setEnRes.data.language, 'en');
+
+    // 4. Seserahan Revamp: Custom sections, separate Lamaran & Wedding, remarks, tracker & e-commerce link
+    const secLamRes = await request('POST', '/api/wedding/seserahan/sections', {
+      body: { event_phase: 'lamaran', name: 'Skincare & Makeup' }
+    });
+    assert.equal(secLamRes.status, 201);
+
+    const secWedRes = await request('POST', '/api/wedding/seserahan/sections', {
+      body: { event_phase: 'wedding', name: 'Mahar & Emas' }
+    });
+    assert.equal(secWedRes.status, 201);
+
+    // Unsafe javascript: link must be rejected
+    const badLinkRes = await request('POST', '/api/wedding/seserahan', {
+      body: { event_phase: 'lamaran', section: 'Skincare & Makeup', item_name: 'Bad Link', link: 'javascript:alert(1)' }
+    });
+    assert.equal(badLinkRes.status, 400);
+
+    const lamItemRes = await request('POST', '/api/wedding/seserahan', {
+      body: {
+        event_phase: 'lamaran',
+        section: 'Skincare & Makeup',
+        item_name: 'Serum & Sunscreen Bundle',
+        quantity: 2,
+        estimated_price: 1200000,
+        actual_price: 1100000,
+        status: 'bought',
+        link: 'https://shopee.co.id/product/12345',
+        notes: 'Beli pas tanggal kembar'
+      }
+    });
+    assert.equal(lamItemRes.status, 201);
+    assert.equal(lamItemRes.data.item.link, 'https://shopee.co.id/product/12345');
+
+    const wedItemRes = await request('POST', '/api/wedding/seserahan', {
+      body: {
+        event_phase: 'wedding',
+        section: 'Mahar & Emas',
+        item_name: 'Logam Mulia 10gr',
+        quantity: 1,
+        estimated_price: 15000000,
+        actual_price: 0,
+        status: 'planned',
+        link: 'https://www.tokopedia.com/antam-official/lm-10gr',
+        notes: 'Cek harga Antam minggu depan'
+      }
+    });
+    assert.equal(wedItemRes.status, 201);
+
+    const sesGetRes = await request('GET', '/api/wedding/seserahan');
+    assert.equal(sesGetRes.status, 200);
+    assert.equal(sesGetRes.data.summary.lamaran.totalPlanned, 1200000);
+    assert.equal(sesGetRes.data.summary.lamaran.checkedItems, 1);
+    assert.equal(sesGetRes.data.summary.wedding.totalPlanned, 15000000);
+    assert.equal(sesGetRes.data.summary.wedding.remainingNeeded, 15000000);
+    assert.equal(sesGetRes.data.summary.overall.totalPlanned, 16200000);
+
+    // Cleanup test rows
+    await getDb().query('DELETE FROM wedding_budget_items');
+    await getDb().query('DELETE FROM wedding_seserahan');
+    await getDb().query('DELETE FROM wedding_seserahan_sections');
+    await getDb().query("UPDATE wedding_settings SET lamaran_budget = 0, lamaran_budget_mode = 'manual', wedding_budget_mode = 'manual'");
+  });
+
+  await t.test('16. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

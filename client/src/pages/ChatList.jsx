@@ -1,5 +1,6 @@
 import { apiGet } from '../hooks/useApi';
 import { getMediaUrl } from '../utils/media';
+import { useT } from '../i18n';
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
 
@@ -10,6 +11,7 @@ function isOnline(lastSeen) {
 
 export default function ChatList() {
   const navigate = useNavigate();
+  const t = useT();
 
   const { data, error } = useSWR('/api/chat', apiGet, { refreshInterval: 5000 });
   const chats = data?.chats || [];
@@ -33,7 +35,7 @@ export default function ChatList() {
   return (
     <div className="animate-fade-in px-4 pb-20">
       <h1 className="text-2xl font-bold mb-6 text-white tracking-tight">
-        Chats
+        {t('chat.title')}
       </h1>
 
       {loading ? (

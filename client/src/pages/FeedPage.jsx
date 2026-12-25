@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSWRConfig } from 'swr';
 import { apiGet } from '../hooks/useApi';
+import { useT } from '../i18n';
 import CreatePost from '../components/CreatePost';
 import PostCard from '../components/PostCard';
 import StoryTray from '../components/StoryTray';
@@ -8,6 +10,8 @@ import CreateStory from '../components/CreateStory';
 import WeddingBanner from '../components/WeddingBanner';
 
 export default function FeedPage() {
+  const { mutate } = useSWRConfig();
+  const t = useT();
   const [posts, setPosts] = useState([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -15,7 +19,6 @@ export default function FeedPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [viewingStoryUser, setViewingStoryUser] = useState(null);
   const [storyCreationMode, setStoryCreationMode] = useState(null);
-  const [refreshStoriesCounter, setRefreshStoriesCounter] = useState(0);
 
   const fetchPosts = useCallback(async (pageNum, append = false) => {
     try {
@@ -52,35 +55,61 @@ export default function FeedPage() {
     setPosts(prev => prev.filter(p => p.id !== postId));
   };
 
+  const handleStoryViewed = useCallback((storyId, storyOwnerId) => {
+    mutate(
+      '/api/stories',
+      (current) => {
+        if (!current?.users) return current;
+        const nextUsers = current.users.map((u) => {
+          if (u.user_id !== storyOwnerId) return u;
+          const nextStories = (u.stories || []).map((s) =>
+            s.id === storyId ? { ...s, viewed: true } : s
+          );
+          const unseenCount = nextStories.filter((s) => !s.viewed).length;
+          return {
+            ...u,
+            stories: nextStories,
+            unseen_count: unseenCount,
+            all_viewed: nextStories.length > 0 && unseenCount === 0
+          };
+        });
+        return { ...current, users: nextUsers };
+      },
+      { revalidate: false }
+    );
+  }, [mutate]);
+
   return (
     <div className="animate-fade-in px-4 relative">
-      
       {/* Story UI */}
-      <StoryTray 
-        key={refreshStoriesCounter}
-        onStoryClick={(user) => setViewingStoryUser(user)} 
-        onCreateClick={(mode = 'camera') => setStoryCreationMode(mode)} 
+      <StoryTray
+        onStoryClick={(user) => setViewingStoryUser(user)}
+        onCreateClick={(mode = 'camera') => setStoryCreationMode(mode)}
       />
 
       {viewingStoryUser && (
-        <StoryViewer 
-          user={viewingStoryUser} 
-          onClose={() => setViewingStoryUser(null)}
+        <StoryViewer
+          user={viewingStoryUser}
+          onStoryViewed={handleStoryViewed}
+          onClose={() => {
+            setViewingStoryUser(null);
+            mutate('/api/stories');
+          }}
           onStoryDeleted={() => {
             setViewingStoryUser(null);
-            setRefreshStoriesCounter(prev => prev + 1);
+            mutate('/api/stories');
           }}
         />
       )}
 
       {storyCreationMode && (
-        <CreateStory 
+        <CreateStory
           initialMode={storyCreationMode}
-          onClose={() => setStoryCreationMode(null)} 
+          onClose={() => setStoryCreationMode(null)}
           onCreated={() => {
             setStoryCreationMode(null);
-            setRefreshStoriesCounter(prev => prev + 1);
-          }} 
+            mutate('/api/stories');
+          }}
         />
       )}
 
@@ -97,8 +126,8 @@ export default function FeedPage() {
       ) : posts.length === 0 ? (
         <div className="app-card p-12 text-center">
           <div className="text-4xl mb-3">✨</div>
-          <h3 className="font-semibold text-lg mb-1 text-zinc-100">No posts yet</h3>
-          <p className="text-zinc-500 text-sm">Share your first moment together!</p>
+          <h3 className="font-semibold text-lg mb-1 text-zinc-100">{t('feed.noPosts')}</h3>
+          <p className="text-zinc-500 text-sm">{t('feed.shareFirst')}</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -121,9 +150,9 @@ export default function FeedPage() {
                 {loadingMore ? (
                   <span className="flex items-center justify-center gap-2">
                     <span className="spinner !w-4 !h-4" />
-                    Loading...
+                    {t('common.loading')}
                   </span>
-                ) : 'Load More'}
+                ) : t('common.loadMore')}
               </button>
             </div>
           )}

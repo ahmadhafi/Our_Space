@@ -57,13 +57,51 @@ const DEFAULT_LAMARAN_TASKS = [
 ];
 
 const DEFAULT_SESERAHAN_ITEMS = [
-  { item_name: 'Seperangkat Alat Sholat (Mukena, Sajadah, Al-Quran)', category: 'Ibadah', estimated_price: 850000 },
-  { item_name: 'Skincare & Makeup Set', category: 'Perawatan', estimated_price: 1500000 },
-  { item_name: 'Tas & Sepatu / Heels', category: 'Fashion', estimated_price: 1800000 },
-  { item_name: 'Pakaian / Kain Kebaya & Batik', category: 'Fashion', estimated_price: 1200000 },
-  { item_name: 'Perhiasan / Cincin Lamaran', category: 'Perhiasan', estimated_price: 4500000 },
-  { item_name: 'Parcel Buah, Kue Tradisional & Hantaran', category: 'Konsumsi', estimated_price: 900000 }
+  { event_phase: 'lamaran', section: 'Ibadah', item_name: 'Seperangkat Alat Sholat (Mukena, Sajadah, Al-Quran)', category: 'Ibadah', estimated_price: 850000 },
+  { event_phase: 'lamaran', section: 'Skincare & Makeup', item_name: 'Skincare & Makeup Set', category: 'Skincare & Makeup', estimated_price: 1500000 },
+  { event_phase: 'lamaran', section: 'Fashion', item_name: 'Tas & Sepatu / Heels', category: 'Fashion', estimated_price: 1800000 },
+  { event_phase: 'lamaran', section: 'Fashion', item_name: 'Pakaian / Kain Kebaya & Batik', category: 'Fashion', estimated_price: 1200000 },
+  { event_phase: 'lamaran', section: 'Perhiasan', item_name: 'Perhiasan / Cincin Lamaran', category: 'Perhiasan', estimated_price: 4500000 },
+  { event_phase: 'lamaran', section: 'Konsumsi & Hantaran', item_name: 'Parcel Buah, Kue Tradisional & Hantaran', category: 'Konsumsi & Hantaran', estimated_price: 900000 }
 ];
+
+const DEFAULT_WEDDING_SESERAHAN_ITEMS = [
+  { event_phase: 'wedding', section: 'Mahar', item_name: 'Mahar Pernikahan (Emas / Uang Tunai + Bingkai)', category: 'Mahar', estimated_price: 5000000 },
+  { event_phase: 'wedding', section: 'Perhiasan', item_name: 'Cincin Nikah Pasangan', category: 'Perhiasan', estimated_price: 6000000 },
+  { event_phase: 'wedding', section: 'Ibadah', item_name: 'Seperangkat Alat Sholat & Al-Quran Eksklusif', category: 'Ibadah', estimated_price: 1000000 },
+  { event_phase: 'wedding', section: 'Fashion & Busana', item_name: 'Tas Pesta, Heels & Kain Batik / Kebaya', category: 'Fashion & Busana', estimated_price: 2500000 },
+  { event_phase: 'wedding', section: 'Perawatan & Parfum', item_name: 'Body Care, Skincare & Parfum Couple', category: 'Perawatan & Parfum', estimated_price: 1800000 },
+  { event_phase: 'wedding', section: 'Kotak & Dekorasi', item_name: 'Sewa Box Akrilik & Hias Seserahan', category: 'Kotak & Dekorasi', estimated_price: 1200000 }
+];
+
+const DEFAULT_BUDGET_ITEMS = {
+  lamaran: [
+    { category: 'Lamaran', item_name: 'Konsumsi / Catering Lamaran', planned_amount: 6000000, notes: 'Estimasi keluarga inti' },
+    { category: 'Dekorasi', item_name: 'Backdrop & Dekorasi Lamaran', planned_amount: 3000000, notes: '' },
+    { category: 'MUA & Busana', item_name: 'Busana & MUA Lamaran', planned_amount: 3500000, notes: '' },
+    { category: 'Foto & Video', item_name: 'Dokumentasi Lamaran', planned_amount: 2500000, notes: '' },
+    { category: 'Seserahan & Mahar', item_name: 'Seserahan & Cincin Lamaran', planned_amount: 10000000, notes: '' }
+  ],
+  wedding: [
+    { category: 'Venue / Gedung', item_name: 'Venue / Gedung Akad & Resepsi', planned_amount: 30000000, notes: '' },
+    { category: 'Catering', item_name: 'Catering & Gubukan', planned_amount: 55000000, notes: '' },
+    { category: 'Dekorasi', item_name: 'Pelaminan & Dekorasi', planned_amount: 18000000, notes: '' },
+    { category: 'MUA & Busana', item_name: 'MUA, Gaun & Busana Keluarga', planned_amount: 15000000, notes: '' },
+    { category: 'Foto & Video', item_name: 'Dokumentasi Foto & Video', planned_amount: 10000000, notes: '' },
+    { category: 'Seserahan & Mahar', item_name: 'Mahar, Cincin & Seserahan', planned_amount: 15000000, notes: '' },
+    { category: 'Undangan & Souvenir', item_name: 'Undangan Digital/Cetak & Souvenir', planned_amount: 5000000, notes: '' },
+    { category: 'Admin / KUA', item_name: 'Administrasi KUA & Buffer Darurat', planned_amount: 5000000, notes: '' }
+  ]
+};
+
+function sanitizeEcommerceUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  // Allow https:// or http:// only (prevent javascript: / data: XSS)
+  if (/^https?:\/\//i.test(s)) return s.slice(0, 500);
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(s)) return `https://${s}`.slice(0, 500);
+  return null; // invalid URL
+}
 
 const DEFAULT_WEDDING_TASKS = [
   { title: 'Sepakati tanggal & konsep acara (Akad / Resepsi)', stage: '12-6m', category: 'Family', assigned_to: 'together' },
@@ -92,6 +130,23 @@ async function ensureSettingsRow(db) {
     "INSERT INTO wedding_settings (title) VALUES ('Our Wedding') RETURNING *"
   );
   return inserted.rows[0];
+}
+
+async function syncBreakdownBudgetIfAuto(db, phase) {
+  const settings = await ensureSettingsRow(db);
+  const col = phase === 'lamaran' ? 'lamaran_budget' : 'target_budget';
+  const modeCol = phase === 'lamaran' ? 'lamaran_budget_mode' : 'wedding_budget_mode';
+  if (settings[modeCol] !== 'breakdown') return settings;
+  const { rows } = await db.query(
+    'SELECT COALESCE(SUM(planned_amount), 0)::bigint AS total FROM wedding_budget_items WHERE event_phase = $1',
+    [phase]
+  );
+  const total = Number(rows[0]?.total || 0);
+  const { rows: updated } = await db.query(
+    `UPDATE wedding_settings SET ${col} = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+    [total, settings.id]
+  );
+  return updated[0];
 }
 
 // Helper: compute separate Wedding Finance ledger analytics
@@ -332,6 +387,8 @@ router.get('/overview', async (req, res) => {
         target: effectiveTarget,
         lamaranBudget,
         weddingBudget,
+        lamaranBudgetMode: settings.lamaran_budget_mode || 'manual',
+        weddingBudgetMode: settings.wedding_budget_mode || 'manual',
         saved: savedAmount,
         goalSaved,
         investmentSaved,
@@ -380,6 +437,8 @@ router.put('/settings',
     body('engagement_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Engagement date must be YYYY-MM-DD'),
     body('target_budget').optional().isInt({ min: 0 }).withMessage('Target budget must be non-negative'),
     body('lamaran_budget').optional().isInt({ min: 0 }).withMessage('Lamaran budget must be non-negative'),
+    body('lamaran_budget_mode').optional().isIn(['manual', 'breakdown']),
+    body('wedding_budget_mode').optional().isIn(['manual', 'breakdown']),
     body('linked_goal_id').optional({ nullable: true }).custom(v => v === null || v === '' || Number.isInteger(Number(v))),
     body('catering_cost_per_pax').optional().isInt({ min: 0 }).withMessage('Catering cost per pax must be non-negative'),
     body('notes').optional().trim().isLength({ max: 1000 })
@@ -397,8 +456,10 @@ router.put('/settings',
       const title = req.body.title !== undefined ? req.body.title : existing.title;
       const wedding_date = req.body.wedding_date !== undefined ? (req.body.wedding_date || null) : existing.wedding_date;
       const engagement_date = req.body.engagement_date !== undefined ? (req.body.engagement_date || null) : existing.engagement_date;
-      const target_budget = req.body.target_budget !== undefined ? Number(req.body.target_budget) : existing.target_budget;
-      const lamaran_budget = req.body.lamaran_budget !== undefined ? Number(req.body.lamaran_budget) : Number(existing.lamaran_budget || 0);
+      let target_budget = req.body.target_budget !== undefined ? Number(req.body.target_budget) : Number(existing.target_budget || 0);
+      let lamaran_budget = req.body.lamaran_budget !== undefined ? Number(req.body.lamaran_budget) : Number(existing.lamaran_budget || 0);
+      const lamaran_budget_mode = req.body.lamaran_budget_mode !== undefined ? req.body.lamaran_budget_mode : (existing.lamaran_budget_mode || 'manual');
+      const wedding_budget_mode = req.body.wedding_budget_mode !== undefined ? req.body.wedding_budget_mode : (existing.wedding_budget_mode || 'manual');
       const linked_goal_id = req.body.linked_goal_id !== undefined
         ? (req.body.linked_goal_id === null || req.body.linked_goal_id === '' ? null : Number(req.body.linked_goal_id))
         : existing.linked_goal_id;
@@ -407,13 +468,27 @@ router.put('/settings',
         : existing.catering_cost_per_pax;
       const notes = req.body.notes !== undefined ? req.body.notes : existing.notes;
 
+      if (lamaran_budget_mode === 'breakdown') {
+        const sumRes = await db.query(
+          "SELECT COALESCE(SUM(planned_amount), 0)::bigint AS total FROM wedding_budget_items WHERE event_phase = 'lamaran'"
+        );
+        lamaran_budget = Number(sumRes.rows[0]?.total || 0);
+      }
+      if (wedding_budget_mode === 'breakdown') {
+        const sumRes = await db.query(
+          "SELECT COALESCE(SUM(planned_amount), 0)::bigint AS total FROM wedding_budget_items WHERE event_phase = 'wedding'"
+        );
+        target_budget = Number(sumRes.rows[0]?.total || 0);
+      }
+
       const { rows } = await db.query(
         `UPDATE wedding_settings
          SET title = $1, wedding_date = $2, engagement_date = $3, target_budget = $4,
-             lamaran_budget = $5, linked_goal_id = $6, catering_cost_per_pax = $7, notes = $8, updated_at = NOW()
-         WHERE id = $9
+             lamaran_budget = $5, lamaran_budget_mode = $6, wedding_budget_mode = $7,
+             linked_goal_id = $8, catering_cost_per_pax = $9, notes = $10, updated_at = NOW()
+         WHERE id = $11
          RETURNING *`,
-        [title, wedding_date, engagement_date, target_budget, lamaran_budget, linked_goal_id, catering_cost_per_pax, notes, existing.id]
+        [title, wedding_date, engagement_date, target_budget, lamaran_budget, lamaran_budget_mode, wedding_budget_mode, linked_goal_id, catering_cost_per_pax, notes, existing.id]
       );
 
       await db.query(
@@ -1391,18 +1466,234 @@ router.delete('/finance/:id', [param('id').isInt().toInt()], async (req, res) =>
   }
 });
 
-// ── Seserahan / Hantaran Tracker ──
+// ── Customizable Budget Breakdown (Lamaran & Wedding per-item plans) ──
+
+router.get('/budget-items', async (req, res) => {
+  try {
+    const db = getDb();
+    const settings = await ensureSettingsRow(db);
+    const [itemsRes, txRes] = await Promise.all([
+      db.query('SELECT * FROM wedding_budget_items ORDER BY event_phase ASC, sort_order ASC, id ASC'),
+      db.query("SELECT event_phase, LOWER(TRIM(category)) AS cat_key, COALESCE(SUM(amount), 0)::bigint AS spent FROM wedding_transactions WHERE type = 'expense' GROUP BY event_phase, LOWER(TRIM(category))")
+    ]);
+
+    const spentByPhaseCat = {};
+    for (const row of txRes.rows) {
+      spentByPhaseCat[`${row.event_phase}::${row.cat_key}`] = Number(row.spent || 0);
+    }
+
+    const items = itemsRes.rows.map((r) => {
+      const catKey = `${r.event_phase}::${String(r.category || '').trim().toLowerCase()}`;
+      return {
+        ...r,
+        planned_amount: Number(r.planned_amount || 0),
+        category_spent: spentByPhaseCat[catKey] || 0
+      };
+    });
+
+    const lamaranTotal = items.filter((i) => i.event_phase === 'lamaran').reduce((s, i) => s + i.planned_amount, 0);
+    const weddingTotal = items.filter((i) => i.event_phase === 'wedding').reduce((s, i) => s + i.planned_amount, 0);
+
+    res.json({
+      items,
+      totals: {
+        lamaran: lamaranTotal,
+        wedding: weddingTotal,
+        combined: lamaranTotal + weddingTotal
+      },
+      modes: {
+        lamaran: settings.lamaran_budget_mode || 'manual',
+        wedding: settings.wedding_budget_mode || 'manual'
+      },
+      budgets: {
+        lamaran: Number(settings.lamaran_budget || 0),
+        wedding: Number(settings.target_budget || 0)
+      }
+    });
+  } catch (err) {
+    console.error('Get budget items error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/budget-items/seed-defaults', async (req, res) => {
+  try {
+    const db = getDb();
+    const phase = req.body?.event_phase === 'lamaran' ? 'lamaran' : 'wedding';
+    const { rows: existing } = await db.query(
+      'SELECT COUNT(*)::int AS count FROM wedding_budget_items WHERE event_phase = $1',
+      [phase]
+    );
+    if (existing[0].count > 0) {
+      return res.status(400).json({ error: `Budget breakdown for ${phase} already has items.` });
+    }
+    const defaults = DEFAULT_BUDGET_ITEMS[phase] || [];
+    for (let idx = 0; idx < defaults.length; idx++) {
+      const item = defaults[idx];
+      await db.query(
+        `INSERT INTO wedding_budget_items (event_phase, category, item_name, planned_amount, notes, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [phase, item.category, item.item_name, item.planned_amount, item.notes || '', idx]
+      );
+    }
+    await syncBreakdownBudgetIfAuto(db, phase);
+    const { rows } = await db.query(
+      'SELECT * FROM wedding_budget_items WHERE event_phase = $1 ORDER BY sort_order ASC, id ASC',
+      [phase]
+    );
+    res.status(201).json({
+      items: rows.map((r) => ({ ...r, planned_amount: Number(r.planned_amount || 0) })),
+      count: rows.length
+    });
+  } catch (err) {
+    console.error('Seed budget items error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/budget-items',
+  [
+    body('event_phase').optional().isIn(['lamaran', 'wedding']),
+    body('category').optional().trim().isLength({ max: 80 }),
+    body('item_name').trim().isLength({ min: 1, max: 140 }).withMessage('Budget item name is required'),
+    body('planned_amount').isInt({ min: 0 }).withMessage('Planned amount must be 0 or greater'),
+    body('notes').optional().trim().isLength({ max: 300 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const event_phase = req.body.event_phase === 'lamaran' ? 'lamaran' : 'wedding';
+      const category = (req.body.category || 'Other').trim();
+      const item_name = req.body.item_name.trim();
+      const planned_amount = Number(req.body.planned_amount) || 0;
+      const notes = (req.body.notes || '').trim();
+
+      const { rows } = await db.query(
+        `INSERT INTO wedding_budget_items (event_phase, category, item_name, planned_amount, notes)
+         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [event_phase, category, item_name, planned_amount, notes]
+      );
+      await syncBreakdownBudgetIfAuto(db, event_phase);
+      res.status(201).json({ item: { ...rows[0], planned_amount: Number(rows[0].planned_amount || 0) } });
+    } catch (err) {
+      console.error('Create budget item error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.put('/budget-items/:id',
+  [
+    param('id').isInt().toInt(),
+    body('event_phase').optional().isIn(['lamaran', 'wedding']),
+    body('category').optional().trim().isLength({ max: 80 }),
+    body('item_name').optional().trim().isLength({ min: 1, max: 140 }),
+    body('planned_amount').optional().isInt({ min: 0 }),
+    body('notes').optional().trim().isLength({ max: 300 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const { rows: curRows } = await db.query('SELECT * FROM wedding_budget_items WHERE id = $1', [req.params.id]);
+      if (!curRows.length) return res.status(404).json({ error: 'Budget item not found' });
+      const cur = curRows[0];
+
+      const nextPhase = req.body.event_phase ?? cur.event_phase;
+      const { rows } = await db.query(
+        `UPDATE wedding_budget_items
+         SET event_phase = $1, category = $2, item_name = $3, planned_amount = $4, notes = $5
+         WHERE id = $6 RETURNING *`,
+        [
+          nextPhase,
+          req.body.category ?? cur.category,
+          req.body.item_name ?? cur.item_name,
+          req.body.planned_amount !== undefined ? Number(req.body.planned_amount) : Number(cur.planned_amount),
+          req.body.notes !== undefined ? req.body.notes : cur.notes,
+          req.params.id
+        ]
+      );
+      await syncBreakdownBudgetIfAuto(db, cur.event_phase);
+      if (nextPhase !== cur.event_phase) {
+        await syncBreakdownBudgetIfAuto(db, nextPhase);
+      }
+      res.json({ item: { ...rows[0], planned_amount: Number(rows[0].planned_amount || 0) } });
+    } catch (err) {
+      console.error('Update budget item error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.delete('/budget-items/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM wedding_budget_items WHERE id = $1 RETURNING id, event_phase', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Budget item not found' });
+    await syncBreakdownBudgetIfAuto(db, rows[0].event_phase);
+    res.json({ message: 'Budget item deleted' });
+  } catch (err) {
+    console.error('Delete budget item error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Seserahan / Hantaran Planner (Lamaran & Wedding separated, Custom Sections, Remarks, Tracker, E-Commerce Links) ──
+
+function computeSeserahanPhaseStats(items) {
+  const totalItems = items.length;
+  const checkedItems = items.filter((i) => i.status === 'bought' || i.status === 'wrapped').length;
+  const wrappedItems = items.filter((i) => i.status === 'wrapped').length;
+  const totalPlanned = items.reduce((s, i) => s + Number(i.estimated_price || 0), 0);
+  const totalActual = items.reduce((s, i) => s + Number(i.actual_price || 0), 0);
+  const remainingNeeded = items.reduce((s, i) => {
+    const est = Number(i.estimated_price || 0);
+    const act = Number(i.actual_price || 0);
+    if (i.status === 'bought' || i.status === 'wrapped') return s;
+    return s + Math.max(0, est - act);
+  }, 0);
+  const progressPct = totalItems > 0 ? Math.round((checkedItems / totalItems) * 100) : 0;
+  return { totalItems, checkedItems, wrappedItems, totalPlanned, totalActual, remainingNeeded, progressPct };
+}
 
 router.get('/seserahan', async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query('SELECT * FROM wedding_seserahan ORDER BY id ASC');
+    const phaseFilter = ['lamaran', 'wedding'].includes(req.query.phase) ? req.query.phase : null;
+
+    const [itemsRes, sectionsRes] = await Promise.all([
+      phaseFilter
+        ? db.query('SELECT * FROM wedding_seserahan WHERE event_phase = $1 ORDER BY sort_order ASC, id ASC', [phaseFilter])
+        : db.query('SELECT * FROM wedding_seserahan ORDER BY event_phase ASC, sort_order ASC, id ASC'),
+      phaseFilter
+        ? db.query('SELECT * FROM wedding_seserahan_sections WHERE event_phase = $1 ORDER BY sort_order ASC, id ASC', [phaseFilter])
+        : db.query('SELECT * FROM wedding_seserahan_sections ORDER BY event_phase ASC, sort_order ASC, id ASC')
+    ]);
+
+    const items = itemsRes.rows.map((r) => ({
+      ...r,
+      event_phase: r.event_phase || 'lamaran',
+      section: r.section || r.category || 'Seserahan',
+      quantity: Number(r.quantity || 1),
+      estimated_price: Number(r.estimated_price || 0),
+      actual_price: Number(r.actual_price || 0),
+      link: r.link || ''
+    }));
+
+    const lamaranItems = items.filter((i) => i.event_phase === 'lamaran');
+    const weddingItems = items.filter((i) => i.event_phase === 'wedding');
+
     res.json({
-      items: rows.map(r => ({
-        ...r,
-        estimated_price: Number(r.estimated_price || 0),
-        actual_price: Number(r.actual_price || 0)
-      }))
+      items,
+      sections: sectionsRes.rows,
+      summary: {
+        overall: computeSeserahanPhaseStats(items),
+        lamaran: computeSeserahanPhaseStats(lamaranItems),
+        wedding: computeSeserahanPhaseStats(weddingItems)
+      }
     });
   } catch (err) {
     console.error('Get seserahan error:', err);
@@ -1410,20 +1701,73 @@ router.get('/seserahan', async (req, res) => {
   }
 });
 
+router.post('/seserahan/sections',
+  [
+    body('event_phase').isIn(['lamaran', 'wedding']).withMessage('Phase must be lamaran or wedding'),
+    body('name').trim().isLength({ min: 1, max: 80 }).withMessage('Section name is required')
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const { event_phase, name } = req.body;
+      const { rows } = await db.query(
+        `INSERT INTO wedding_seserahan_sections (event_phase, name)
+         VALUES ($1, $2)
+         ON CONFLICT (event_phase, name) DO UPDATE SET name = EXCLUDED.name
+         RETURNING *`,
+        [event_phase, name.trim()]
+      );
+      res.status(201).json({ section: rows[0] });
+    } catch (err) {
+      console.error('Create seserahan section error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.delete('/seserahan/sections/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM wedding_seserahan_sections WHERE id = $1 RETURNING *', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Section not found' });
+    res.json({ message: 'Section removed' });
+  } catch (err) {
+    console.error('Delete seserahan section error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.post('/seserahan/seed-defaults', async (req, res) => {
   try {
     const db = getDb();
-    const { rows: existing } = await db.query('SELECT COUNT(*)::int AS count FROM wedding_seserahan');
+    const phase = req.body?.event_phase === 'wedding' ? 'wedding' : 'lamaran';
+    const { rows: existing } = await db.query(
+      'SELECT COUNT(*)::int AS count FROM wedding_seserahan WHERE event_phase = $1',
+      [phase]
+    );
     if (existing[0].count > 0) {
-      return res.status(400).json({ error: 'Seserahan list already has items.' });
+      return res.status(400).json({ error: `Seserahan list for ${phase} already has items.` });
     }
-    for (const item of DEFAULT_SESERAHAN_ITEMS) {
+    const defaults = phase === 'wedding' ? DEFAULT_WEDDING_SESERAHAN_ITEMS : DEFAULT_SESERAHAN_ITEMS;
+    for (let idx = 0; idx < defaults.length; idx++) {
+      const item = defaults[idx];
       await db.query(
-        'INSERT INTO wedding_seserahan (item_name, category, estimated_price) VALUES ($1, $2, $3)',
-        [item.item_name, item.category, item.estimated_price]
+        `INSERT INTO wedding_seserahan_sections (event_phase, name, sort_order)
+         VALUES ($1, $2, $3) ON CONFLICT (event_phase, name) DO NOTHING`,
+        [phase, item.section, idx]
+      );
+      await db.query(
+        `INSERT INTO wedding_seserahan (event_phase, section, item_name, category, estimated_price, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [phase, item.section, item.item_name, item.category, item.estimated_price, idx]
       );
     }
-    const { rows } = await db.query('SELECT * FROM wedding_seserahan ORDER BY id ASC');
+    const { rows } = await db.query(
+      'SELECT * FROM wedding_seserahan WHERE event_phase = $1 ORDER BY sort_order ASC, id ASC',
+      [phase]
+    );
     res.status(201).json({ items: rows, count: rows.length });
   } catch (err) {
     console.error('Seed seserahan error:', err);
@@ -1434,31 +1778,54 @@ router.post('/seserahan/seed-defaults', async (req, res) => {
 router.post('/seserahan',
   [
     body('item_name').trim().isLength({ min: 1, max: 140 }).withMessage('Item name is required'),
-    body('category').optional().trim().isLength({ max: 60 }),
+    body('event_phase').optional().isIn(['lamaran', 'wedding']),
+    body('section').optional().trim().isLength({ min: 1, max: 80 }),
+    body('category').optional().trim().isLength({ max: 80 }),
+    body('quantity').optional().isInt({ min: 1, max: 999 }),
     body('estimated_price').optional().isInt({ min: 0 }),
     body('actual_price').optional().isInt({ min: 0 }),
     body('status').optional().isIn(['planned', 'bought', 'wrapped']),
-    body('notes').optional().trim().isLength({ max: 300 })
+    body('link').optional().trim().isLength({ max: 500 }),
+    body('notes').optional().trim().isLength({ max: 500 })
   ],
   async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
     try {
       const db = getDb();
-      const {
-        item_name,
-        category = 'Seserahan',
-        estimated_price = 0,
-        actual_price = 0,
-        status = 'planned',
-        notes = ''
-      } = req.body;
-      const { rows } = await db.query(
-        `INSERT INTO wedding_seserahan (item_name, category, estimated_price, actual_price, status, notes)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-        [item_name, category, Number(estimated_price) || 0, Number(actual_price) || 0, status, notes]
+      const event_phase = req.body.event_phase === 'wedding' ? 'wedding' : 'lamaran';
+      const section = (req.body.section || req.body.category || 'Seserahan').trim();
+      const category = (req.body.category || section).trim();
+      const quantity = Math.max(1, parseInt(req.body.quantity || '1', 10) || 1);
+      const estimated_price = Number(req.body.estimated_price) || 0;
+      const actual_price = Number(req.body.actual_price) || 0;
+      const status = req.body.status || 'planned';
+      const notes = (req.body.notes || '').trim();
+      const cleanLink = sanitizeEcommerceUrl(req.body.link);
+      if (cleanLink === null) {
+        return res.status(400).json({ error: 'Please enter a valid e-commerce URL (starting with https:// or http://)' });
+      }
+
+      // Ensure section exists in wedding_seserahan_sections
+      await db.query(
+        `INSERT INTO wedding_seserahan_sections (event_phase, name)
+         VALUES ($1, $2) ON CONFLICT (event_phase, name) DO NOTHING`,
+        [event_phase, section]
       );
-      res.status(201).json({ item: rows[0] });
+
+      const { rows } = await db.query(
+        `INSERT INTO wedding_seserahan (event_phase, section, item_name, category, quantity, estimated_price, actual_price, status, link, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        [event_phase, section, req.body.item_name.trim(), category, quantity, estimated_price, actual_price, status, cleanLink, notes]
+      );
+      res.status(201).json({
+        item: {
+          ...rows[0],
+          estimated_price: Number(rows[0].estimated_price || 0),
+          actual_price: Number(rows[0].actual_price || 0),
+          quantity: Number(rows[0].quantity || 1)
+        }
+      });
     } catch (err) {
       console.error('Create seserahan error:', err);
       res.status(500).json({ error: 'Internal server error' });
@@ -1469,31 +1836,70 @@ router.post('/seserahan',
 router.put('/seserahan/:id',
   [
     param('id').isInt().toInt(),
+    body('event_phase').optional().isIn(['lamaran', 'wedding']),
+    body('section').optional().trim().isLength({ min: 1, max: 80 }),
+    body('item_name').optional().trim().isLength({ min: 1, max: 140 }),
+    body('quantity').optional().isInt({ min: 1, max: 999 }),
     body('status').optional().isIn(['planned', 'bought', 'wrapped']),
     body('estimated_price').optional().isInt({ min: 0 }),
-    body('actual_price').optional().isInt({ min: 0 })
+    body('actual_price').optional().isInt({ min: 0 }),
+    body('link').optional().trim().isLength({ max: 500 }),
+    body('notes').optional().trim().isLength({ max: 500 })
   ],
   async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
     try {
       const db = getDb();
       const { rows: curRows } = await db.query('SELECT * FROM wedding_seserahan WHERE id = $1', [req.params.id]);
       if (!curRows.length) return res.status(404).json({ error: 'Item not found' });
       const cur = curRows[0];
+
+      let nextLink = cur.link || '';
+      if (req.body.link !== undefined) {
+        const clean = sanitizeEcommerceUrl(req.body.link);
+        if (clean === null) {
+          return res.status(400).json({ error: 'Please enter a valid e-commerce URL (starting with https:// or http://)' });
+        }
+        nextLink = clean;
+      }
+
+      const nextPhase = req.body.event_phase ?? cur.event_phase ?? 'lamaran';
+      const nextSection = req.body.section ?? req.body.category ?? cur.section ?? cur.category ?? 'Seserahan';
+
+      await db.query(
+        `INSERT INTO wedding_seserahan_sections (event_phase, name)
+         VALUES ($1, $2) ON CONFLICT (event_phase, name) DO NOTHING`,
+        [nextPhase, nextSection]
+      );
+
       const { rows } = await db.query(
         `UPDATE wedding_seserahan
-         SET item_name = $1, category = $2, estimated_price = $3, actual_price = $4, status = $5, notes = $6
-         WHERE id = $7 RETURNING *`,
+         SET event_phase = $1, section = $2, item_name = $3, category = $4, quantity = $5,
+             estimated_price = $6, actual_price = $7, status = $8, link = $9, notes = $10
+         WHERE id = $11 RETURNING *`,
         [
+          nextPhase,
+          nextSection,
           req.body.item_name ?? cur.item_name,
-          req.body.category ?? cur.category,
+          req.body.category ?? nextSection,
+          req.body.quantity !== undefined ? Number(req.body.quantity) : Number(cur.quantity || 1),
           req.body.estimated_price !== undefined ? Number(req.body.estimated_price) : Number(cur.estimated_price),
           req.body.actual_price !== undefined ? Number(req.body.actual_price) : Number(cur.actual_price),
           req.body.status ?? cur.status,
-          req.body.notes ?? cur.notes,
+          nextLink,
+          req.body.notes !== undefined ? req.body.notes : cur.notes,
           req.params.id
         ]
       );
-      res.json({ item: rows[0] });
+      res.json({
+        item: {
+          ...rows[0],
+          estimated_price: Number(rows[0].estimated_price || 0),
+          actual_price: Number(rows[0].actual_price || 0),
+          quantity: Number(rows[0].quantity || 1)
+        }
+      });
     } catch (err) {
       console.error('Update seserahan error:', err);
       res.status(500).json({ error: 'Internal server error' });

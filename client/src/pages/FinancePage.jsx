@@ -24,6 +24,7 @@ import WeeklyReportModal from '../components/WeeklyReportModal';
 import { HeartBurst } from '../components/LoveAnimations';
 import { useAuth } from '../hooks/useAuth';
 import { useUi } from '../components/UiProvider';
+import { useT } from '../i18n';
 
 const EXPENSE_CATEGORIES = [
   'Food', 'Groceries', 'Restaurant', 'Cafe & Coffee',
@@ -57,6 +58,7 @@ const formatDateStr = (dateVal) => {
 export default function FinancePage() {
   const { user } = useAuth();
   const { toast, confirm } = useUi();
+  const t = useT();
   const [data, setData] = useState(null);
   const [investmentsData, setInvestmentsData] = useState(null);
   const [aiInsights, setAiInsights] = useState(null);
@@ -810,7 +812,7 @@ export default function FinancePage() {
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">Finance</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">{t('finance.title')}</h1>
           <p className="text-xs text-zinc-500">Cashflow, investments & wedding roadmap</p>
         </div>
 
@@ -821,7 +823,7 @@ export default function FinancePage() {
             className="btn-secondary text-xs py-2 px-3"
           >
             <BarChart3 className="w-3.5 h-3.5" />
-            <span>Report & Excel</span>
+            <span>{t('wedding.reportExcel')}</span>
           </button>
 
           <button

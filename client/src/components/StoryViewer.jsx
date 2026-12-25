@@ -1,20 +1,46 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { Eye, Pause, Play, Trash2, X } from 'lucide-react';
 import { getMediaUrl } from '../utils/media';
 import { useAuth } from '../hooks/useAuth';
 import { apiPost, apiDelete } from '../hooks/useApi';
+import { useT } from '../i18n';
 
-export default function StoryViewer({ user, onClose, onStoryDeleted }) {
+export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryViewed }) {
   const { user: currentUser } = useAuth();
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const t = useT();
+  const stories = user?.stories || [];
+
+  // Start at the first unseen story (like Instagram / WhatsApp), or 0 if all seen
+  const [currentIndex, setCurrentIndex] = useState(() => {
+    const firstUnseen = stories.findIndex((s) => !s.viewed);
+    return firstUnseen >= 0 ? firstUnseen : 0;
+  });
   const [progress, setProgress] = useState(0);
   const [paused, setPaused] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
   const videoRef = useRef(null);
+  const viewedSetRef = useRef(new Set());
 
-  const stories = user?.stories || [];
   const currentStory = stories[currentIndex];
   const isOwnStory = currentUser && user?.user_id === currentUser.id;
+
+  // Mark story as viewed immediately when displayed
+  useEffect(() => {
+    if (!currentStory?.id) return;
+    if (viewedSetRef.current.has(currentStory.id)) return;
+    viewedSetRef.current.add(currentStory.id);
+
+    apiPost(`/api/stories/${currentStory.id}/view`, {})
+      .then(() => {
+        onStoryViewed?.(currentStory.id, user.user_id);
+      })
+      .catch(() => {
+        // Retry allowed next time if request failed
+        viewedSetRef.current.delete(currentStory.id);
+      });
+  }, [currentStory?.id, user?.user_id, onStoryViewed]);
 
   useEffect(() => {
     if (!currentStory) return;
@@ -28,7 +54,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
       const now = Date.now();
       const delta = now - lastTime;
       lastTime = now;
-      
+
       if (!paused) {
         currentElapsed += delta;
         const newProgress = (currentElapsed / duration) * 100;
@@ -36,16 +62,15 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
           setProgress(newProgress);
         } else {
           handleNext();
-          return; // Stop animation loop
+          return;
         }
       }
       animationFrame = requestAnimationFrame(updateProgress);
     };
 
     if (currentStory.media_type === 'video') {
-      // Progress handled by video timeupdate
       if (videoRef.current && !paused) {
-        videoRef.current.play().catch(e => console.error("Autoplay prevented", e));
+        videoRef.current.play().catch((e) => console.error('Autoplay prevented', e));
       } else if (videoRef.current && paused) {
         videoRef.current.pause();
       }
@@ -56,7 +81,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
     return () => {
       cancelAnimationFrame(animationFrame);
     };
-  }, [currentIndex, currentStory, paused]); // paused is in dependency array to update lastTime properly
+  }, [currentIndex, currentStory, paused]);
 
   // Reset progress when index changes
   useEffect(() => {
@@ -65,7 +90,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
 
   const handleNext = () => {
     if (currentIndex < stories.length - 1) {
-      setCurrentIndex(prev => prev + 1);
+      setCurrentIndex((prev) => prev + 1);
     } else {
       onClose();
     }
@@ -73,12 +98,12 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
 
   const handlePrev = () => {
     if (currentIndex > 0) {
-      setCurrentIndex(prev => prev - 1);
+      setCurrentIndex((prev) => prev - 1);
     }
   };
 
   const handleVideoProgress = () => {
-    if (videoRef.current) {
+    if (videoRef.current && videoRef.current.duration) {
       const p = (videoRef.current.currentTime / videoRef.current.duration) * 100;
       setProgress(p);
     }
@@ -90,15 +115,14 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
 
     setSending(true);
     try {
-      const payload = { 
+      const payload = {
         text: textToSend,
         reply_to_story_url: currentStory.media_type !== 'text' ? currentStory.file_path : null,
         reply_to_story_type: currentStory.media_type
       };
-      
+
       await apiPost(`/api/chat/${user.user_id}`, payload);
       if (!textOverride) setReplyText('');
-      // Flash a success or just close/resume
       setPaused(false);
     } catch (err) {
       console.error('Failed to reply', err);
@@ -109,8 +133,8 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Are you sure you want to delete this story?')) return;
-    
+    if (!window.confirm(t('story.deleteConfirm'))) return;
+
     setPaused(true);
     try {
       await apiDelete(`/api/stories/${currentStory.id}`);
@@ -126,24 +150,22 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
   };
 
   const handlePointerDown = (e) => {
-    // Ignore if clicking on input or button
     if (e.target.closest('input') || e.target.closest('button')) return;
     setPaused(true);
   };
 
   const handlePointerUp = (e) => {
     if (e.target.closest('input') || e.target.closest('button')) return;
-    // Resume only if we are not currently typing
-    if (document.activeElement.tagName !== 'INPUT') {
+    if (document.activeElement?.tagName !== 'INPUT') {
       setPaused(false);
     }
   };
 
   if (!currentStory) return null;
 
-  return (
-    <div 
-      className="fixed inset-0 z-[90] bg-black flex flex-col animate-fade-in touch-none"
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[95] bg-black flex flex-col animate-fade-in touch-none"
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
@@ -153,9 +175,9 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
       <div className="absolute top-0 left-0 right-0 z-20 flex gap-1 p-2 sm:p-4 pt-4 sm:pt-6 pointer-events-none">
         {stories.map((s, i) => (
           <div key={s.id} className="flex-1 h-1 bg-white/30 rounded-full overflow-hidden">
-            <div 
+            <div
               className="h-full bg-white transition-all ease-linear"
-              style={{ 
+              style={{
                 width: i === currentIndex ? `${progress}%` : (i < currentIndex ? '100%' : '0%'),
                 transitionDuration: paused ? '0ms' : '100ms'
               }}
@@ -179,54 +201,72 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
           <div className="flex flex-col drop-shadow-md">
             <span className="text-white font-semibold text-sm">{user.display_name || user.username}</span>
             <span className="text-white/80 text-xs">
-              {new Date(currentStory.created_at).toLocaleString(undefined, { 
-                month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' 
+              {new Date(currentStory.created_at).toLocaleString(undefined, {
+                month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
               })}
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-2 pointer-events-auto">
-          <button 
-            onClick={(e) => { e.stopPropagation(); setPaused(!paused); }} 
-            className="text-white p-2 text-xl drop-shadow-md hover:text-gray-300 transition-colors"
+        <div className="flex items-center gap-1.5 pointer-events-auto">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setPaused(!paused); }}
+            className="text-white p-2 drop-shadow-md hover:text-gray-300 transition-colors"
+            aria-label={paused ? 'Play' : 'Pause'}
           >
-            {paused ? '▶' : '⏸'}
+            {paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
           </button>
           {isOwnStory && (
-            <button onClick={handleDelete} className="text-white p-2 text-xl drop-shadow-md hover:text-red-500 transition-colors">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="text-white p-2 drop-shadow-md hover:text-rose-400 transition-colors"
+              aria-label="Delete story"
+            >
+              <Trash2 className="w-5 h-5" />
             </button>
           )}
-          <button onClick={onClose} className="text-white p-2 text-2xl drop-shadow-md">✕</button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-white p-2 drop-shadow-md hover:text-gray-300 transition-colors"
+            aria-label="Close"
+          >
+            <X className="w-6 h-6" />
+          </button>
         </div>
       </div>
 
       {/* Tap Zones for Navigation */}
       <div className="absolute inset-0 z-10 flex">
-        <div className="w-1/3 h-full cursor-pointer" onClick={(e) => {
-          if (!paused || (paused && document.activeElement.tagName !== 'INPUT')) {
-            handlePrev();
-          }
-        }} />
-        <div className="w-2/3 h-full cursor-pointer" onClick={(e) => {
-          if (!paused || (paused && document.activeElement.tagName !== 'INPUT')) {
-            handleNext();
-          }
-        }} />
+        <div
+          className="w-1/3 h-full cursor-pointer"
+          onClick={() => {
+            if (!paused || document.activeElement?.tagName !== 'INPUT') {
+              handlePrev();
+            }
+          }}
+        />
+        <div
+          className="w-2/3 h-full cursor-pointer"
+          onClick={() => {
+            if (!paused || document.activeElement?.tagName !== 'INPUT') {
+              handleNext();
+            }
+          }}
+        />
       </div>
 
       {/* Content */}
       <div className="flex-1 w-full h-full bg-gray-900 relative rounded-none overflow-hidden flex items-center justify-center">
         {currentStory.media_type === 'image' && (
-          <img 
-            src={getMediaUrl(currentStory.file_path)} 
-            className="w-full h-full object-contain pointer-events-none" 
-            alt="Story" 
+          <img
+            src={getMediaUrl(currentStory.file_path)}
+            className="w-full h-full object-contain pointer-events-none"
+            alt="Story"
           />
         )}
-        
+
         {currentStory.media_type === 'video' && (
           <video
             ref={videoRef}
@@ -248,7 +288,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
         )}
 
         {currentStory.media_type === 'text' && (
-          <div 
+          <div
             className="w-full h-full flex items-center justify-center p-8 text-center pointer-events-none"
             style={{ backgroundColor: currentStory.bg_color || '#FF3366' }}
           >
@@ -259,19 +299,28 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
         )}
       </div>
 
-      {/* Bottom Reply Bar */}
-      {!isOwnStory && (
+      {/* Bottom Area: Partner View Indicator (own story) or Reply Bar */}
+      {isOwnStory ? (
+        <div className="absolute bottom-0 left-0 right-0 z-30 p-4 pb-safe bg-gradient-to-t from-black/80 to-transparent flex justify-center pointer-events-none">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-xs text-white/90">
+            <Eye className="w-3.5 h-3.5 text-pink-300" />
+            <span>
+              {currentStory.view_count > 0 ? t('story.seenByPartner') : t('story.notSeenYet')}
+            </span>
+          </div>
+        </div>
+      ) : (
         <div className="absolute bottom-0 left-0 right-0 z-30 p-4 pb-safe bg-gradient-to-t from-black/80 to-transparent">
-          <form 
+          <form
             onSubmit={(e) => {
               e.preventDefault();
               sendReply();
-            }} 
+            }}
             className="flex items-center gap-3 max-w-lg mx-auto"
           >
             <input
               type="text"
-              placeholder={`Reply to ${user.display_name || user.username}...`}
+              placeholder={t('story.replyPlaceholder', { name: user.display_name || user.username })}
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
               onFocus={() => setPaused(true)}
@@ -279,15 +328,15 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
               className="flex-1 bg-black/40 border border-white/30 text-white rounded-full px-4 py-3 placeholder-white/70 focus:outline-none focus:bg-black/60 focus:border-white transition-colors"
             />
             {replyText.trim() ? (
-              <button 
-                type="submit" 
+              <button
+                type="submit"
                 disabled={sending}
                 className="text-white font-bold px-3 py-2 disabled:opacity-50"
               >
-                Send
+                {t('story.send')}
               </button>
             ) : (
-              <button 
+              <button
                 type="button"
                 onClick={() => sendReply('❤️ Reacted to your story')}
                 disabled={sending}
@@ -299,6 +348,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
           </form>
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 }

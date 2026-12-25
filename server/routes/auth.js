@@ -82,7 +82,7 @@ router.post('/login',
 
       // Allow login by username OR email
       const { rows: users } = await db.query(
-        'SELECT id, username, email, password_hash, display_name, avatar, is_admin FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
+        'SELECT id, username, email, password_hash, display_name, avatar, is_admin, language FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
         [username]
       );
       const user = users[0];
@@ -121,7 +121,8 @@ router.post('/login',
           email: user.email,
           display_name: user.display_name,
           avatar: user.avatar,
-          is_admin: Boolean(user.is_admin)
+          is_admin: Boolean(user.is_admin),
+          language: user.language || 'en'
         }
       });
     } catch (err) {
@@ -154,7 +155,7 @@ router.post('/refresh', async (req, res) => {
       return res.status(401).json({ error: 'Refresh token expired' });
     }
 
-    const { rows: users } = await db.query('SELECT id, username, email, display_name, avatar, is_admin FROM users WHERE id = $1', [stored.user_id]);
+    const { rows: users } = await db.query('SELECT id, username, email, display_name, avatar, is_admin, language FROM users WHERE id = $1', [stored.user_id]);
     const user = users[0];
     
     if (!user) {
@@ -179,7 +180,8 @@ router.post('/refresh', async (req, res) => {
         email: user.email,
         display_name: user.display_name,
         avatar: user.avatar,
-        is_admin: Boolean(user.is_admin)
+        is_admin: Boolean(user.is_admin),
+        language: user.language || 'en'
       }
     });
   } catch (err) {
@@ -217,7 +219,7 @@ router.get('/me', authenticateToken, async (req, res) => {
   try {
     const db = getDb();
     const { rows } = await db.query(
-      'SELECT id, username, email, display_name, avatar, bio, join_date, theme_preset, accent_color, bg_color, split_ratio_percent, is_admin FROM users WHERE id = $1',
+      'SELECT id, username, email, display_name, avatar, bio, join_date, theme_preset, accent_color, bg_color, split_ratio_percent, is_admin, language FROM users WHERE id = $1',
       [req.user.id]
     );
     const user = rows[0];

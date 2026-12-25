@@ -66,7 +66,8 @@ router.get('/export/excel', async (req, res) => {
       vendorsRes,
       guestsRes,
       seserahanRes,
-      notesRes
+      notesRes,
+      budgetItemsRes
     ] = await Promise.all([
       buildWeeklyReportData(db, 0),
       db.query(`
@@ -90,8 +91,9 @@ router.get('/export/excel', async (req, res) => {
       db.query('SELECT stage, category, title, assigned_to, due_date, is_completed, notes FROM wedding_tasks ORDER BY stage ASC, id ASC'),
       db.query('SELECT name, category, event_phase, status, total_price, paid_amount, due_date, contact_info, notes FROM wedding_vendors ORDER BY id DESC'),
       db.query('SELECT name, side, pax, invitation_status, notes FROM wedding_guests ORDER BY side ASC, name ASC'),
-      db.query('SELECT item_name, category, estimated_price, actual_price, status, notes FROM wedding_seserahan ORDER BY id ASC'),
-      db.query('SELECT note_type, event_phase, meeting_date, topic, attendees, location, decisions, content FROM wedding_notes ORDER BY is_pinned DESC, COALESCE(meeting_date, \'\') DESC, id DESC')
+      db.query('SELECT event_phase, section, item_name, category, quantity, estimated_price, actual_price, status, link, notes FROM wedding_seserahan ORDER BY event_phase ASC, section ASC, id ASC'),
+      db.query('SELECT note_type, event_phase, meeting_date, topic, attendees, location, decisions, content FROM wedding_notes ORDER BY is_pinned DESC, COALESCE(meeting_date, \'\') DESC, id DESC'),
+      db.query('SELECT event_phase, category, item_name, planned_amount, notes FROM wedding_budget_items ORDER BY event_phase ASC, sort_order ASC, id ASC')
     ]);
 
     const sheets = [
@@ -145,6 +147,17 @@ router.get('/export/excel', async (req, res) => {
           { header: 'Note', key: 'note', width: 34 }
         ],
         rows: wedTxRes.rows.map((r) => ({ ...r, amount: Number(r.amount || 0) }))
+      },
+      {
+        name: 'Budget Breakdown',
+        columns: [
+          { header: 'Phase', key: 'event_phase', width: 14 },
+          { header: 'Category', key: 'category', width: 20 },
+          { header: 'Item', key: 'item_name', width: 32 },
+          { header: 'Planned Budget (Rp)', key: 'planned_amount', width: 22, type: 'currency' },
+          { header: 'Notes', key: 'notes', width: 30 }
+        ],
+        rows: budgetItemsRes.rows.map((r) => ({ ...r, planned_amount: Number(r.planned_amount || 0) }))
       },
       {
         name: 'Investments',
@@ -212,17 +225,24 @@ router.get('/export/excel', async (req, res) => {
       {
         name: 'Seserahan',
         columns: [
+          { header: 'Phase', key: 'event_phase', width: 12 },
+          { header: 'Section', key: 'section', width: 20 },
           { header: 'Item Name', key: 'item_name', width: 28 },
-          { header: 'Category', key: 'category', width: 16 },
+          { header: 'Qty', key: 'quantity', width: 8, type: 'number' },
           { header: 'Estimated (Rp)', key: 'estimated_price', width: 20, type: 'currency' },
           { header: 'Actual (Rp)', key: 'actual_price', width: 20, type: 'currency' },
           { header: 'Status', key: 'status', width: 14 },
-          { header: 'Notes', key: 'notes', width: 28 }
+          { header: 'E-Commerce Link', key: 'link', width: 34 },
+          { header: 'Remark', key: 'notes', width: 28 }
         ],
         rows: seserahanRes.rows.map((r) => ({
           ...r,
+          event_phase: r.event_phase || 'lamaran',
+          section: r.section || r.category || 'Seserahan',
+          quantity: Number(r.quantity || 1),
           estimated_price: Number(r.estimated_price || 0),
-          actual_price: Number(r.actual_price || 0)
+          actual_price: Number(r.actual_price || 0),
+          link: r.link || ''
         }))
       },
       {

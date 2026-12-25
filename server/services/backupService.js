@@ -60,7 +60,9 @@ async function exportFullDatabaseSnapshot(db) {
     finance_recurring: await safeQuery('SELECT * FROM finance_recurring ORDER BY id ASC'),
     investments: await safeQuery('SELECT * FROM investments ORDER BY id ASC'),
     wedding_settings: await safeQuery('SELECT * FROM wedding_settings ORDER BY id ASC'),
+    wedding_budget_items: await safeQuery('SELECT * FROM wedding_budget_items ORDER BY id ASC'),
     wedding_transactions: await safeQuery('SELECT * FROM wedding_transactions ORDER BY id ASC'),
+    wedding_seserahan_sections: await safeQuery('SELECT * FROM wedding_seserahan_sections ORDER BY id ASC'),
     wedding_seserahan: await safeQuery('SELECT * FROM wedding_seserahan ORDER BY id ASC'),
     wedding_tasks: await safeQuery('SELECT * FROM wedding_tasks ORDER BY id ASC'),
     wedding_vendors: await safeQuery('SELECT * FROM wedding_vendors ORDER BY id ASC'),
@@ -217,6 +219,8 @@ async function restoreDatabaseSnapshot(db, snapshot) {
     await client.query('DELETE FROM wedding_vendors');
     await client.query('DELETE FROM wedding_guests');
     await client.query('DELETE FROM wedding_seserahan');
+    await client.query('DELETE FROM wedding_seserahan_sections');
+    await client.query('DELETE FROM wedding_budget_items');
     await client.query('DELETE FROM investments');
     await client.query('DELETE FROM finance_goal_contributions');
     await client.query('DELETE FROM finance_goals');
@@ -295,18 +299,39 @@ async function restoreDatabaseSnapshot(db, snapshot) {
         await client.query(
           `UPDATE wedding_settings
            SET title = $1, wedding_date = $2, engagement_date = $3, lamaran_budget = $4,
-               target_budget = $5, linked_goal_id = $6, catering_cost_per_pax = $7, notes = $8, updated_at = NOW()
-           WHERE id = $9`,
-          [s.title || 'Our Wedding', s.wedding_date || null, s.engagement_date || null, Number(s.lamaran_budget || 0), Number(s.target_budget || 0), newLinkedGoal, Number(s.catering_cost_per_pax || 0), s.notes || '', existingSettings[0].id]
+               target_budget = $5, lamaran_budget_mode = $6, wedding_budget_mode = $7,
+               linked_goal_id = $8, catering_cost_per_pax = $9, notes = $10, updated_at = NOW()
+           WHERE id = $11`,
+          [
+            s.title || 'Our Wedding', s.wedding_date || null, s.engagement_date || null,
+            Number(s.lamaran_budget || 0), Number(s.target_budget || 0),
+            s.lamaran_budget_mode || 'manual', s.wedding_budget_mode || 'manual',
+            newLinkedGoal, Number(s.catering_cost_per_pax || 0), s.notes || '', existingSettings[0].id
+          ]
         );
       } else {
         await client.query(
-          `INSERT INTO wedding_settings (title, wedding_date, engagement_date, lamaran_budget, target_budget, linked_goal_id, catering_cost_per_pax, notes)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [s.title || 'Our Wedding', s.wedding_date || null, s.engagement_date || null, Number(s.lamaran_budget || 0), Number(s.target_budget || 0), newLinkedGoal, Number(s.catering_cost_per_pax || 0), s.notes || '']
+          `INSERT INTO wedding_settings (title, wedding_date, engagement_date, lamaran_budget, target_budget, lamaran_budget_mode, wedding_budget_mode, linked_goal_id, catering_cost_per_pax, notes)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [
+            s.title || 'Our Wedding', s.wedding_date || null, s.engagement_date || null,
+            Number(s.lamaran_budget || 0), Number(s.target_budget || 0),
+            s.lamaran_budget_mode || 'manual', s.wedding_budget_mode || 'manual',
+            newLinkedGoal, Number(s.catering_cost_per_pax || 0), s.notes || ''
+          ]
         );
       }
     }
+
+    // 6b. Wedding Budget Breakdown Items
+    for (const r of t.wedding_budget_items || []) {
+      await client.query(
+        `INSERT INTO wedding_budget_items (event_phase, category, item_name, planned_amount, notes, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [r.event_phase === 'lamaran' ? 'lamaran' : 'wedding', r.category || 'Other', r.item_name, Number(r.planned_amount || 0), r.notes || '', Number(r.sort_order || 0)]
+      );
+    }
+    restoredCounts.wedding_budget_items = (t.wedding_budget_items || []).length;
 
     // 7. Wedding Vendors (track old->new vendor IDs)
     const vendorIdMap = new Map();
@@ -350,12 +375,21 @@ async function restoreDatabaseSnapshot(db, snapshot) {
     }
     restoredCounts.wedding_guests = (t.wedding_guests || []).length;
 
-    // 11. Wedding Seserahan
-    for (const r of t.wedding_seserahan || []) {
+    // 11. Wedding Seserahan Sections & Items
+    for (const s of t.wedding_seserahan_sections || []) {
       await client.query(
-        `INSERT INTO wedding_seserahan (item_name, category, estimated_price, actual_price, status, notes)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [r.item_name, r.category || 'Seserahan', Number(r.estimated_price || 0), Number(r.actual_price || 0), r.status || 'planned', r.notes || '']
+        `INSERT INTO wedding_seserahan_sections (event_phase, name, sort_order)
+         VALUES ($1, $2, $3) ON CONFLICT (event_phase, name) DO NOTHING`,
+        [s.event_phase === 'wedding' ? 'wedding' : 'lamaran', s.name, Number(s.sort_order || 0)]
+      );
+    }
+    for (const r of t.wedding_seserahan || []) {
+      const phase = r.event_phase === 'wedding' ? 'wedding' : 'lamaran';
+      const sec = r.section || r.category || 'Seserahan';
+      await client.query(
+        `INSERT INTO wedding_seserahan (event_phase, section, item_name, category, quantity, estimated_price, actual_price, status, link, notes, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [phase, sec, r.item_name, r.category || sec, Number(r.quantity || 1), Number(r.estimated_price || 0), Number(r.actual_price || 0), r.status || 'planned', r.link || '', r.notes || '', Number(r.sort_order || 0)]
       );
     }
     restoredCounts.wedding_seserahan = (t.wedding_seserahan || []).length;

@@ -291,13 +291,48 @@ async function initializeSchema(sql) {
 
       CREATE TABLE IF NOT EXISTS wedding_seserahan (
         id SERIAL PRIMARY KEY,
+        event_phase TEXT NOT NULL DEFAULT 'lamaran' CHECK(event_phase IN ('lamaran', 'wedding')),
+        section TEXT NOT NULL DEFAULT 'Seserahan',
         item_name TEXT NOT NULL,
         category TEXT NOT NULL DEFAULT 'Seserahan',
+        quantity INTEGER NOT NULL DEFAULT 1,
         estimated_price BIGINT NOT NULL DEFAULT 0,
         actual_price BIGINT NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned', 'bought', 'wrapped')),
+        link TEXT NOT NULL DEFAULT '',
         notes TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS story_views (
+        id SERIAL PRIMARY KEY,
+        story_id INTEGER NOT NULL,
+        viewer_id INTEGER NOT NULL,
+        viewed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        UNIQUE(story_id, viewer_id),
+        FOREIGN KEY (story_id) REFERENCES stories(id) ON DELETE CASCADE,
+        FOREIGN KEY (viewer_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS wedding_budget_items (
+        id SERIAL PRIMARY KEY,
+        event_phase TEXT NOT NULL DEFAULT 'wedding' CHECK(event_phase IN ('lamaran', 'wedding')),
+        category TEXT NOT NULL DEFAULT 'Other',
+        item_name TEXT NOT NULL,
+        planned_amount BIGINT NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS wedding_seserahan_sections (
+        id SERIAL PRIMARY KEY,
+        event_phase TEXT NOT NULL DEFAULT 'lamaran' CHECK(event_phase IN ('lamaran', 'wedding')),
+        name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        UNIQUE(event_phase, name)
       );
     `);
 
@@ -316,6 +351,7 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_refresh_token ON refresh_tokens(token)',
       'CREATE INDEX IF NOT EXISTS idx_finance_goal_contrib ON finance_goal_contributions(goal_id)',
       'CREATE INDEX IF NOT EXISTS idx_stories_expires_at ON stories(expires_at)',
+      'CREATE INDEX IF NOT EXISTS idx_story_views_viewer ON story_views(viewer_id, story_id)',
       'CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_id)',
       'CREATE INDEX IF NOT EXISTS idx_messages_receiver ON messages(receiver_id)',
       'CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at ASC)',
@@ -330,7 +366,9 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_post_bookmarks_user ON post_bookmarks(user_id, post_id)',
       'CREATE INDEX IF NOT EXISTS idx_investments_user ON investments(user_id)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_tx_date ON wedding_transactions(date DESC)',
-      'CREATE INDEX IF NOT EXISTS idx_wedding_tx_phase ON wedding_transactions(event_phase, type)'
+      'CREATE INDEX IF NOT EXISTS idx_wedding_tx_phase ON wedding_transactions(event_phase, type)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_budget_items_phase ON wedding_budget_items(event_phase, sort_order)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_seserahan_phase ON wedding_seserahan(event_phase, section)'
     ];
 
     for (const idxQuery of indexes) {
@@ -347,6 +385,7 @@ async function initializeSchema(sql) {
       "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
       "ALTER TABLE users ADD COLUMN IF NOT EXISTS typing_to INTEGER DEFAULT NULL",
       "ALTER TABLE users ADD COLUMN IF NOT EXISTS typing_at TIMESTAMP WITH TIME ZONE DEFAULT NULL",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'en'",
       "ALTER TABLE finance_budgets ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared'))",
       "ALTER TABLE finance_budgets ADD COLUMN IF NOT EXISTS user_id INTEGER",
       "ALTER TABLE finance_goals ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared'))",
@@ -360,6 +399,8 @@ async function initializeSchema(sql) {
       "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE",
       "ALTER TABLE activity_logs DROP CONSTRAINT IF EXISTS activity_logs_action_type_check",
       "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS lamaran_budget BIGINT NOT NULL DEFAULT 0",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS lamaran_budget_mode TEXT NOT NULL DEFAULT 'manual'",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS wedding_budget_mode TEXT NOT NULL DEFAULT 'manual'",
       "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS event_phase TEXT NOT NULL DEFAULT 'wedding'",
       "ALTER TABLE wedding_tasks DROP CONSTRAINT IF EXISTS wedding_tasks_stage_check",
       "ALTER TABLE wedding_tasks ADD CONSTRAINT wedding_tasks_stage_check CHECK (stage IN ('lamaran', '12-6m', '6-3m', '3-1m', 'final-month'))",
@@ -373,7 +414,13 @@ async function initializeSchema(sql) {
       "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS action_items JSONB NOT NULL DEFAULT '[]'::jsonb",
       "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS vendor_id INTEGER DEFAULT NULL REFERENCES wedding_vendors(id) ON DELETE SET NULL",
       "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS attachments JSONB NOT NULL DEFAULT '[]'::jsonb",
-      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT FALSE"
+      "ALTER TABLE wedding_notes ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT FALSE",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS event_phase TEXT NOT NULL DEFAULT 'lamaran'",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT 'Seserahan'",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 1",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS link TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_seserahan ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0",
+      "UPDATE wedding_seserahan SET section = category WHERE section = 'Seserahan' AND category IS NOT NULL AND category != '' AND category != 'Seserahan'"
     ];
 
     for (const migQuery of migrations) {

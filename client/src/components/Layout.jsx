@@ -4,6 +4,7 @@ import useSWR from 'swr';
 import { apiGet } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
+import { useT } from '../i18n';
 import { updateAppBadge } from '../utils/badging';
 import { getMediaUrl } from '../utils/media';
 import IosInstallPrompt from './IosInstallPrompt';
@@ -11,6 +12,7 @@ import IosInstallPrompt from './IosInstallPrompt';
 export default function Layout() {
   const { user, logout } = useAuth();
   const { initTheme } = useTheme();
+  const t = useT();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -87,21 +89,21 @@ export default function Layout() {
 
   // All 6 items shown in tablet/desktop sidebar
   const sidebarNavItems = [
-    { path: '/', label: 'Feed', icon: HomeIcon },
-    { path: '/wedding', label: 'Wedding', icon: RingIcon },
-    { path: '/chat', label: 'Chat', icon: ChatIcon },
-    { path: '/finance', label: 'Finance', icon: ChartIcon },
-    { path: '/activity', label: 'Activity', icon: ClockIcon },
-    { path: '/profile', label: 'Profile', icon: UserIcon }
+    { path: '/', label: t('nav.feed'), icon: HomeIcon },
+    { path: '/wedding', label: t('nav.wedding'), icon: RingIcon },
+    { path: '/chat', label: t('nav.chat'), icon: ChatIcon },
+    { path: '/finance', label: t('nav.finance'), icon: ChartIcon },
+    { path: '/activity', label: t('nav.activity'), icon: ClockIcon },
+    { path: '/profile', label: t('nav.profile'), icon: UserIcon }
   ];
 
   // Clean 5-item thumb-friendly bottom tab bar for mobile (Activity is in top bar)
   const mobileNavItems = [
-    { path: '/', label: 'Feed', icon: HomeIcon },
-    { path: '/wedding', label: 'Wedding', icon: RingIcon },
-    { path: '/chat', label: 'Chat', icon: ChatIcon },
-    { path: '/finance', label: 'Finance', icon: ChartIcon },
-    { path: '/profile', label: 'Profile', icon: UserIcon }
+    { path: '/', label: t('nav.feed'), icon: HomeIcon },
+    { path: '/wedding', label: t('nav.wedding'), icon: RingIcon },
+    { path: '/chat', label: t('nav.chat'), icon: ChatIcon },
+    { path: '/finance', label: t('nav.finance'), icon: ChartIcon },
+    { path: '/profile', label: t('nav.profile'), icon: UserIcon }
   ];
 
   return (
@@ -129,7 +131,7 @@ export default function Layout() {
             </Link>
             <div>
               <h1 className="text-zinc-100 font-bold text-[15px] leading-tight tracking-tight">Our Space</h1>
-              <p className="text-zinc-500 text-[10px]">Private Space for Two</p>
+              <p className="text-zinc-500 text-[10px]">{t('layout.taglineMobile')}</p>
             </div>
           </div>
           
@@ -137,16 +139,16 @@ export default function Layout() {
             <Link
               to="/activity"
               className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 border border-white/[0.08] active:scale-95 transition-all"
-              title="Activity Log"
-              aria-label="Activity Log"
+              title={t('layout.activityLog')}
+              aria-label={t('layout.activityLog')}
             >
               <ClockIcon className="w-4.5 h-4.5" />
             </Link>
             <button
               onClick={handleLogout}
               className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 border border-white/[0.08] active:scale-95 transition-all"
-              title="Logout"
-              aria-label="Logout"
+              title={t('common.logout')}
+              aria-label={t('common.logout')}
             >
               <LogoutIcon className="w-4.5 h-4.5" />
             </button>
@@ -160,7 +162,7 @@ export default function Layout() {
             <img src="/app-icon.jpg" alt="Our Space" className="w-9 h-9 rounded-xl border border-white/10 shadow-md shrink-0" />
             <div className="hidden lg:block">
               <h1 className="text-zinc-100 font-bold text-base leading-tight tracking-tight">Our Space</h1>
-              <p className="text-zinc-500 text-[11px]">Private Couples App</p>
+              <p className="text-zinc-500 text-[11px]">{t('layout.taglineDesktop')}</p>
             </div>
           </div>
 

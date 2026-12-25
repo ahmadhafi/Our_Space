@@ -1,11 +1,14 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Heart, Settings, Sparkles, BarChart3 } from 'lucide-react';
 import useSWR from 'swr';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { useUi } from '../components/UiProvider';
+import { useT } from '../i18n';
 import { FloatingHearts, HeartBurst } from '../components/LoveAnimations';
 import WeddingFinanceTab from '../components/WeddingFinanceTab';
+import SeserahanPlanner from '../components/SeserahanPlanner';
 import AiCoachChatModal from '../components/AiCoachChatModal';
 import WeddingNotesHub from '../components/WeddingNotesHub';
 import WeeklyReportModal from '../components/WeeklyReportModal';
@@ -45,7 +48,8 @@ const INVITE_STATUS_LABELS = {
 };
 
 export default function WeddingPage() {
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'budget' | 'checklist' | 'vendors' | 'guests' | 'notes'
+  const t = useT();
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'budget' | 'seserahan' | 'checklist' | 'vendors' | 'guests' | 'notes'
   const [showSettings, setShowSettings] = useState(false);
   const [showAiCoach, setShowAiCoach] = useState(false);
   const [showWeeklyReport, setShowWeeklyReport] = useState(false);
@@ -58,6 +62,7 @@ export default function WeddingPage() {
 
   const { data: overview, mutate: mutateOverview, isLoading: overviewLoading } = useSWR('/api/wedding/overview', apiGet);
   const { data: financeData, mutate: mutateFinance } = useSWR('/api/wedding/finance', apiGet);
+  const { data: budgetData, mutate: mutateBudgetItems } = useSWR('/api/wedding/budget-items', apiGet);
   const { data: seserahanData, mutate: mutateSeserahan } = useSWR('/api/wedding/seserahan', apiGet);
   const { data: tasksData, mutate: mutateTasks } = useSWR('/api/wedding/tasks', apiGet);
   const { data: vendorsData, mutate: mutateVendors } = useSWR('/api/wedding/vendors', apiGet);
@@ -68,6 +73,7 @@ export default function WeddingPage() {
     await Promise.all([
       mutateOverview(),
       mutateFinance(),
+      mutateBudgetItems(),
       mutateSeserahan(),
       mutateTasks(),
       mutateVendors(),
@@ -80,7 +86,7 @@ export default function WeddingPage() {
     return (
       <div className="flex flex-col items-center justify-center py-24">
         <div className="spinner !w-8 !h-8 mb-3" />
-        <p className="text-xs text-zinc-500">Loading your wedding hub...</p>
+        <p className="text-xs text-zinc-500">{t('wedding.loading')}</p>
       </div>
     );
   }
@@ -96,7 +102,7 @@ export default function WeddingPage() {
             <span>{overview?.settings?.title || 'Our Wedding'}</span>
             <Heart className="w-4 h-4 animate-heartbeat" style={{ color: 'var(--color-accent)' }} fill="currentColor" />
           </h1>
-          <p className="text-xs text-zinc-500">Lamaran to Wedding — separate budget, diagrams, checklist & vendors</p>
+          <p className="text-xs text-zinc-500">{t('wedding.subtitle')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -106,7 +112,7 @@ export default function WeddingPage() {
             className="btn-primary text-xs py-2 px-3"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Coach</span>
+            <span>{t('wedding.aiCoach')}</span>
           </button>
           <button
             type="button"
@@ -114,29 +120,30 @@ export default function WeddingPage() {
             className="btn-secondary text-xs py-2 px-3"
           >
             <BarChart3 className="w-3.5 h-3.5" />
-            <span>Report & Excel</span>
+            <span>{t('wedding.reportExcel')}</span>
           </button>
           <button
             type="button"
             onClick={() => setShowSettings(true)}
             className="btn-secondary text-xs py-2 px-3"
-            title="Plan Settings"
+            title={t('wedding.settings')}
           >
             <Settings className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Settings</span>
+            <span className="hidden sm:inline">{t('wedding.settings')}</span>
           </button>
         </div>
       </div>
 
-      {/* Scrollable 6-Tab Navigation */}
+      {/* Scrollable 7-Tab Navigation */}
       <div className="flex bg-[#141219] p-1 rounded-2xl border border-white/[0.08] gap-1 overflow-x-auto scrollbar-hide">
         {[
-          { id: 'overview', label: 'Overview' },
-          { id: 'budget', label: 'Budget' },
-          { id: 'checklist', label: 'Checklist' },
-          { id: 'vendors', label: 'Vendors' },
-          { id: 'guests', label: 'Guests' },
-          { id: 'notes', label: 'Notes & MoM' }
+          { id: 'overview', label: t('wedding.tabOverview') },
+          { id: 'budget', label: t('wedding.tabBudget') },
+          { id: 'seserahan', label: t('wedding.tabSeserahan') },
+          { id: 'checklist', label: t('wedding.tabChecklist') },
+          { id: 'vendors', label: t('wedding.tabVendors') },
+          { id: 'guests', label: t('wedding.tabGuests') },
+          { id: 'notes', label: t('wedding.tabNotes') }
         ].map(tab => {
           const active = activeTab === tab.id;
           return (
@@ -144,7 +151,7 @@ export default function WeddingPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 min-w-[68px] py-2 px-2 rounded-xl text-[11px] sm:text-xs font-medium transition-all whitespace-nowrap ${
+              className={`flex-1 min-w-[68px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-medium transition-all whitespace-nowrap ${
                 active ? 'text-[#0b0a0e] font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
               }`}
               style={active ? { background: 'var(--color-accent)' } : undefined}
@@ -166,8 +173,18 @@ export default function WeddingPage() {
       {activeTab === 'budget' && (
         <WeddingFinanceTab
           financeData={financeData}
-          seserahanItems={seserahanData?.items || []}
+          budgetData={budgetData}
+          seserahanData={seserahanData}
           savings={overview?.savings}
+          onRefresh={refreshAll}
+          onCelebrate={triggerBurst}
+          onOpenSeserahan={() => setActiveTab('seserahan')}
+        />
+      )}
+
+      {activeTab === 'seserahan' && (
+        <SeserahanPlanner
+          seserahanData={seserahanData}
           onRefresh={refreshAll}
           onCelebrate={triggerBurst}
         />
@@ -413,14 +430,28 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
       </div>
 
       {/* Snapshot Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <button
+          type="button"
+          onClick={() => onSwitchTab('seserahan')}
+          className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
+        >
+          <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Seserahan</span>
+          <p className="text-2xl font-bold text-zinc-100 mt-1 tabular-nums">
+            {overview.seserahanSummary?.boughtOrWrapped || 0}/{overview.seserahanSummary?.totalItems || 0}
+          </p>
+          <p className="text-xs text-zinc-400 mt-0.5 truncate tabular-nums">
+            Plan {formatRp(overview.seserahanSummary?.totalEstimated || 0)}
+          </p>
+        </button>
+
         <button
           type="button"
           onClick={() => onSwitchTab('checklist')}
           className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
         >
           <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Checklist</span>
-          <p className="text-2xl font-bold text-zinc-100 mt-1">
+          <p className="text-2xl font-bold text-zinc-100 mt-1 tabular-nums">
             {tasksSummary.completed}/{tasksSummary.total}
           </p>
           <p className="text-xs text-zinc-400 mt-0.5">{tasksSummary.progressPct}% completed</p>
@@ -432,8 +463,8 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
         >
           <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Vendors Paid</span>
-          <p className="text-lg font-bold text-zinc-100 mt-1.5 truncate">{formatRp(vendorsSummary.paid)}</p>
-          <p className="text-xs text-zinc-400 mt-0.5 truncate">
+          <p className="text-lg font-bold text-zinc-100 mt-1.5 truncate tabular-nums">{formatRp(vendorsSummary.paid)}</p>
+          <p className="text-xs text-zinc-400 mt-0.5 truncate tabular-nums">
             of {formatRp(vendorsSummary.committed)} committed
           </p>
         </button>
@@ -444,8 +475,8 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           className="app-card p-4 text-left hover:border-white/20 transition-all active:scale-[0.99]"
         >
           <span className="text-[11px] text-zinc-500 uppercase tracking-wider font-medium">Guests (Pax)</span>
-          <p className="text-2xl font-bold text-zinc-100 mt-1">{guestsSummary.totalPax}</p>
-          <p className="text-xs text-zinc-400 mt-0.5 truncate">
+          <p className="text-2xl font-bold text-zinc-100 mt-1 tabular-nums">{guestsSummary.totalPax}</p>
+          <p className="text-xs text-zinc-400 mt-0.5 truncate tabular-nums">
             {guestsSummary.estimatedCateringCost > 0
               ? `Est. ${formatRp(guestsSummary.estimatedCateringCost)}`
               : `${guestsSummary.confirmedPax} confirmed`}
@@ -1550,6 +1581,7 @@ function NotesTab({ notes, onRefresh }) {
 /* ─────────────────────────── SETTINGS MODAL ─────────────────────────── */
 function SettingsModal({ settings, goals, onClose, onSaved }) {
   const { toast } = useUi();
+  const t = useT();
   const [title, setTitle] = useState(settings?.title || 'Our Wedding');
   const [weddingDate, setWeddingDate] = useState(settings?.wedding_date || '');
   const [engagementDate, setEngagementDate] = useState(settings?.engagement_date || '');
@@ -1581,11 +1613,11 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
     }
   };
 
-  return (
+  return createPortal(
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-sheet space-y-4 max-h-[88vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-          <h3 className="font-bold text-base text-zinc-100">Lamaran & Wedding Settings</h3>
+          <h3 className="font-bold text-base text-zinc-100">{t('wedding.settingsTitle')}</h3>
           <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 text-xs">
             ✕
           </button>
@@ -1610,24 +1642,24 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-zinc-400 block mb-1">Lamaran Budget (IDR)</label>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">{t('budget.lamaranBudget')} (IDR)</label>
               <input
                 type="number"
                 value={lamaranBudget}
                 onChange={(e) => setLamaranBudget(e.target.value)}
                 placeholder="e.g. 25000000"
-                className="input-field text-sm"
+                className="input-field text-sm tabular-nums"
                 min="0"
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-zinc-400 block mb-1">Wedding Budget (IDR)</label>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">{t('budget.weddingBudget')} (IDR)</label>
               <input
                 type="number"
                 value={targetBudget}
                 onChange={(e) => setTargetBudget(e.target.value)}
                 placeholder="e.g. 150000000"
-                className="input-field text-sm"
+                className="input-field text-sm tabular-nums"
                 min="0"
               />
             </div>
@@ -1652,19 +1684,20 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
               value={cateringCost}
               onChange={(e) => setCateringCost(e.target.value)}
               placeholder="e.g. 120000"
-              className="input-field text-sm"
+              className="input-field text-sm tabular-nums"
               min="0"
             />
           </div>
 
           <div className="flex gap-2.5 pt-2">
-            <button type="button" onClick={onClose} className="btn-secondary flex-1 text-xs">Cancel</button>
+            <button type="button" onClick={onClose} className="btn-secondary flex-1 text-xs">{t('common.cancel')}</button>
             <button type="submit" disabled={saving} className="btn-primary flex-1 text-xs disabled:opacity-50">
-              {saving ? 'Saving...' : 'Save Settings'}
+              {saving ? t('common.saving') : t('common.save')}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Bookmark, Grid3X3 } from 'lucide-react';
+import { Bookmark, Grid3X3, Globe, Check } from 'lucide-react';
 import { apiGet, apiPut } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
+import { useLanguage } from '../i18n';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { compressImage } from '../hooks/useImageCompress';
 import { getMediaUrl } from '../utils/media';
@@ -15,14 +16,15 @@ import DataSafetyVault from '../components/DataSafetyVault';
 export default function ProfilePage() {
   const { username: routeUsername } = useParams();
   const { user, updateUser, logout } = useAuth();
+  const { lang, setLanguage, t } = useLanguage();
   const { toast, confirm, openLightbox } = useUi();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
     const ok = await confirm({
-      title: 'Log out of OurSpace?',
-      message: 'You can sign back in anytime.',
-      confirmText: 'Log Out',
+      title: t('layout.logoutConfirmTitle'),
+      message: t('layout.logoutConfirmMsg'),
+      confirmText: t('common.logout'),
       danger: true
     });
     if (ok) {
@@ -329,7 +331,7 @@ export default function ProfilePage() {
   return (
     <div className="animate-fade-in space-y-4 px-4 mt-4">
       <h1 className="text-2xl font-bold text-white px-2 tracking-tight">
-        Profile
+        {t('profile.title')}
       </h1>
 
       {/* Success message */}
@@ -516,24 +518,24 @@ export default function ProfilePage() {
                 {isOwner && (
                   <div className="flex gap-2 mt-4 flex-col sm:flex-row">
                     <button onClick={() => setEditing(true)} className="btn-secondary text-sm w-full sm:w-auto">
-                      Edit Profile
+                      {t('profile.editProfile')}
                     </button>
                     <button onClick={() => setChangingPassword(!changingPassword)} className="btn-secondary text-sm w-full sm:w-auto">
-                      {changingPassword ? 'Cancel Password Change' : 'Change Password'}
+                      {changingPassword ? t('profile.cancelPassword') : t('profile.changePassword')}
                     </button>
                     <button onClick={handleLogout} className="btn-secondary text-sm w-full sm:w-auto border-red-500/30 text-red-400 hover:bg-red-500/10 flex items-center justify-center gap-1.5">
                       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" />
                       </svg>
-                      Log Out
+                      {t('common.logout')}
                     </button>
                   </div>
                 )}
                 {isOwner && changingPassword && (
                   <div className="mt-4 space-y-3 bg-[#2A2A2A] p-4 rounded-xl border border-white/5 animate-fade-in">
-                    <h3 className="font-bold text-white text-sm">Change Password</h3>
+                    <h3 className="font-bold text-white text-sm">{t('profile.changePassword')}</h3>
                     <div>
-                      <label className="text-xs font-medium text-gray-500 mb-1 block">Current Password</label>
+                      <label className="text-xs font-medium text-gray-500 mb-1 block">{t('profile.currentPassword')}</label>
                       <input
                         type="password"
                         value={currentPassword}
@@ -542,7 +544,7 @@ export default function ProfilePage() {
                       />
                     </div>
                     <div>
-                      <label className="text-xs font-medium text-gray-500 mb-1 block">New Password</label>
+                      <label className="text-xs font-medium text-gray-500 mb-1 block">{t('profile.newPassword')}</label>
                       <input
                         type="password"
                         value={newPassword}
@@ -553,7 +555,7 @@ export default function ProfilePage() {
                     </div>
                     {passwordError && <p className="text-sm text-red-500">{passwordError}</p>}
                     <button onClick={handlePasswordSave} disabled={passwordSaving} className="btn-primary text-sm w-full disabled:opacity-50">
-                      {passwordSaving ? 'Saving...' : 'Update Password'}
+                      {passwordSaving ? t('common.saving') : t('profile.updatePassword')}
                     </button>
                   </div>
                 )}
@@ -575,6 +577,58 @@ export default function ProfilePage() {
         <PartnerLink currentUsername={user?.username} />
       )}
 
+      {/* App Language Switcher (Owner Settings) */}
+      {isOwner && (
+        <div className="bg-[#181818] rounded-3xl p-5 border border-white/10 space-y-3.5 text-white shadow-lg">
+          <div className="flex items-center justify-between pb-2 border-b border-white/5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-white/[0.06] flex items-center justify-center shrink-0">
+                <Globe className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+              </div>
+              <div>
+                <h3 className="font-semibold text-sm text-white">{t('profile.languageTitle')}</h3>
+                <p className="text-[11px] text-gray-400">{t('profile.languageDesc')}</p>
+              </div>
+            </div>
+            <span className="text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-white/10 text-zinc-200 uppercase">
+              {lang}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              { code: 'id', label: 'Bahasa Indonesia', sub: 'ID' },
+              { code: 'en', label: 'English', sub: 'EN' }
+            ].map((opt) => {
+              const active = lang === opt.code;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={async () => {
+                    if (lang === opt.code) return;
+                    await setLanguage(opt.code);
+                    toast.success(opt.code === 'id' ? 'Bahasa diubah ke Bahasa Indonesia' : 'Language updated to English');
+                  }}
+                  className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-all active:scale-[0.98] ${
+                    active
+                      ? 'border-transparent text-[#0b0a0e] font-bold shadow-sm'
+                      : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-zinc-200 font-medium'
+                  }`}
+                  style={active ? { background: 'var(--color-accent)' } : undefined}
+                >
+                  <div className="min-w-0">
+                    <span className="text-xs sm:text-sm block truncate">{opt.label}</span>
+                    <span className={`text-[10px] ${active ? 'text-black/70' : 'text-zinc-500'}`}>{opt.sub}</span>
+                  </div>
+                  {active && <Check className="w-4 h-4 shrink-0 stroke-[2.5]" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Push Notifications & App Installation Controls */}
       {isOwner && (
         <div className="bg-[#181818] rounded-3xl p-5 border border-white/10 space-y-3.5 text-white shadow-lg">
@@ -582,8 +636,8 @@ export default function ProfilePage() {
             <div className="flex items-center gap-2.5">
               <span className="text-lg">🔔</span>
               <div>
-                <h3 className="font-semibold text-sm text-white">Push Notifications</h3>
-                <p className="text-[11px] text-gray-400">Receive alerts for messages, posts, & finances</p>
+                <h3 className="font-semibold text-sm text-white">{t('profile.pushTitle')}</h3>
+                <p className="text-[11px] text-gray-400">{t('profile.pushDesc')}</p>
               </div>
             </div>
             <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium ${
@@ -613,7 +667,7 @@ export default function ProfilePage() {
                 disabled={pushLoading || !isSupported}
                 className="px-4 py-2 rounded-xl bg-white text-black font-semibold text-xs hover:bg-gray-200 transition-colors disabled:opacity-50"
               >
-                {pushLoading ? 'Enabling...' : 'Enable Push Notifications'}
+                {pushLoading ? t('common.loading') : t('profile.enablePush')}
               </button>
             ) : (
               <>
@@ -629,7 +683,7 @@ export default function ProfilePage() {
                   disabled={pushLoading}
                   className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white font-medium text-xs transition-colors"
                 >
-                  Send Test Push
+                  {t('profile.sendTestPush')}
                 </button>
 
                 <button
@@ -642,7 +696,7 @@ export default function ProfilePage() {
                   disabled={pushLoading}
                   className="px-3 py-2 rounded-xl bg-yellow-400/15 hover:bg-yellow-400/25 text-yellow-300 text-xs font-medium border border-yellow-400/20 transition-colors flex items-center gap-1"
                 >
-                  <span>🔄 Re-sync Device</span>
+                  <span>🔄 {t('profile.resyncDevice')}</span>
                 </button>
 
                 <button
@@ -654,7 +708,7 @@ export default function ProfilePage() {
                   disabled={pushLoading}
                   className="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-medium transition-colors"
                 >
-                  Turn Off
+                  {t('profile.turnOff')}
                 </button>
               </>
             )}
@@ -665,7 +719,7 @@ export default function ProfilePage() {
               onClick={() => setShowIosModal(true)}
               className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium transition-colors ml-auto flex items-center gap-1.5 border border-white/5"
             >
-              <span>📱 Install on iPhone / iPad</span>
+              <span>📱 {t('profile.installIos')}</span>
             </button>
           </div>
 
@@ -697,7 +751,9 @@ export default function ProfilePage() {
       <div className="mt-8 space-y-4">
         <div className="flex items-center justify-between gap-3 px-1">
           <h2 className="text-lg font-bold text-white">
-            {postsTab === 'saved' ? 'Saved Memories' : `Posts by ${profile.display_name || profile.username}`}
+            {postsTab === 'saved'
+              ? t('profile.savedMemories')
+              : t('profile.postsBy', { name: profile.display_name || profile.username })}
           </h2>
 
           {isOwner && (
@@ -712,7 +768,7 @@ export default function ProfilePage() {
                 }`}
               >
                 <Grid3X3 className="w-3.5 h-3.5" />
-                Posts
+                {t('profile.posts')}
               </button>
               <button
                 type="button"
@@ -724,7 +780,7 @@ export default function ProfilePage() {
                 }`}
               >
                 <Bookmark className="w-3.5 h-3.5" />
-                Saved
+                {t('profile.saved')}
               </button>
             </div>
           )}
@@ -736,9 +792,7 @@ export default function ProfilePage() {
           </div>
         ) : posts.length === 0 ? (
           <div className="bg-[#1A1A1A] rounded-[2rem] p-8 text-center text-zinc-500 border border-white/5">
-            {postsTab === 'saved'
-              ? 'No saved memories yet. Tap the bookmark icon on any post to save it here!'
-              : 'No posts yet.'}
+            {postsTab === 'saved' ? t('profile.noSaved') : t('profile.noPosts')}
           </div>
         ) : (
           <div className="space-y-4">

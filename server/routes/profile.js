@@ -26,7 +26,7 @@ router.get('/:username',
     try {
       const db = getDb();
       const { rows } = await db.query(
-        'SELECT id, username, email, display_name, avatar, bio, link, join_date, last_username_change, theme_preset, accent_color, bg_color, split_ratio_percent FROM users WHERE username = $1',
+        'SELECT id, username, email, display_name, avatar, bio, link, join_date, last_username_change, theme_preset, accent_color, bg_color, split_ratio_percent, language FROM users WHERE username = $1',
         [req.params.username]
       );
       const user = rows[0];
@@ -53,7 +53,7 @@ router.get('/', async (req, res) => {
   try {
     const db = getDb();
     const { rows: users } = await db.query(
-      'SELECT id, username, email, display_name, avatar, bio, link, join_date FROM users'
+      'SELECT id, username, email, display_name, avatar, bio, link, join_date, language FROM users'
     );
 
     res.json({ users });
@@ -74,7 +74,8 @@ router.put('/',
     body('email').optional({ checkFalsy: true }).trim().isEmail().withMessage('Please enter a valid email address'),
     body('bio').optional().trim().isLength({ max: 160 }).withMessage('Bio must be under 160 characters'),
     body('link').optional().trim().isLength({ max: 255 }).withMessage('Link must be under 255 characters'),
-    body('split_ratio_percent').optional().isInt({ min: 0, max: 100 }).withMessage('Split ratio must be between 0 and 100')
+    body('split_ratio_percent').optional().isInt({ min: 0, max: 100 }).withMessage('Split ratio must be between 0 and 100'),
+    body('language').optional().isIn(['en', 'id']).withMessage('Language must be en or id')
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -127,6 +128,11 @@ router.put('/',
       if (req.body.split_ratio_percent !== undefined) {
         updates.split_ratio_percent = req.body.split_ratio_percent;
         changes.push('split ratio');
+      }
+
+      if (req.body.language !== undefined && ['en', 'id'].includes(req.body.language)) {
+        updates.language = req.body.language;
+        changes.push('language');
       }
 
       if (req.body.username && req.body.username !== currentUser.username) {
@@ -200,7 +206,7 @@ router.put('/',
       );
 
       const { rows: updatedRows } = await db.query(
-        'SELECT id, username, email, display_name, avatar, bio, link, join_date, last_username_change, theme_preset, accent_color, bg_color, split_ratio_percent FROM users WHERE id = $1',
+        'SELECT id, username, email, display_name, avatar, bio, link, join_date, last_username_change, theme_preset, accent_color, bg_color, split_ratio_percent, language FROM users WHERE id = $1',
         [req.user.id]
       );
       const updatedUser = updatedRows[0];
@@ -209,6 +215,26 @@ router.put('/',
     } catch (err) {
       console.error('Update profile error:', err);
       if (req.file) { try { fs.unlinkSync(req.file.path); } catch (e) { /* ignore */ } }
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+// PUT /api/profile/language
+router.put('/language',
+  [body('language').isIn(['en', 'id']).withMessage('Language must be en or id')],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+    try {
+      const db = getDb();
+      const { language } = req.body;
+      await db.query('UPDATE users SET language = $1 WHERE id = $2', [language, req.user.id]);
+      res.json({ language });
+    } catch (err) {
+      console.error('Update language error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
   }
