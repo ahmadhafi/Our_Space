@@ -273,6 +273,32 @@ async function initializeSchema(sql) {
         created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
+
+      CREATE TABLE IF NOT EXISTS wedding_transactions (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        type TEXT NOT NULL CHECK(type IN ('income', 'expense')),
+        event_phase TEXT NOT NULL DEFAULT 'wedding' CHECK(event_phase IN ('lamaran', 'wedding')),
+        category TEXT NOT NULL,
+        amount BIGINT NOT NULL,
+        date TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        vendor_id INTEGER DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (vendor_id) REFERENCES wedding_vendors(id) ON DELETE SET NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wedding_seserahan (
+        id SERIAL PRIMARY KEY,
+        item_name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'Seserahan',
+        estimated_price BIGINT NOT NULL DEFAULT 0,
+        actual_price BIGINT NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned', 'bought', 'wrapped')),
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
     `);
 
     // 2. Safe Index Creation
@@ -302,7 +328,9 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_wedding_vendors_status ON wedding_vendors(status)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_guests_side ON wedding_guests(side)',
       'CREATE INDEX IF NOT EXISTS idx_post_bookmarks_user ON post_bookmarks(user_id, post_id)',
-      'CREATE INDEX IF NOT EXISTS idx_investments_user ON investments(user_id)'
+      'CREATE INDEX IF NOT EXISTS idx_investments_user ON investments(user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_tx_date ON wedding_transactions(date DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_tx_phase ON wedding_transactions(event_phase, type)'
     ];
 
     for (const idxQuery of indexes) {
@@ -330,7 +358,11 @@ async function initializeSchema(sql) {
       "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reactions TEXT NOT NULL DEFAULT '{}'",
       "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT FALSE",
       "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE",
-      "ALTER TABLE activity_logs DROP CONSTRAINT IF EXISTS activity_logs_action_type_check"
+      "ALTER TABLE activity_logs DROP CONSTRAINT IF EXISTS activity_logs_action_type_check",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS lamaran_budget BIGINT NOT NULL DEFAULT 0",
+      "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS event_phase TEXT NOT NULL DEFAULT 'wedding'",
+      "ALTER TABLE wedding_tasks DROP CONSTRAINT IF EXISTS wedding_tasks_stage_check",
+      "ALTER TABLE wedding_tasks ADD CONSTRAINT wedding_tasks_stage_check CHECK (stage IN ('lamaran', '12-6m', '6-3m', '3-1m', 'final-month'))"
     ];
 
     for (const migQuery of migrations) {

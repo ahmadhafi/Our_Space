@@ -11,10 +11,30 @@ const { getDb } = require('../db/connection');
 const { authenticateToken } = require('../middleware/auth');
 const { sendPushToPartner } = require('../services/pushService');
 
-const VALID_STAGES = ['12-6m', '6-3m', '3-1m', 'final-month'];
+const VALID_STAGES = ['lamaran', '12-6m', '6-3m', '3-1m', 'final-month'];
 const VALID_VENDOR_STATUSES = ['shortlist', 'booked', 'dp_paid', 'paid_off', 'cancelled'];
 const VALID_SIDES = ['groom', 'bride', 'mutual', 'family', 'work'];
 const VALID_INVITE_STATUSES = ['planned', 'invited', 'confirmed', 'declined'];
+
+const DEFAULT_LAMARAN_TASKS = [
+  { title: 'Pertemuan 2 keluarga & sepakati tanggal Lamaran', stage: 'lamaran', category: 'Family', assigned_to: 'together' },
+  { title: 'Pilih & beli Cincin Tunangan / Lamaran', stage: 'lamaran', category: 'Seserahan', assigned_to: 'together' },
+  { title: 'Susun daftar isi Seserahan & Hantaran Lamaran', stage: 'lamaran', category: 'Seserahan', assigned_to: 'together' },
+  { title: 'Siapkan busana Lamaran pasangan & keluarga inti', stage: 'lamaran', category: 'Attire', assigned_to: 'together' },
+  { title: 'Pesan Catering / konsumsi acara Lamaran', stage: 'lamaran', category: 'Vendor', assigned_to: 'together' },
+  { title: 'Booking Dekorasi & Backdrop Lamaran', stage: 'lamaran', category: 'Vendor', assigned_to: 'together' },
+  { title: 'Booking Fotografer / Dokumentasi Lamaran', stage: 'lamaran', category: 'Vendor', assigned_to: 'together' },
+  { title: 'Siapkan susunan acara, MC keluarga & souvenir', stage: 'lamaran', category: 'Other', assigned_to: 'together' }
+];
+
+const DEFAULT_SESERAHAN_ITEMS = [
+  { item_name: 'Seperangkat Alat Sholat (Mukena, Sajadah, Al-Quran)', category: 'Ibadah', estimated_price: 850000 },
+  { item_name: 'Skincare & Makeup Set', category: 'Perawatan', estimated_price: 1500000 },
+  { item_name: 'Tas & Sepatu / Heels', category: 'Fashion', estimated_price: 1800000 },
+  { item_name: 'Pakaian / Kain Kebaya & Batik', category: 'Fashion', estimated_price: 1200000 },
+  { item_name: 'Perhiasan / Cincin Lamaran', category: 'Perhiasan', estimated_price: 4500000 },
+  { item_name: 'Parcel Buah, Kue Tradisional & Hantaran', category: 'Konsumsi', estimated_price: 900000 }
+];
 
 const DEFAULT_WEDDING_TASKS = [
   { title: 'Sepakati tanggal & konsep acara (Akad / Resepsi)', stage: '12-6m', category: 'Family', assigned_to: 'together' },
@@ -45,53 +65,131 @@ async function ensureSettingsRow(db) {
   return inserted.rows[0];
 }
 
+// Helper: compute separate Wedding Finance ledger analytics
+async function buildWeddingFinanceSummary(db) {
+  const { rows } = await db.query(`
+    SELECT wt.*, u.username, u.display_name, u.avatar
+    FROM wedding_transactions wt
+    JOIN users u ON wt.user_id = u.id
+    ORDER BY wt.date DESC, wt.id DESC
+  `);
+
+  const transactions = rows.map(r => ({ ...r, amount: Number(r.amount || 0) }));
+  const totalIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const totalExpense = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  const netBalance = totalIncome - totalExpense;
+  const lamaranSpent = transactions
+    .filter(t => t.type === 'expense' && t.event_phase === 'lamaran')
+    .reduce((s, t) => s + t.amount, 0);
+  const weddingSpent = transactions
+    .filter(t => t.type === 'expense' && t.event_phase !== 'lamaran')
+    .reduce((s, t) => s + t.amount, 0);
+
+  const expensePctOfIncome = totalIncome > 0 ? Math.min(100, Math.round((totalExpense / totalIncome) * 100)) : 0;
+  const savedPctOfIncome = totalIncome > 0 ? Math.max(0, 100 - expensePctOfIncome) : 0;
+
+  const contribMap = {};
+  for (const t of transactions.filter(x => x.type === 'income')) {
+    const key = t.display_name || t.username;
+    contribMap[key] = (contribMap[key] || 0) + t.amount;
+  }
+  const contributionByUser = Object.entries(contribMap)
+    .map(([name, amount]) => ({
+      name,
+      amount,
+      percentage: totalIncome > 0 ? Math.round((amount / totalIncome) * 100) : 0
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  const catMap = {};
+  for (const t of transactions.filter(x => x.type === 'expense')) {
+    const key = t.category || 'Other';
+    catMap[key] = (catMap[key] || 0) + t.amount;
+  }
+  const expenseByCategory = Object.entries(catMap)
+    .map(([name, value]) => ({
+      name,
+      value,
+      percentage: totalExpense > 0 ? Math.round((value / totalExpense) * 100) : 0
+    }))
+    .sort((a, b) => b.value - a.value);
+
+  return {
+    transactions,
+    summary: {
+      totalIncome,
+      totalExpense,
+      netBalance,
+      lamaranSpent,
+      weddingSpent,
+      expensePctOfIncome,
+      savedPctOfIncome,
+      contributionByUser,
+      expenseByCategory
+    }
+  };
+}
+
 // GET /api/wedding/overview
 router.get('/overview', async (req, res) => {
   try {
     const db = getDb();
     const settings = await ensureSettingsRow(db);
 
-    // Fetch users for split ratio calculation
     const { rows: users } = await db.query(
       'SELECT id, username, display_name, avatar, split_ratio_percent FROM users ORDER BY id ASC'
     );
-
-    // Fetch all finance goals so user can link one
     const { rows: goals } = await db.query(
       'SELECT id, title, target_amount, current_amount, deadline, type FROM finance_goals ORDER BY created_at DESC'
     );
-
     const linkedGoal = settings.linked_goal_id
       ? goals.find(g => g.id === settings.linked_goal_id) || null
       : null;
 
-    // Fetch tasks, vendors, guests, and wedding-allocated investments
-    const { rows: tasks } = await db.query('SELECT * FROM wedding_tasks ORDER BY due_date ASC NULLS LAST, id ASC');
-    const { rows: vendors } = await db.query('SELECT * FROM wedding_vendors ORDER BY due_date ASC NULLS LAST, id ASC');
-    const { rows: guests } = await db.query('SELECT * FROM wedding_guests');
-    const { rows: invSumRows } = await db.query(
-      'SELECT COALESCE(SUM(current_value), 0) AS total FROM investments WHERE include_in_wedding = TRUE'
-    );
-    const investmentSaved = Number(invSumRows[0]?.total || 0);
+    const [tasksRes, vendorsRes, guestsRes, invSumRes, seserahanRes, weddingFin] = await Promise.all([
+      db.query('SELECT * FROM wedding_tasks ORDER BY due_date ASC NULLS LAST, id ASC'),
+      db.query('SELECT * FROM wedding_vendors ORDER BY due_date ASC NULLS LAST, id ASC'),
+      db.query('SELECT * FROM wedding_guests'),
+      db.query('SELECT COALESCE(SUM(current_value), 0) AS total FROM investments WHERE include_in_wedding = TRUE'),
+      db.query('SELECT * FROM wedding_seserahan'),
+      buildWeddingFinanceSummary(db)
+    ]);
 
-    // Countdown math
+    const tasks = tasksRes.rows;
+    const vendors = vendorsRes.rows;
+    const guests = guestsRes.rows;
+    const investmentSaved = Number(invSumRes.rows[0]?.total || 0);
+    const seserahan = seserahanRes.rows;
+
+    // Dual countdown math (Lamaran + Wedding)
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    let lamaranDaysRemaining = null;
+    if (settings.engagement_date) {
+      const lamaranTarget = new Date(`${settings.engagement_date}T00:00:00`);
+      lamaranDaysRemaining = Math.ceil((lamaranTarget.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    }
+
     let daysRemaining = null;
     let monthsRemaining = null;
     if (settings.wedding_date) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
       const target = new Date(`${settings.wedding_date}T00:00:00`);
       const diffMs = target.getTime() - today.getTime();
       daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
       monthsRemaining = Math.max(0, daysRemaining / 30.44);
     }
 
-    // Savings pace calculation (Linked Finance Goal + Wedding-allocated Investments)
-    const effectiveTarget = Number(settings.target_budget) > 0
-      ? Number(settings.target_budget)
+    // Separate Lamaran + Wedding budgets + combined funding
+    const lamaranBudget = Number(settings.lamaran_budget || 0);
+    const weddingBudget = Number(settings.target_budget || 0);
+    const effectiveTarget = (lamaranBudget + weddingBudget) > 0
+      ? (lamaranBudget + weddingBudget)
       : Number(linkedGoal?.target_amount || 0);
+
     const goalSaved = Number(linkedGoal?.current_amount || 0);
-    const savedAmount = goalSaved + investmentSaved;
+    const ledgerIncome = weddingFin.summary.totalIncome;
+    const savedAmount = goalSaved + investmentSaved + ledgerIncome;
     const savingsRemaining = Math.max(0, effectiveTarget - savedAmount);
     const savingsProgressPct = effectiveTarget > 0
       ? Math.min(100, Math.round((savedAmount / effectiveTarget) * 100))
@@ -99,7 +197,7 @@ router.get('/overview', async (req, res) => {
 
     let monthlyRequired = 0;
     let perPersonMonthly = [];
-    let paceStatus = 'no_date'; // 'completed' | 'on_track' | 'tight' | 'overdue' | 'no_date' | 'no_target'
+    let paceStatus = 'no_date';
 
     if (effectiveTarget === 0) {
       paceStatus = 'no_target';
@@ -131,19 +229,16 @@ router.get('/overview', async (req, res) => {
       });
     }
 
-    // Tasks summary
     const totalTasks = tasks.length;
     const completedTasks = tasks.filter(t => t.is_completed).length;
     const tasksProgressPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
-    // Vendors summary (exclude cancelled)
     const activeVendors = vendors.filter(v => v.status !== 'cancelled');
     const bookedVendors = activeVendors.filter(v => ['booked', 'dp_paid', 'paid_off'].includes(v.status));
     const vendorCommitted = bookedVendors.reduce((s, v) => s + Number(v.total_price || 0), 0);
     const vendorPaid = bookedVendors.reduce((s, v) => s + Number(v.paid_amount || 0), 0);
     const vendorRemaining = Math.max(0, vendorCommitted - vendorPaid);
 
-    // Guests summary
     const totalInvitations = guests.length;
     const totalPax = guests
       .filter(g => g.invitation_status !== 'declined')
@@ -153,7 +248,13 @@ router.get('/overview', async (req, res) => {
       .reduce((s, g) => s + Number(g.pax || 1), 0);
     const estimatedCateringCost = totalPax * Number(settings.catering_cost_per_pax || 0);
 
-    // Weighted readiness score (60% savings + 40% checklist, or whichever exists)
+    const seserahanSummary = {
+      totalItems: seserahan.length,
+      boughtOrWrapped: seserahan.filter(s => s.status === 'bought' || s.status === 'wrapped').length,
+      totalEstimated: seserahan.reduce((s, i) => s + Number(i.estimated_price || 0), 0),
+      totalActual: seserahan.reduce((s, i) => s + Number(i.actual_price || 0), 0)
+    };
+
     let readinessPct = 0;
     if (effectiveTarget > 0 && totalTasks > 0) {
       readinessPct = Math.round(savingsProgressPct * 0.6 + tasksProgressPct * 0.4);
@@ -163,7 +264,6 @@ router.get('/overview', async (req, res) => {
       readinessPct = tasksProgressPct;
     }
 
-    // Upcoming deadlines (combine incomplete tasks + unpaid booked vendors with due_date)
     const upcomingDeadlines = [
       ...tasks
         .filter(t => !t.is_completed && t.due_date)
@@ -193,6 +293,7 @@ router.get('/overview', async (req, res) => {
       availableGoals: goals,
       linkedGoal,
       countdown: {
+        lamaranDaysRemaining,
         daysRemaining,
         monthsRemaining: monthsRemaining !== null ? Number(monthsRemaining.toFixed(1)) : null,
         weddingDate: settings.wedding_date,
@@ -200,15 +301,20 @@ router.get('/overview', async (req, res) => {
       },
       savings: {
         target: effectiveTarget,
+        lamaranBudget,
+        weddingBudget,
         saved: savedAmount,
         goalSaved,
         investmentSaved,
+        ledgerIncome,
         remaining: savingsRemaining,
         progressPct: savingsProgressPct,
         monthlyRequired,
         perPersonMonthly,
         paceStatus
       },
+      weddingFinance: weddingFin.summary,
+      seserahanSummary,
       tasksSummary: {
         total: totalTasks,
         completed: completedTasks,
@@ -244,6 +350,7 @@ router.put('/settings',
     body('wedding_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Wedding date must be YYYY-MM-DD'),
     body('engagement_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Engagement date must be YYYY-MM-DD'),
     body('target_budget').optional().isInt({ min: 0 }).withMessage('Target budget must be non-negative'),
+    body('lamaran_budget').optional().isInt({ min: 0 }).withMessage('Lamaran budget must be non-negative'),
     body('linked_goal_id').optional({ nullable: true }).custom(v => v === null || v === '' || Number.isInteger(Number(v))),
     body('catering_cost_per_pax').optional().isInt({ min: 0 }).withMessage('Catering cost per pax must be non-negative'),
     body('notes').optional().trim().isLength({ max: 1000 })
@@ -262,6 +369,7 @@ router.put('/settings',
       const wedding_date = req.body.wedding_date !== undefined ? (req.body.wedding_date || null) : existing.wedding_date;
       const engagement_date = req.body.engagement_date !== undefined ? (req.body.engagement_date || null) : existing.engagement_date;
       const target_budget = req.body.target_budget !== undefined ? Number(req.body.target_budget) : existing.target_budget;
+      const lamaran_budget = req.body.lamaran_budget !== undefined ? Number(req.body.lamaran_budget) : Number(existing.lamaran_budget || 0);
       const linked_goal_id = req.body.linked_goal_id !== undefined
         ? (req.body.linked_goal_id === null || req.body.linked_goal_id === '' ? null : Number(req.body.linked_goal_id))
         : existing.linked_goal_id;
@@ -273,10 +381,10 @@ router.put('/settings',
       const { rows } = await db.query(
         `UPDATE wedding_settings
          SET title = $1, wedding_date = $2, engagement_date = $3, target_budget = $4,
-             linked_goal_id = $5, catering_cost_per_pax = $6, notes = $7, updated_at = NOW()
-         WHERE id = $8
+             lamaran_budget = $5, linked_goal_id = $6, catering_cost_per_pax = $7, notes = $8, updated_at = NOW()
+         WHERE id = $9
          RETURNING *`,
-        [title, wedding_date, engagement_date, target_budget, linked_goal_id, catering_cost_per_pax, notes, existing.id]
+        [title, wedding_date, engagement_date, target_budget, lamaran_budget, linked_goal_id, catering_cost_per_pax, notes, existing.id]
       );
 
       await db.query(
@@ -323,7 +431,7 @@ router.post('/tasks',
 
     try {
       const db = getDb();
-      const { title, stage = '6-3m', category = 'Other', assigned_to = 'together', due_date = null, notes = '', link = '' } = req.body;
+      const { title, stage = 'lamaran', category = 'Other', assigned_to = 'together', due_date = null, notes = '', link = '' } = req.body;
       const { rows } = await db.query(
         `INSERT INTO wedding_tasks (title, stage, category, assigned_to, due_date, notes, link)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -337,6 +445,29 @@ router.post('/tasks',
     }
   }
 );
+
+router.post('/tasks/seed-lamaran', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: existing } = await db.query("SELECT COUNT(*)::int AS count FROM wedding_tasks WHERE stage = 'lamaran'");
+    if (existing[0].count > 0) {
+      return res.status(400).json({ error: 'Lamaran checklist already has tasks.' });
+    }
+
+    for (const task of DEFAULT_LAMARAN_TASKS) {
+      await db.query(
+        'INSERT INTO wedding_tasks (title, stage, category, assigned_to) VALUES ($1, $2, $3, $4)',
+        [task.title, task.stage, task.category, task.assigned_to]
+      );
+    }
+
+    const { rows: tasks } = await db.query("SELECT * FROM wedding_tasks WHERE stage = 'lamaran' ORDER BY id ASC");
+    res.status(201).json({ tasks, count: tasks.length });
+  } catch (err) {
+    console.error('Seed lamaran tasks error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 router.post('/tasks/seed-defaults', async (req, res) => {
   try {
@@ -602,9 +733,25 @@ router.post('/vendors/:id/pay',
         [newPaid, nextStatus, req.params.id]
       );
 
+      // Always record vendor payment into the separate Wedding Finance ledger (never mixes into daily finance unless explicitly requested)
+      const today = new Date().toISOString().split('T')[0];
+      const wedTxRes = await db.query(
+        `INSERT INTO wedding_transactions (user_id, type, event_phase, category, amount, date, note, vendor_id)
+         VALUES ($1, 'expense', $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [
+          req.user.id,
+          cur.event_phase === 'lamaran' ? 'lamaran' : 'wedding',
+          cur.category || 'Vendor',
+          Number(req.body.amount),
+          today,
+          `Payment: ${cur.name}`,
+          cur.id
+        ]
+      );
+      const weddingTransaction = wedTxRes.rows[0];
+
       let syncedFinanceEntry = null;
       if (req.body.sync_to_finance) {
-        const today = new Date().toISOString().split('T')[0];
         const finRes = await db.query(
           `INSERT INTO finance_entries (user_id, amount, type, category, note, date, split_type, created_at)
            VALUES ($1, $2, 'expense', 'Other', $3, $4, 'shared', $5) RETURNING *`,
@@ -843,6 +990,189 @@ router.delete('/notes/:id', [param('id').isInt().toInt()], async (req, res) => {
     res.json({ message: 'Note deleted' });
   } catch (err) {
     console.error('Delete wedding note error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Separate Wedding Finance Ledger (Isolated from Daily Finance) ──
+
+router.get('/finance', async (req, res) => {
+  try {
+    const db = getDb();
+    const data = await buildWeddingFinanceSummary(db);
+    res.json(data);
+  } catch (err) {
+    console.error('Get wedding finance error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/finance',
+  [
+    body('type').isIn(['income', 'expense']).withMessage('Type must be income or expense'),
+    body('event_phase').optional().isIn(['lamaran', 'wedding']),
+    body('category').trim().isLength({ min: 1, max: 80 }).withMessage('Category is required'),
+    body('amount').isInt({ min: 1 }).withMessage('Amount must be positive'),
+    body('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/),
+    body('note').optional().trim().isLength({ max: 300 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const {
+        type,
+        event_phase = 'wedding',
+        category,
+        amount,
+        date = new Date().toISOString().split('T')[0],
+        note = ''
+      } = req.body;
+
+      const { rows } = await db.query(
+        `INSERT INTO wedding_transactions (user_id, type, event_phase, category, amount, date, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [req.user.id, type, event_phase, category, Number(amount), date, note]
+      );
+      res.status(201).json({ transaction: { ...rows[0], amount: Number(rows[0].amount) } });
+    } catch (err) {
+      console.error('Create wedding finance error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.delete('/finance/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM wedding_transactions WHERE id = $1 RETURNING id', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Transaction not found' });
+    res.json({ message: 'Wedding transaction deleted' });
+  } catch (err) {
+    console.error('Delete wedding finance error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Seserahan / Hantaran Tracker ──
+
+router.get('/seserahan', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('SELECT * FROM wedding_seserahan ORDER BY id ASC');
+    res.json({
+      items: rows.map(r => ({
+        ...r,
+        estimated_price: Number(r.estimated_price || 0),
+        actual_price: Number(r.actual_price || 0)
+      }))
+    });
+  } catch (err) {
+    console.error('Get seserahan error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/seserahan/seed-defaults', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: existing } = await db.query('SELECT COUNT(*)::int AS count FROM wedding_seserahan');
+    if (existing[0].count > 0) {
+      return res.status(400).json({ error: 'Seserahan list already has items.' });
+    }
+    for (const item of DEFAULT_SESERAHAN_ITEMS) {
+      await db.query(
+        'INSERT INTO wedding_seserahan (item_name, category, estimated_price) VALUES ($1, $2, $3)',
+        [item.item_name, item.category, item.estimated_price]
+      );
+    }
+    const { rows } = await db.query('SELECT * FROM wedding_seserahan ORDER BY id ASC');
+    res.status(201).json({ items: rows, count: rows.length });
+  } catch (err) {
+    console.error('Seed seserahan error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/seserahan',
+  [
+    body('item_name').trim().isLength({ min: 1, max: 140 }).withMessage('Item name is required'),
+    body('category').optional().trim().isLength({ max: 60 }),
+    body('estimated_price').optional().isInt({ min: 0 }),
+    body('actual_price').optional().isInt({ min: 0 }),
+    body('status').optional().isIn(['planned', 'bought', 'wrapped']),
+    body('notes').optional().trim().isLength({ max: 300 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const {
+        item_name,
+        category = 'Seserahan',
+        estimated_price = 0,
+        actual_price = 0,
+        status = 'planned',
+        notes = ''
+      } = req.body;
+      const { rows } = await db.query(
+        `INSERT INTO wedding_seserahan (item_name, category, estimated_price, actual_price, status, notes)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [item_name, category, Number(estimated_price) || 0, Number(actual_price) || 0, status, notes]
+      );
+      res.status(201).json({ item: rows[0] });
+    } catch (err) {
+      console.error('Create seserahan error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.put('/seserahan/:id',
+  [
+    param('id').isInt().toInt(),
+    body('status').optional().isIn(['planned', 'bought', 'wrapped']),
+    body('estimated_price').optional().isInt({ min: 0 }),
+    body('actual_price').optional().isInt({ min: 0 })
+  ],
+  async (req, res) => {
+    try {
+      const db = getDb();
+      const { rows: curRows } = await db.query('SELECT * FROM wedding_seserahan WHERE id = $1', [req.params.id]);
+      if (!curRows.length) return res.status(404).json({ error: 'Item not found' });
+      const cur = curRows[0];
+      const { rows } = await db.query(
+        `UPDATE wedding_seserahan
+         SET item_name = $1, category = $2, estimated_price = $3, actual_price = $4, status = $5, notes = $6
+         WHERE id = $7 RETURNING *`,
+        [
+          req.body.item_name ?? cur.item_name,
+          req.body.category ?? cur.category,
+          req.body.estimated_price !== undefined ? Number(req.body.estimated_price) : Number(cur.estimated_price),
+          req.body.actual_price !== undefined ? Number(req.body.actual_price) : Number(cur.actual_price),
+          req.body.status ?? cur.status,
+          req.body.notes ?? cur.notes,
+          req.params.id
+        ]
+      );
+      res.json({ item: rows[0] });
+    } catch (err) {
+      console.error('Update seserahan error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.delete('/seserahan/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM wedding_seserahan WHERE id = $1 RETURNING id', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Item not found' });
+    res.json({ message: 'Item deleted' });
+  } catch (err) {
+    console.error('Delete seserahan error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

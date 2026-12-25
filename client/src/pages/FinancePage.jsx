@@ -1001,10 +1001,71 @@ export default function FinancePage() {
       )}
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* TAB 1: TRANSACTIONS (Clean & Focused) */}
+      {/* TAB 1: TRANSACTIONS (Clean & Focused + Income/Expense % Diagram) */}
       {/* ───────────────────────────────────────────────────────────── */}
-      {activeTab === 'transactions' && (
+      {activeTab === 'transactions' && (() => {
+        const inc = Number(data?.summary?.totalIncome || 0);
+        const exp = Number(data?.summary?.totalExpense || 0);
+        const expPct = inc > 0 ? Math.min(100, Math.round((exp / inc) * 100)) : (exp > 0 ? 100 : 0);
+        const savedPct = inc > 0 ? Math.max(0, 100 - expPct) : 0;
+        const ratioPie = [
+          { name: 'Expense', value: exp, color: '#fb7185' },
+          { name: 'Saved', value: Math.max(0, inc - exp), color: '#34d399' }
+        ].filter((d) => d.value > 0);
+
+        return (
         <div className="space-y-4">
+          {/* Compact Income vs Expense Percentage Diagram */}
+          {(inc > 0 || exp > 0) && (
+            <div className="app-card p-5 flex items-center gap-4">
+              <div className="w-24 h-24 shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={ratioPie}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={28}
+                      outerRadius={44}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {ratioPie.map((d, i) => (
+                        <Cell key={i} fill={d.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(v) => [formatRp(v)]}
+                      contentStyle={{ backgroundColor: '#141219', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '10px', fontSize: '11px' }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">Monthly Ratio</span>
+                  <span className="badge text-[10px]">{savedPct}% Saved</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-zinc-400 flex items-center gap-1.5 text-[11px]">
+                      <span className="w-2 h-2 rounded-full bg-rose-400" />
+                      Expense ({expPct}%)
+                    </span>
+                    <span className="font-bold text-rose-400 block">{displayAmount(exp)}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 flex items-center gap-1.5 text-[11px]">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                      Income left ({savedPct}%)
+                    </span>
+                    <span className="font-bold text-emerald-400 block">{displayAmount(Math.max(0, inc - exp))}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="app-card p-5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/[0.06]">
               <div className="flex items-center gap-2">
@@ -1143,7 +1204,8 @@ export default function FinancePage() {
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ───────────────────────────────────────────────────────────── */}
       {/* TAB 2: INVESTMENTS (Bibit / Bareksa / Gold / Stocks Vault) */}

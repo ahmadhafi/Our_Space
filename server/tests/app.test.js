@@ -574,6 +574,11 @@ test('Our Space Full Application Test Suite', async (t) => {
   });
 
   await t.test('10. Wedding Hub (Settings, Savings Pace, Starter Checklist, Vendors & Payments, Guests Estimator)', async () => {
+    await getDb().query('DELETE FROM wedding_tasks');
+    await getDb().query('DELETE FROM wedding_transactions');
+    await getDb().query('DELETE FROM wedding_vendors');
+    await getDb().query('DELETE FROM wedding_guests');
+    await getDb().query('UPDATE wedding_settings SET lamaran_budget = 0');
     // 1. Create a shared finance goal to link to Wedding Fund
     const goalRes = await request('POST', '/api/finance/goals', {
       body: { title: 'Wedding Fund Test', target_amount: 100000000, type: 'shared' }
@@ -843,7 +848,73 @@ test('Our Space Full Application Test Suite', async (t) => {
     assert.equal(delInvRes.status, 200);
   });
 
-  await t.test('13. Logout', async () => {
+  await t.test('13. Lamaran Journey, Separate Wedding Finance Ledger & Seserahan Tracker', async () => {
+    await getDb().query('DELETE FROM wedding_transactions');
+    await getDb().query('DELETE FROM wedding_seserahan');
+    await getDb().query('DELETE FROM wedding_tasks');
+
+    // 1. Update Lamaran date & separate Lamaran budget
+    const setRes = await request('PUT', '/api/wedding/settings', {
+      body: {
+        engagement_date: '2027-06-15',
+        lamaran_budget: 25000000,
+        target_budget: 120000000
+      }
+    });
+    assert.equal(setRes.status, 200);
+    assert.equal(Number(setRes.data.settings.lamaran_budget), 25000000);
+
+    // 2. Seed 8 starter Lamaran tasks
+    const seedLamRes = await request('POST', '/api/wedding/tasks/seed-lamaran', { body: {} });
+    assert.equal(seedLamRes.status, 201);
+    assert.equal(seedLamRes.data.count, 8);
+
+    // 3. Record separate Wedding Income & Lamaran Expense (must NOT pollute daily finance)
+    const wedIncRes = await request('POST', '/api/wedding/finance', {
+      body: { type: 'income', event_phase: 'lamaran', category: 'Setoran Hafi', amount: 10000000, note: 'Tabungan Lamaran' }
+    });
+    assert.equal(wedIncRes.status, 201);
+    const wedIncId = wedIncRes.data.transaction.id;
+
+    const wedExpRes = await request('POST', '/api/wedding/finance', {
+      body: { type: 'expense', event_phase: 'lamaran', category: 'Cincin', amount: 4000000, note: 'Cincin Lamaran' }
+    });
+    assert.equal(wedExpRes.status, 201);
+    const wedExpId = wedExpRes.data.transaction.id;
+
+    // 4. Verify Wedding Finance percentage analytics
+    const finRes = await request('GET', '/api/wedding/finance');
+    assert.equal(finRes.status, 200);
+    assert.equal(finRes.data.summary.totalIncome, 10000000);
+    assert.equal(finRes.data.summary.totalExpense, 4000000);
+    assert.equal(finRes.data.summary.lamaranSpent, 4000000);
+    assert.equal(finRes.data.summary.expensePctOfIncome, 40);
+    assert.equal(finRes.data.summary.savedPctOfIncome, 60);
+    assert.ok(finRes.data.summary.contributionByUser.length > 0);
+    assert.ok(finRes.data.summary.expenseByCategory.length > 0);
+
+    // 5. Seed & update Seserahan tracker
+    const seedSesRes = await request('POST', '/api/wedding/seserahan/seed-defaults', { body: {} });
+    assert.equal(seedSesRes.status, 201);
+    assert.equal(seedSesRes.data.count, 6);
+    const firstSesId = seedSesRes.data.items[0].id;
+
+    const updSesRes = await request('PUT', `/api/wedding/seserahan/${firstSesId}`, {
+      body: { status: 'wrapped', actual_price: 800000 }
+    });
+    assert.equal(updSesRes.status, 200);
+    assert.equal(updSesRes.data.item.status, 'wrapped');
+
+    // 6. Clean up test records
+    await request('DELETE', `/api/wedding/finance/${wedIncId}`);
+    await request('DELETE', `/api/wedding/finance/${wedExpId}`);
+    await getDb().query('DELETE FROM wedding_transactions');
+    await getDb().query('DELETE FROM wedding_seserahan');
+    await getDb().query('DELETE FROM wedding_tasks');
+    await getDb().query('UPDATE wedding_settings SET engagement_date = NULL, lamaran_budget = 0, target_budget = 0');
+  });
+
+  await t.test('14. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

@@ -5,10 +5,12 @@ import useSWR from 'swr';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { useUi } from '../components/UiProvider';
 import { FloatingHearts, HeartBurst } from '../components/LoveAnimations';
+import WeddingFinanceTab from '../components/WeddingFinanceTab';
 
 const formatRp = (amount) => `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
 
 const STAGE_LABELS = {
+  'lamaran': 'Lamaran',
   '12-6m': '12–6 Months',
   '6-3m': '6–3 Months',
   '3-1m': '3–1 Month',
@@ -40,7 +42,7 @@ const INVITE_STATUS_LABELS = {
 };
 
 export default function WeddingPage() {
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'checklist' | 'vendors' | 'guests' | 'notes'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'budget' | 'checklist' | 'vendors' | 'guests' | 'notes'
   const [showSettings, setShowSettings] = useState(false);
   const [showBurst, setShowBurst] = useState(false);
 
@@ -50,13 +52,23 @@ export default function WeddingPage() {
   };
 
   const { data: overview, mutate: mutateOverview, isLoading: overviewLoading } = useSWR('/api/wedding/overview', apiGet);
+  const { data: financeData, mutate: mutateFinance } = useSWR('/api/wedding/finance', apiGet);
+  const { data: seserahanData, mutate: mutateSeserahan } = useSWR('/api/wedding/seserahan', apiGet);
   const { data: tasksData, mutate: mutateTasks } = useSWR('/api/wedding/tasks', apiGet);
   const { data: vendorsData, mutate: mutateVendors } = useSWR('/api/wedding/vendors', apiGet);
   const { data: guestsData, mutate: mutateGuests } = useSWR('/api/wedding/guests', apiGet);
   const { data: notesData, mutate: mutateNotes } = useSWR('/api/wedding/notes', apiGet);
 
   const refreshAll = async () => {
-    await Promise.all([mutateOverview(), mutateTasks(), mutateVendors(), mutateGuests(), mutateNotes()]);
+    await Promise.all([
+      mutateOverview(),
+      mutateFinance(),
+      mutateSeserahan(),
+      mutateTasks(),
+      mutateVendors(),
+      mutateGuests(),
+      mutateNotes()
+    ]);
   };
 
   if (overviewLoading && !overview) {
@@ -79,7 +91,7 @@ export default function WeddingPage() {
             <span>{overview?.settings?.title || 'Our Wedding'}</span>
             <Heart className="w-4 h-4 animate-heartbeat" style={{ color: 'var(--color-accent)' }} fill="currentColor" />
           </h1>
-          <p className="text-xs text-zinc-500">Road to marriage — savings, checklist, vendors, guests & notes</p>
+          <p className="text-xs text-zinc-500">Lamaran to Wedding — separate budget, diagrams, checklist & vendors</p>
         </div>
 
         <button
@@ -92,10 +104,11 @@ export default function WeddingPage() {
         </button>
       </div>
 
-      {/* Segmented Tabs */}
-      <div className="grid grid-cols-5 bg-[#141219] p-1 rounded-2xl border border-white/[0.08] gap-1">
+      {/* Scrollable 6-Tab Navigation */}
+      <div className="flex bg-[#141219] p-1 rounded-2xl border border-white/[0.08] gap-1 overflow-x-auto scrollbar-hide">
         {[
           { id: 'overview', label: 'Overview' },
+          { id: 'budget', label: 'Budget' },
           { id: 'checklist', label: 'Checklist' },
           { id: 'vendors', label: 'Vendors' },
           { id: 'guests', label: 'Guests' },
@@ -107,7 +120,7 @@ export default function WeddingPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`py-2 px-1 rounded-xl text-[11px] sm:text-xs font-medium transition-all truncate ${
+              className={`flex-1 min-w-[68px] py-2 px-2 rounded-xl text-[11px] sm:text-xs font-medium transition-all whitespace-nowrap ${
                 active ? 'text-[#0b0a0e] font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
               }`}
               style={active ? { background: 'var(--color-accent)' } : undefined}
@@ -123,6 +136,16 @@ export default function WeddingPage() {
           overview={overview}
           onOpenSettings={() => setShowSettings(true)}
           onSwitchTab={setActiveTab}
+        />
+      )}
+
+      {activeTab === 'budget' && (
+        <WeddingFinanceTab
+          financeData={financeData}
+          seserahanItems={seserahanData?.items || []}
+          savings={overview?.savings}
+          onRefresh={refreshAll}
+          onCelebrate={triggerBurst}
         />
       )}
 
@@ -183,6 +206,9 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
   const formattedDate = countdown?.weddingDate
     ? new Date(`${countdown.weddingDate}T00:00:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
+  const formattedLamaranDate = countdown?.engagementDate
+    ? new Date(`${countdown.engagementDate}T00:00:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
+    : null;
 
   const paceBadge = {
     completed: { text: 'Target Reached', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
@@ -195,9 +221,9 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
 
   return (
     <div className="space-y-4">
-      {/* Hero Countdown Card with subtle floating hearts */}
+      {/* Dual Milestone Hero Countdown Card (Lamaran -> Wedding) */}
       <div
-        className="rounded-3xl p-5 sm:p-6 border relative overflow-hidden"
+        className="rounded-3xl p-5 sm:p-6 border relative overflow-hidden space-y-4"
         style={{
           background: 'linear-gradient(145deg, var(--color-accent-light), #141219 58%)',
           borderColor: 'var(--color-accent-border)'
@@ -207,7 +233,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
         <div className="relative z-10 flex items-start justify-between gap-4">
           <div className="space-y-1.5">
             <span className="badge text-[11px]">
-              {formattedDate ? `Target: ${formattedDate}` : 'Date not set yet'}
+              {formattedDate ? `Wedding: ${formattedDate}` : 'Start from Lamaran → Wedding'}
             </span>
             {countdown?.daysRemaining !== null && countdown?.daysRemaining !== undefined ? (
               <div className="pt-1">
@@ -216,7 +242,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
                 </div>
                 <p className="text-xs sm:text-sm text-zinc-400 mt-1.5">
                   {countdown.daysRemaining > 0
-                    ? `days remaining (${countdown.monthsRemaining} months)`
+                    ? `days to Wedding (${countdown.monthsRemaining} months)`
                     : countdown.daysRemaining === 0
                     ? 'Happy Wedding Day!'
                     : 'Married life has begun!'}
@@ -224,13 +250,13 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
               </div>
             ) : (
               <div className="pt-2">
-                <p className="text-lg font-bold text-zinc-100">Set your target wedding date</p>
+                <p className="text-lg font-bold text-zinc-100">Set your Lamaran & Wedding dates</p>
                 <button
                   type="button"
                   onClick={onOpenSettings}
                   className="btn-primary text-xs py-2 px-4 mt-3"
                 >
-                  Configure Wedding Plan
+                  Configure Plan
                 </button>
               </div>
             )}
@@ -251,19 +277,48 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
             </div>
           </div>
         </div>
+
+        {/* Step 1 Lamaran Countdown Strip */}
+        <div className="relative z-10 pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full" style={{ background: 'var(--color-accent)' }} />
+            <span className="text-zinc-300 font-semibold">Step 1 · Lamaran:</span>
+            {formattedLamaranDate ? (
+              <span className="text-zinc-100 font-bold">
+                {countdown.lamaranDaysRemaining > 0
+                  ? `${countdown.lamaranDaysRemaining} days (${formattedLamaranDate})`
+                  : countdown.lamaranDaysRemaining === 0
+                  ? 'Today!'
+                  : `Done (${formattedLamaranDate})`}
+              </span>
+            ) : (
+              <button type="button" onClick={onOpenSettings} className="underline text-zinc-400 hover:text-white">
+                Set Lamaran date
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => onSwitchTab('budget')}
+            className="text-xs font-semibold hover:underline"
+            style={{ color: 'var(--color-accent)' }}
+          >
+            Open Wedding Budget & Diagrams →
+          </button>
+        </div>
       </div>
 
       {/* Wedding Fund & Savings Pace */}
       <div className="app-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
           <div>
-            <h3 className="text-sm font-bold text-zinc-100">Wedding Fund & Monthly Pace</h3>
+            <h3 className="text-sm font-bold text-zinc-100">Combined Fund & Monthly Pace</h3>
             <p className="text-[11px] text-zinc-500">
-              {savings.investmentSaved > 0
-                ? `Includes ${formatRp(savings.investmentSaved)} from Investment Vault${linkedGoal ? ` + "${linkedGoal.title}"` : ''}`
+              {savings.investmentSaved > 0 || savings.ledgerIncome > 0
+                ? `Wedding Deposits ${formatRp(savings.ledgerIncome || 0)} + Investments ${formatRp(savings.investmentSaved || 0)}${linkedGoal ? ` + Goal ${formatRp(savings.goalSaved || 0)}` : ''}`
                 : linkedGoal
                 ? `Linked to Finance goal: "${linkedGoal.title}"`
-                : 'Link a Finance goal or mark Bibit/Bareksa pockets for Wedding'}
+                : 'Add Wedding deposits in Budget tab or mark Bibit/Bareksa pockets for Wedding'}
             </p>
           </div>
           <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold border ${paceBadge.cls}`}>
@@ -489,11 +544,26 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
     }
   };
 
+  const hasLamaranTasks = tasks.some(t => t.stage === 'lamaran');
+
+  const handleSeedLamaran = async () => {
+    setSeeding(true);
+    try {
+      await apiPost('/api/wedding/tasks/seed-lamaran', {});
+      toast.success('Loaded 8 starter Lamaran tasks!');
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1">
-          {['all', '12-6m', '6-3m', '3-1m', 'final-month'].map(st => (
+          {['all', 'lamaran', '12-6m', '6-3m', '3-1m', 'final-month'].map(st => (
             <button
               key={st}
               type="button"
@@ -504,13 +574,25 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAdd(!showAdd)}
-          className="btn-primary text-xs py-2 px-3.5 shrink-0"
-        >
-          {showAdd ? 'Close' : '+ Add Task'}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {!hasLamaranTasks && (
+            <button
+              type="button"
+              onClick={handleSeedLamaran}
+              disabled={seeding}
+              className="btn-secondary text-xs py-2 px-3"
+            >
+              + 8 Lamaran Tasks
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowAdd(!showAdd)}
+            className="btn-primary text-xs py-2 px-3.5"
+          >
+            {showAdd ? 'Close' : '+ Add Task'}
+          </button>
+        </div>
       </div>
 
       {showAdd && (
@@ -684,7 +766,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
   const [editingVendor, setEditingVendor] = useState(null);
   const [payingVendorId, setPayingVendorId] = useState(null);
   const [payAmount, setPayAmount] = useState('');
-  const [syncToFinance, setSyncToFinance] = useState(true);
+  const [syncToFinance, setSyncToFinance] = useState(false);
   const [form, setForm] = useState({
     name: '', category: 'Venue', status: 'shortlist', total_price: '', paid_amount: '', due_date: '', contact_info: '', link: '', notes: ''
   });
@@ -1457,6 +1539,7 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
   const [title, setTitle] = useState(settings?.title || 'Our Wedding');
   const [weddingDate, setWeddingDate] = useState(settings?.wedding_date || '');
   const [engagementDate, setEngagementDate] = useState(settings?.engagement_date || '');
+  const [lamaranBudget, setLamaranBudget] = useState(settings?.lamaran_budget ? String(settings.lamaran_budget) : '');
   const [targetBudget, setTargetBudget] = useState(settings?.target_budget ? String(settings.target_budget) : '');
   const [linkedGoalId, setLinkedGoalId] = useState(settings?.linked_goal_id ? String(settings.linked_goal_id) : '');
   const [cateringCost, setCateringCost] = useState(settings?.catering_cost_per_pax ? String(settings.catering_cost_per_pax) : '');
@@ -1470,6 +1553,7 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
         title: title.trim() || 'Our Wedding',
         wedding_date: weddingDate || null,
         engagement_date: engagementDate || null,
+        lamaran_budget: parseInt(lamaranBudget || '0', 10) || 0,
         target_budget: parseInt(targetBudget || '0', 10) || 0,
         linked_goal_id: linkedGoalId ? Number(linkedGoalId) : null,
         catering_cost_per_pax: parseInt(cateringCost || '0', 10) || 0
@@ -1484,10 +1568,10 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
-      <div className="w-full max-w-md app-card rounded-b-none sm:rounded-3xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-          <h3 className="font-bold text-base text-zinc-100">Wedding Plan Settings</h3>
+          <h3 className="font-bold text-base text-zinc-100">Lamaran & Wedding Settings</h3>
           <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 text-xs">
             ✕
           </button>
@@ -1501,25 +1585,38 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">Lamaran / Engagement Date</label>
+              <input type="date" value={engagementDate} onChange={(e) => setEngagementDate(e.target.value)} className="input-field text-xs" />
+            </div>
+            <div>
               <label className="text-xs font-medium text-zinc-400 block mb-1">Target Wedding Date</label>
               <input type="date" value={weddingDate} onChange={(e) => setWeddingDate(e.target.value)} className="input-field text-xs" />
             </div>
-            <div>
-              <label className="text-xs font-medium text-zinc-400 block mb-1">Engagement / Lamaran Date</label>
-              <input type="date" value={engagementDate} onChange={(e) => setEngagementDate(e.target.value)} className="input-field text-xs" />
-            </div>
           </div>
 
-          <div>
-            <label className="text-xs font-medium text-zinc-400 block mb-1">Target Wedding Budget (IDR)</label>
-            <input
-              type="number"
-              value={targetBudget}
-              onChange={(e) => setTargetBudget(e.target.value)}
-              placeholder="e.g. 150000000"
-              className="input-field text-sm"
-              min="0"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">Lamaran Budget (IDR)</label>
+              <input
+                type="number"
+                value={lamaranBudget}
+                onChange={(e) => setLamaranBudget(e.target.value)}
+                placeholder="e.g. 25000000"
+                className="input-field text-sm"
+                min="0"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-zinc-400 block mb-1">Wedding Budget (IDR)</label>
+              <input
+                type="number"
+                value={targetBudget}
+                onChange={(e) => setTargetBudget(e.target.value)}
+                placeholder="e.g. 150000000"
+                className="input-field text-sm"
+                min="0"
+              />
+            </div>
           </div>
 
           <div>
