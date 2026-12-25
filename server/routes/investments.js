@@ -471,9 +471,9 @@ Respond in JSON ONLY with this exact schema:
         const rawText = await callGemini(
           {
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.5 }
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.5, maxOutputTokens: 1024 }
           },
-          10000
+          25000
         );
         if (rawText) {
           const parsed = JSON.parse(rawText);
@@ -514,8 +514,18 @@ Respond in JSON ONLY with this exact schema:
   }
 });
 
-// Shared Gemini caller: prefers GEMINI_MODEL env or gemini-3.8-flash, with automatic fallback if a model is unavailable
-async function callGemini(payload, timeoutMs = 15000) {
+// Prefer IPv4 first so cPanel hosts with blackholed IPv6 don't stall outbound Gemini HTTPS calls
+try {
+  const dns = require('dns');
+  if (typeof dns.setDefaultResultOrder === 'function') {
+    dns.setDefaultResultOrder('ipv4first');
+  }
+} catch {
+  // ignore if unavailable
+}
+
+// Shared Gemini caller: prefers GEMINI_MODEL env or gemini-3.8-flash, disables heavy thinking latency, and falls back cleanly
+async function callGemini(payload, timeoutMs = 30000) {
   const models = Array.from(
     new Set(
       [
@@ -527,8 +537,7 @@ async function callGemini(payload, timeoutMs = 15000) {
     )
   );
 
-  let lastErr = new Error('No Gemini models available');
-  for (const model of models) {
+  const runOnce = async (model, bodyPayload) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -540,29 +549,64 @@ async function callGemini(payload, timeoutMs = 15000) {
           'x-goog-api-key': process.env.GEMINI_API_KEY
         },
         signal: controller.signal,
-        body: JSON.stringify(payload)
+        body: JSON.stringify(bodyPayload)
       });
 
       const gData = await gRes.json().catch(() => ({}));
       if (gRes.ok) {
-        const text = gData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) return text;
-        throw new Error('Empty response from Gemini');
+        const parts = gData?.candidates?.[0]?.content?.parts || [];
+        const text = parts
+          .filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('')
+          .trim();
+        if (text) return { ok: true, text };
+        return { ok: false, status: 502, msg: 'Empty response from Gemini' };
       }
 
       const msg = gData?.error?.message || `Gemini HTTP ${gRes.status}`;
-      lastErr = new Error(msg);
-      const isModelUnavailable =
-        gRes.status === 404 ||
-        /no longer available|not found|not supported|deprecated/i.test(msg);
-      if (isModelUnavailable) {
-        console.warn(`[Gemini] Model ${model} unavailable (${msg}), trying next fallback...`);
-        continue;
-      }
-      throw lastErr;
+      return { ok: false, status: gRes.status, msg };
+    } catch (err) {
+      const isAbort = err?.name === 'AbortError' || /aborted/i.test(err?.message || '');
+      return {
+        ok: false,
+        status: isAbort ? 408 : 500,
+        msg: isAbort ? `Timeout (${Math.round(timeoutMs / 1000)}s) on ${model}` : err.message
+      };
     } finally {
       clearTimeout(timer);
     }
+  };
+
+  let lastErr = new Error('No Gemini models available');
+  for (const model of models) {
+    // Pass thinkingBudget: 0 for fast interactive replies; if the model rejects thinkingConfig, retry once without it
+    const fastPayload = {
+      ...payload,
+      generationConfig: {
+        ...(payload.generationConfig || {}),
+        thinkingConfig: { thinkingBudget: 0 }
+      }
+    };
+
+    let result = await runOnce(model, fastPayload);
+    if (!result.ok && result.status === 400 && /thinking/i.test(result.msg)) {
+      result = await runOnce(model, payload);
+    }
+
+    if (result.ok) return result.text;
+
+    lastErr = new Error(result.msg);
+    const shouldTryNext =
+      result.status === 404 ||
+      result.status === 408 ||
+      result.status === 503 ||
+      /no longer available|not found|not supported|deprecated|timeout|overloaded/i.test(result.msg);
+    if (shouldTryNext) {
+      console.warn(`[Gemini] Model ${model} failed (${result.msg}), trying next fallback...`);
+      continue;
+    }
+    throw lastErr;
   }
   throw lastErr;
 }
@@ -681,9 +725,9 @@ LIVE COUPLE DATA (${currentMonth}):
         {
           systemInstruction: { parts: [{ text: systemContext }] },
           contents,
-          generationConfig: { temperature: 0.65, maxOutputTokens: 700 }
+          generationConfig: { temperature: 0.65, maxOutputTokens: 1200 }
         },
-        15000
+        30000
       );
 
       return res.json({ aiPowered: true, reply });
