@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import useSWR from 'swr';
-import { apiGet, apiPost, apiPut, apiDelete, apiFetch } from '../hooks/useApi';
+import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
+import { useUi } from '../components/UiProvider';
 
 const formatRp = (amount) => `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
 
@@ -14,6 +15,7 @@ const STAGE_LABELS = {
 
 const TASK_CATEGORIES = ['Admin/KUA', 'Vendor', 'Family', 'Seserahan', 'Attire', 'Invitation', 'Other'];
 const VENDOR_CATEGORIES = ['Venue', 'Catering', 'MUA', 'Photo/Video', 'Decoration', 'Attire', 'Mahar/Seserahan', 'Ring', 'Entertainment', 'Other'];
+const NOTE_CATEGORIES = ['Finance', 'Living', 'Family', 'Future', 'Ceremony', 'General'];
 const VENDOR_STATUS_LABELS = {
   shortlist: { label: 'Shortlist', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' },
   booked: { label: 'Booked', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
@@ -35,27 +37,18 @@ const INVITE_STATUS_LABELS = {
   declined: { label: 'Declined', cls: 'bg-rose-500/15 text-rose-300' }
 };
 
-async function apiPatch(url, body = {}) {
-  const res = await apiFetch(url, {
-    method: 'PATCH',
-    body: JSON.stringify(body)
-  });
-  const data = await res.json().catch(() => ({ error: 'Request failed' }));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
-}
-
 export default function WeddingPage() {
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'checklist' | 'vendors' | 'guests'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'checklist' | 'vendors' | 'guests' | 'notes'
   const [showSettings, setShowSettings] = useState(false);
 
   const { data: overview, mutate: mutateOverview, isLoading: overviewLoading } = useSWR('/api/wedding/overview', apiGet);
   const { data: tasksData, mutate: mutateTasks } = useSWR('/api/wedding/tasks', apiGet);
   const { data: vendorsData, mutate: mutateVendors } = useSWR('/api/wedding/vendors', apiGet);
   const { data: guestsData, mutate: mutateGuests } = useSWR('/api/wedding/guests', apiGet);
+  const { data: notesData, mutate: mutateNotes } = useSWR('/api/wedding/notes', apiGet);
 
   const refreshAll = async () => {
-    await Promise.all([mutateOverview(), mutateTasks(), mutateVendors(), mutateGuests()]);
+    await Promise.all([mutateOverview(), mutateTasks(), mutateVendors(), mutateGuests(), mutateNotes()]);
   };
 
   if (overviewLoading && !overview) {
@@ -76,7 +69,7 @@ export default function WeddingPage() {
             <span>{overview?.settings?.title || 'Our Wedding'}</span>
             <span className="text-lg">💍</span>
           </h1>
-          <p className="text-xs text-zinc-500">Road to marriage — savings, checklist, vendors & guests</p>
+          <p className="text-xs text-zinc-500">Road to marriage — savings, checklist, vendors, guests & notes</p>
         </div>
 
         <button
@@ -89,12 +82,13 @@ export default function WeddingPage() {
       </div>
 
       {/* Segmented Tabs */}
-      <div className="grid grid-cols-4 bg-[#131316] p-1 rounded-2xl border border-white/[0.08] gap-1">
+      <div className="grid grid-cols-5 bg-[#131316] p-1 rounded-2xl border border-white/[0.08] gap-1">
         {[
           { id: 'overview', label: 'Overview' },
           { id: 'checklist', label: 'Checklist' },
           { id: 'vendors', label: 'Vendors' },
-          { id: 'guests', label: 'Guests' }
+          { id: 'guests', label: 'Guests' },
+          { id: 'notes', label: 'Notes' }
         ].map(tab => {
           const active = activeTab === tab.id;
           return (
@@ -102,7 +96,7 @@ export default function WeddingPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`py-2 px-1 rounded-xl text-xs font-medium transition-all ${
+              className={`py-2 px-1 rounded-xl text-[11px] sm:text-xs font-medium transition-all truncate ${
                 active ? 'text-[#09090b] font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
               }`}
               style={active ? { background: 'var(--color-accent)' } : undefined}
@@ -142,6 +136,13 @@ export default function WeddingPage() {
           guests={guestsData?.guests || []}
           cateringCostPerPax={overview?.guestsSummary?.cateringCostPerPax || 0}
           onOpenSettings={() => setShowSettings(true)}
+          onRefresh={refreshAll}
+        />
+      )}
+
+      {activeTab === 'notes' && (
+        <NotesTab
+          notes={notesData?.notes || []}
           onRefresh={refreshAll}
         />
       )}
@@ -385,9 +386,11 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
 
 /* ─────────────────────────── CHECKLIST TAB ─────────────────────────── */
 function ChecklistTab({ tasks, users, onRefresh }) {
+  const { toast, confirm } = useUi();
   const [stageFilter, setStageFilter] = useState('all');
   const [showAdd, setShowAdd] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [editingTask, setEditingTask] = useState(null);
   const [form, setForm] = useState({
     title: '', stage: '6-3m', category: 'Vendor', assigned_to: 'together', due_date: '', notes: ''
   });
@@ -398,9 +401,10 @@ function ChecklistTab({ tasks, users, onRefresh }) {
     setSeeding(true);
     try {
       await apiPost('/api/wedding/tasks/seed-defaults', {});
+      toast.success('Loaded 15 starter wedding tasks!');
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     } finally {
       setSeeding(false);
     }
@@ -413,9 +417,30 @@ function ChecklistTab({ tasks, users, onRefresh }) {
       await apiPost('/api/wedding/tasks', form);
       setForm({ title: '', stage: '6-3m', category: 'Vendor', assigned_to: 'together', due_date: '', notes: '' });
       setShowAdd(false);
+      toast.success('Task added');
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
+    }
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editingTask?.title?.trim()) return;
+    try {
+      await apiPut(`/api/wedding/tasks/${editingTask.id}`, {
+        title: editingTask.title.trim(),
+        stage: editingTask.stage,
+        category: editingTask.category,
+        assigned_to: editingTask.assigned_to,
+        due_date: editingTask.due_date || null,
+        notes: editingTask.notes || null
+      });
+      setEditingTask(null);
+      toast.success('Task updated');
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
     }
   };
 
@@ -424,17 +449,24 @@ function ChecklistTab({ tasks, users, onRefresh }) {
       await apiPatch(`/api/wedding/tasks/${id}/toggle`);
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('Delete this checklist task?')) return;
+    const ok = await confirm({
+      title: 'Delete this checklist task?',
+      message: 'This task will be removed from your wedding checklist.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/wedding/tasks/${id}`);
+      toast.success('Task deleted');
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
@@ -526,6 +558,9 @@ function ChecklistTab({ tasks, users, onRefresh }) {
                 <p className={`text-sm font-medium ${task.is_completed ? 'line-through text-zinc-500' : 'text-zinc-100'}`}>
                   {task.title}
                 </p>
+                {task.notes && (
+                  <p className="text-xs text-zinc-400 mt-0.5">{task.notes}</p>
+                )}
                 <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px]">
                   <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-400">{STAGE_LABELS[task.stage]}</span>
                   <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-400">{task.category}</span>
@@ -536,19 +571,87 @@ function ChecklistTab({ tasks, users, onRefresh }) {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleDelete(task.id)}
-                className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors text-xs"
-                aria-label="Delete task"
-              >
-                ✕
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEditingTask({ ...task, due_date: task.due_date || '', notes: task.notes || '' })}
+                  className="p-2 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10 transition-colors text-xs"
+                  aria-label="Edit task"
+                  title="Edit task"
+                >
+                  ✎
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(task.id)}
+                  className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors text-xs"
+                  aria-label="Delete task"
+                  title="Delete task"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
           ))}
           {filtered.length === 0 && (
             <p className="p-6 text-center text-xs text-zinc-500">No tasks in this stage yet.</p>
           )}
+        </div>
+      )}
+
+      {/* Edit Task Modal */}
+      {editingTask && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+          onClick={() => setEditingTask(null)}
+        >
+          <div
+            className="w-full max-w-md app-card rounded-b-none sm:rounded-3xl p-5 space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
+              <h3 className="font-bold text-sm text-zinc-100">Edit Checklist Task</h3>
+              <button type="button" onClick={() => setEditingTask(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="space-y-3">
+              <input
+                type="text"
+                value={editingTask.title}
+                onChange={(e) => setEditingTask({ ...editingTask, title: e.target.value })}
+                className="input-field text-sm"
+                required
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <select value={editingTask.stage} onChange={(e) => setEditingTask({ ...editingTask, stage: e.target.value })} className="input-field text-xs">
+                  {Object.entries(STAGE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+                <select value={editingTask.category} onChange={(e) => setEditingTask({ ...editingTask, category: e.target.value })} className="input-field text-xs">
+                  {TASK_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <select value={editingTask.assigned_to} onChange={(e) => setEditingTask({ ...editingTask, assigned_to: e.target.value })} className="input-field text-xs">
+                  <option value="together">Together</option>
+                  {users.map(u => <option key={u.id} value={u.username}>{u.display_name || u.username}</option>)}
+                </select>
+                <input
+                  type="date"
+                  value={editingTask.due_date}
+                  onChange={(e) => setEditingTask({ ...editingTask, due_date: e.target.value })}
+                  className="input-field text-xs"
+                />
+              </div>
+              <textarea
+                value={editingTask.notes}
+                onChange={(e) => setEditingTask({ ...editingTask, notes: e.target.value })}
+                placeholder="Notes (optional)"
+                rows={2}
+                className="input-field text-xs resize-none"
+              />
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setEditingTask(null)} className="btn-secondary flex-1 text-xs">Cancel</button>
+                <button type="submit" className="btn-primary flex-1 text-xs">Save Changes</button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>
@@ -557,9 +660,12 @@ function ChecklistTab({ tasks, users, onRefresh }) {
 
 /* ─────────────────────────── VENDORS TAB ─────────────────────────── */
 function VendorsTab({ vendors, targetBudget, onRefresh }) {
+  const { toast, confirm } = useUi();
   const [showAdd, setShowAdd] = useState(false);
+  const [editingVendor, setEditingVendor] = useState(null);
   const [payingVendorId, setPayingVendorId] = useState(null);
   const [payAmount, setPayAmount] = useState('');
+  const [syncToFinance, setSyncToFinance] = useState(true);
   const [form, setForm] = useState({
     name: '', category: 'Venue', status: 'shortlist', total_price: '', paid_amount: '', due_date: '', contact_info: '', link: '', notes: ''
   });
@@ -581,9 +687,33 @@ function VendorsTab({ vendors, targetBudget, onRefresh }) {
       });
       setForm({ name: '', category: 'Venue', status: 'shortlist', total_price: '', paid_amount: '', due_date: '', contact_info: '', link: '', notes: '' });
       setShowAdd(false);
+      toast.success('Vendor added');
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
+    }
+  };
+
+  const handleSaveVendorEdit = async (e) => {
+    e.preventDefault();
+    if (!editingVendor?.name?.trim()) return;
+    try {
+      await apiPut(`/api/wedding/vendors/${editingVendor.id}`, {
+        name: editingVendor.name.trim(),
+        category: editingVendor.category,
+        status: editingVendor.status,
+        total_price: parseInt(editingVendor.total_price || '0', 10) || 0,
+        paid_amount: parseInt(editingVendor.paid_amount || '0', 10) || 0,
+        due_date: editingVendor.due_date || null,
+        contact_info: editingVendor.contact_info || null,
+        link: editingVendor.link || null,
+        notes: editingVendor.notes || null
+      });
+      setEditingVendor(null);
+      toast.success('Vendor updated');
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
     }
   };
 
@@ -592,22 +722,37 @@ function VendorsTab({ vendors, targetBudget, onRefresh }) {
     const amt = parseInt(payAmount, 10);
     if (!amt || amt <= 0) return;
     try {
-      await apiPost(`/api/wedding/vendors/${vendorId}/pay`, { amount: amt });
+      const res = await apiPost(`/api/wedding/vendors/${vendorId}/pay`, {
+        amount: amt,
+        sync_to_finance: syncToFinance
+      });
       setPayingVendorId(null);
       setPayAmount('');
+      toast.success(
+        res.syncedFinanceEntry
+          ? 'Payment recorded & synced to Shared Finance!'
+          : 'Vendor payment recorded!'
+      );
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('Remove this vendor?')) return;
+    const ok = await confirm({
+      title: 'Remove this vendor?',
+      message: 'This vendor and its payment record will be deleted.',
+      confirmText: 'Remove',
+      danger: true
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/wedding/vendors/${id}`);
+      toast.success('Vendor removed');
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
@@ -725,15 +870,38 @@ function VendorsTab({ vendors, targetBudget, onRefresh }) {
                     <p className="text-xs text-zinc-500 mt-0.5">
                       {v.category}{v.contact_info ? ` · ${v.contact_info}` : ''}{v.due_date ? ` · Due ${v.due_date}` : ''}
                     </p>
+                    {v.notes && <p className="text-xs text-zinc-400 mt-1">{v.notes}</p>}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(v.id)}
-                    className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 text-xs"
-                    aria-label="Delete vendor"
-                  >
-                    ✕
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingVendor({
+                          ...v,
+                          total_price: String(v.total_price || ''),
+                          paid_amount: String(v.paid_amount || ''),
+                          due_date: v.due_date || '',
+                          contact_info: v.contact_info || '',
+                          link: v.link || '',
+                          notes: v.notes || ''
+                        })
+                      }
+                      className="p-2 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10 text-xs"
+                      aria-label="Edit vendor"
+                      title="Edit vendor"
+                    >
+                      ✎
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(v.id)}
+                      className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 text-xs"
+                      aria-label="Delete vendor"
+                      title="Delete vendor"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
 
                 {total > 0 && (
@@ -773,22 +941,116 @@ function VendorsTab({ vendors, targetBudget, onRefresh }) {
                 </div>
 
                 {payingVendorId === v.id && (
-                  <form onSubmit={(e) => handleRecordPayment(e, v.id)} className="flex gap-2 pt-2 border-t border-white/[0.07]">
-                    <input
-                      type="number"
-                      value={payAmount}
-                      onChange={(e) => setPayAmount(e.target.value)}
-                      placeholder="Amount (IDR)"
-                      className="input-field text-xs py-2 flex-1"
-                      min="1"
-                      required
-                    />
-                    <button type="submit" className="btn-primary text-xs py-2 px-4 shrink-0">Save</button>
+                  <form onSubmit={(e) => handleRecordPayment(e, v.id)} className="space-y-2.5 pt-2 border-t border-white/[0.07]">
+                    <div className="flex gap-2">
+                      <input
+                        type="number"
+                        value={payAmount}
+                        onChange={(e) => setPayAmount(e.target.value)}
+                        placeholder="Amount (IDR)"
+                        className="input-field text-xs py-2 flex-1"
+                        min="1"
+                        required
+                      />
+                      <button type="submit" className="btn-primary text-xs py-2 px-4 shrink-0">Save</button>
+                    </div>
+                    <label className="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={syncToFinance}
+                        onChange={(e) => setSyncToFinance(e.target.checked)}
+                        className="rounded"
+                        style={{ accentColor: 'var(--color-accent)' }}
+                      />
+                      Also record as Shared Expense in Finance
+                    </label>
                   </form>
                 )}
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Edit Vendor Modal */}
+      {editingVendor && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+          onClick={() => setEditingVendor(null)}
+        >
+          <div
+            className="w-full max-w-md app-card rounded-b-none sm:rounded-3xl p-5 space-y-3.5 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
+              <h3 className="font-bold text-sm text-zinc-100">Edit Vendor</h3>
+              <button type="button" onClick={() => setEditingVendor(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
+            </div>
+            <form onSubmit={handleSaveVendorEdit} className="space-y-3">
+              <input
+                type="text"
+                value={editingVendor.name}
+                onChange={(e) => setEditingVendor({ ...editingVendor, name: e.target.value })}
+                className="input-field text-sm"
+                required
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <select value={editingVendor.category} onChange={(e) => setEditingVendor({ ...editingVendor, category: e.target.value })} className="input-field text-xs">
+                  {VENDOR_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <select value={editingVendor.status} onChange={(e) => setEditingVendor({ ...editingVendor, status: e.target.value })} className="input-field text-xs">
+                  {Object.entries(VENDOR_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                </select>
+                <input
+                  type="number"
+                  value={editingVendor.total_price}
+                  onChange={(e) => setEditingVendor({ ...editingVendor, total_price: e.target.value })}
+                  placeholder="Total price (IDR)"
+                  className="input-field text-xs"
+                  min="0"
+                />
+                <input
+                  type="number"
+                  value={editingVendor.paid_amount}
+                  onChange={(e) => setEditingVendor({ ...editingVendor, paid_amount: e.target.value })}
+                  placeholder="Paid amount (IDR)"
+                  className="input-field text-xs"
+                  min="0"
+                />
+                <input
+                  type="date"
+                  value={editingVendor.due_date}
+                  onChange={(e) => setEditingVendor({ ...editingVendor, due_date: e.target.value })}
+                  className="input-field text-xs"
+                />
+                <input
+                  type="text"
+                  value={editingVendor.contact_info}
+                  onChange={(e) => setEditingVendor({ ...editingVendor, contact_info: e.target.value })}
+                  placeholder="Contact"
+                  className="input-field text-xs"
+                />
+              </div>
+              <input
+                type="url"
+                value={editingVendor.link}
+                onChange={(e) => setEditingVendor({ ...editingVendor, link: e.target.value })}
+                placeholder="Website / Instagram URL"
+                className="input-field text-xs"
+              />
+              <textarea
+                value={editingVendor.notes}
+                onChange={(e) => setEditingVendor({ ...editingVendor, notes: e.target.value })}
+                placeholder="Notes (optional)"
+                rows={2}
+                className="input-field text-xs resize-none"
+              />
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setEditingVendor(null)} className="btn-secondary flex-1 text-xs">Cancel</button>
+                <button type="submit" className="btn-primary flex-1 text-xs">Save Changes</button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>
@@ -797,6 +1059,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh }) {
 
 /* ─────────────────────────── GUESTS TAB ─────────────────────────── */
 function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
+  const { toast, confirm } = useUi();
   const [sideFilter, setSideFilter] = useState('all');
   const [name, setName] = useState('');
   const [side, setSide] = useState('mutual');
@@ -816,9 +1079,10 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
       await apiPost('/api/wedding/guests', { name: name.trim(), side, pax: Number(pax) || 1 });
       setName('');
       setPax(2);
+      toast.success('Guest added');
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
@@ -829,16 +1093,24 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
       await apiPut(`/api/wedding/guests/${guest.id}`, { invitation_status: next });
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
   const handleDelete = async (id) => {
+    const ok = await confirm({
+      title: 'Remove guest?',
+      message: 'This guest will be removed from your invitation list.',
+      confirmText: 'Remove',
+      danger: true
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/wedding/guests/${id}`);
+      toast.success('Guest removed');
       await onRefresh();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
@@ -940,8 +1212,228 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
   );
 }
 
+/* ─────────────────────────── PRE-MARRIAGE NOTES TAB ─────────────────────────── */
+function NotesTab({ notes, onRefresh }) {
+  const { toast, confirm } = useUi();
+  const [showAdd, setShowAdd] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [editingNote, setEditingNote] = useState(null);
+  const [form, setForm] = useState({ topic: '', category: 'General', content: '' });
+
+  const handleSeed = async () => {
+    setSeeding(true);
+    try {
+      await apiPost('/api/wedding/notes/seed-defaults', {});
+      toast.success('Loaded 5 pre-marriage discussion topics!');
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    if (!form.topic.trim()) return;
+    try {
+      await apiPost('/api/wedding/notes', {
+        topic: form.topic.trim(),
+        category: form.category,
+        content: form.content.trim()
+      });
+      setForm({ topic: '', category: 'General', content: '' });
+      setShowAdd(false);
+      toast.success('Discussion note saved');
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editingNote?.topic?.trim()) return;
+    try {
+      await apiPut(`/api/wedding/notes/${editingNote.id}`, {
+        topic: editingNote.topic.trim(),
+        category: editingNote.category,
+        content: editingNote.content
+      });
+      setEditingNote(null);
+      toast.success('Note updated');
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    const ok = await confirm({
+      title: 'Delete discussion note?',
+      message: 'This pre-marriage note will be permanently removed.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await apiDelete(`/api/wedding/notes/${id}`);
+      toast.success('Note deleted');
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-bold text-zinc-100">Pre-Marriage Alignment Notes</h3>
+          <p className="text-[11px] text-zinc-500">Write down agreements & plans before the big day</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAdd((v) => !v)}
+          className="btn-primary text-xs py-2 px-3.5 shrink-0"
+        >
+          {showAdd ? 'Close' : '+ New Topic'}
+        </button>
+      </div>
+
+      {showAdd && (
+        <form onSubmit={handleAdd} className="app-card p-4 space-y-3 animate-fade-in">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="text"
+              value={form.topic}
+              onChange={(e) => setForm({ ...form, topic: e.target.value })}
+              placeholder="Topic (e.g. Tempat Tinggal Setelah Menikah)"
+              className="input-field text-sm sm:col-span-2"
+              required
+            />
+            <select
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className="input-field text-xs"
+            >
+              {NOTE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <textarea
+            value={form.content}
+            onChange={(e) => setForm({ ...form, content: e.target.value })}
+            placeholder="Write what you both agreed on or want to discuss..."
+            rows={4}
+            className="input-field text-xs resize-none"
+          />
+          <button type="submit" className="btn-primary w-full text-xs">Save Note</button>
+        </form>
+      )}
+
+      {notes.length === 0 ? (
+        <div className="app-card p-8 text-center space-y-3">
+          <div className="text-3xl">💭</div>
+          <h3 className="font-bold text-zinc-100">Start your pre-marriage conversations</h3>
+          <p className="text-xs text-zinc-400 max-w-sm mx-auto">
+            Keep track of important agreements together — finances, living arrangements, family expectations, career, and ceremony vision.
+          </p>
+          <button type="button" onClick={handleSeed} disabled={seeding} className="btn-primary text-xs">
+            {seeding ? 'Loading...' : '✨ Load 5 Starter Topics'}
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {notes.map((n) => (
+            <div key={n.id} className="app-card p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-bold text-sm text-zinc-100">{n.topic}</h4>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-300 font-medium">
+                      {n.category || 'General'}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setEditingNote({ ...n, content: n.content || '' })}
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10 text-xs"
+                    title="Edit note"
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(n.id)}
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 text-xs"
+                    title="Delete note"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              {n.content ? (
+                <p className="text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed">{n.content}</p>
+              ) : (
+                <p className="text-xs text-zinc-500 italic">No notes written yet — tap edit to add your thoughts together.</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {editingNote && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+          onClick={() => setEditingNote(null)}
+        >
+          <div
+            className="w-full max-w-md app-card rounded-b-none sm:rounded-3xl p-5 space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
+              <h3 className="font-bold text-sm text-zinc-100">Edit Discussion Note</h3>
+              <button type="button" onClick={() => setEditingNote(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="space-y-3">
+              <input
+                type="text"
+                value={editingNote.topic}
+                onChange={(e) => setEditingNote({ ...editingNote, topic: e.target.value })}
+                className="input-field text-sm"
+                required
+              />
+              <select
+                value={editingNote.category}
+                onChange={(e) => setEditingNote({ ...editingNote, category: e.target.value })}
+                className="input-field text-xs"
+              >
+                {NOTE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <textarea
+                value={editingNote.content}
+                onChange={(e) => setEditingNote({ ...editingNote, content: e.target.value })}
+                rows={5}
+                placeholder="Write your notes and agreements..."
+                className="input-field text-xs resize-none"
+              />
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setEditingNote(null)} className="btn-secondary flex-1 text-xs">Cancel</button>
+                <button type="submit" className="btn-primary flex-1 text-xs">Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ─────────────────────────── SETTINGS MODAL ─────────────────────────── */
 function SettingsModal({ settings, goals, onClose, onSaved }) {
+  const { toast } = useUi();
   const [title, setTitle] = useState(settings?.title || 'Our Wedding');
   const [weddingDate, setWeddingDate] = useState(settings?.wedding_date || '');
   const [engagementDate, setEngagementDate] = useState(settings?.engagement_date || '');
@@ -962,9 +1454,10 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
         linked_goal_id: linkedGoalId ? Number(linkedGoalId) : null,
         catering_cost_per_pax: parseInt(cateringCost || '0', 10) || 0
       });
+      toast.success('Wedding settings saved');
       await onSaved();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     } finally {
       setSaving(false);
     }

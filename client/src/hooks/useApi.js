@@ -96,6 +96,20 @@ export async function apiPut(url, body) {
   return data;
 }
 
+export async function apiPatch(url, body = {}) {
+  const isFormData = body instanceof FormData;
+  const res = await apiFetch(url, {
+    method: 'PATCH',
+    body: isFormData ? body : JSON.stringify(body)
+  });
+
+  const data = await res.json().catch(() => ({ error: 'Request failed' }));
+  if (!res.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
 export async function apiDelete(url) {
   const res = await apiFetch(url, { method: 'DELETE' });
   const data = await res.json().catch(() => ({ error: 'Request failed' }));

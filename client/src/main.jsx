@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { ThemeProvider } from './hooks/useTheme';
+import { UiProvider } from './components/UiProvider';
 import Layout from './components/Layout';
 import './index.css';
 
@@ -105,7 +106,9 @@ createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <AuthProvider>
         <ThemeProvider>
-          <App />
+          <UiProvider>
+            <App />
+          </UiProvider>
         </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>

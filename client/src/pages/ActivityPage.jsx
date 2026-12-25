@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
-import { apiGet } from '../hooks/useApi';
+import { apiGet, apiDelete } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
 import { getMediaUrl } from '../utils/media';
+import { useUi } from '../components/UiProvider';
 
 const ACTION_LABELS = {
   POST_CREATED: { emoji: '📝', label: 'Post Created' },
@@ -10,6 +11,7 @@ const ACTION_LABELS = {
   FINANCE_ENTRY_ADDED: { emoji: '💰', label: 'Finance Entry Added' },
   FINANCE_ENTRY_EDITED: { emoji: '✏️', label: 'Finance Entry Edited' },
   FINANCE_ENTRY_DELETED: { emoji: '❌', label: 'Finance Entry Deleted' },
+  FINANCE_SETTLED: { emoji: '🤝', label: 'Couple Balance Settled' },
   WEDDING_TASK_COMPLETED: { emoji: '💍', label: 'Wedding Task Done' },
   WEDDING_VENDOR_UPDATED: { emoji: '🏛️', label: 'Wedding Vendor Updated' },
   WEDDING_SETTINGS_UPDATED: { emoji: '📅', label: 'Wedding Plan Updated' },
@@ -22,6 +24,7 @@ const ACTION_LABELS = {
 
 export default function ActivityPage() {
   const { user } = useAuth();
+  const { toast, confirm } = useUi();
   const [logs, setLogs] = useState([]);
   const [users, setUsers] = useState([]);
   const [actionTypes, setActionTypes] = useState([]);
@@ -85,13 +88,19 @@ export default function ActivityPage() {
   };
 
   const handleDeleteLog = async (id) => {
-    if (!confirm('Delete this activity log?')) return;
+    const ok = await confirm({
+      title: 'Delete activity log?',
+      message: 'This entry will be permanently removed from the timeline.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
     try {
-      const { apiDelete } = await import('../hooks/useApi');
       await apiDelete(`/api/activity/${id}`);
       setLogs(prev => prev.filter(l => l.id !== id));
+      toast.success('Activity log deleted');
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message || 'Failed to delete log');
     }
   };
 
@@ -177,7 +186,7 @@ export default function ActivityPage() {
       {/* Timeline */}
       {loading ? (
         <div className="flex justify-center py-12">
-          <div className="spinner !w-8 !h-8 !border-t-[#FFFC00]" />
+          <div className="spinner !w-8 !h-8" />
         </div>
       ) : logs.length === 0 ? (
         <div className="bg-[#1A1A1A] rounded-[2rem] p-8 text-center border border-white/5">

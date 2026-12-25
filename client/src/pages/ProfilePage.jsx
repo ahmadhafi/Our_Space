@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { Bookmark, Grid3X3 } from 'lucide-react';
 import { apiGet, apiPut } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { compressImage } from '../hooks/useImageCompress';
 import { getMediaUrl } from '../utils/media';
+import { useUi } from '../components/UiProvider';
 import ThemePicker from '../components/ThemePicker';
 import PostCard from '../components/PostCard';
 import IosInstallPrompt from '../components/IosInstallPrompt';
@@ -12,10 +14,17 @@ import IosInstallPrompt from '../components/IosInstallPrompt';
 export default function ProfilePage() {
   const { username: routeUsername } = useParams();
   const { user, updateUser, logout } = useAuth();
+  const { toast, confirm, openLightbox } = useUi();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
-    if (window.confirm('Are you sure you want to log out?')) {
+    const ok = await confirm({
+      title: 'Log out of OurSpace?',
+      message: 'You can sign back in anytime.',
+      confirmText: 'Log Out',
+      danger: true
+    });
+    if (ok) {
       await logout();
       navigate('/login');
     }
@@ -61,6 +70,7 @@ export default function ProfilePage() {
   const [pushStatusMsg, setPushStatusMsg] = useState('');
   const [showIosModal, setShowIosModal] = useState(false);
 
+  const [postsTab, setPostsTab] = useState('posts'); // 'posts' | 'saved'
   const [posts, setPosts] = useState([]);
   const [postsLoading, setPostsLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -72,6 +82,7 @@ export default function ProfilePage() {
     if (!targetUsername) return;
     setLoading(true);
     setEditing(false);
+    setPostsTab('posts');
     apiGet(`/api/profile/${targetUsername}`)
       .then(data => {
         setProfile(data.profile);
@@ -84,18 +95,23 @@ export default function ProfilePage() {
       })
       .catch(err => console.error(err))
       .finally(() => setLoading(false));
+  }, [targetUsername]);
 
-    // Fetch posts
+  useEffect(() => {
+    if (!targetUsername) return;
     setPostsLoading(true);
     setPage(1);
-    apiGet(`/api/posts?username=${targetUsername}&page=1`)
+    const url = postsTab === 'saved'
+      ? `/api/posts?bookmarked=true&page=1`
+      : `/api/posts?username=${targetUsername}&page=1`;
+    apiGet(url)
       .then(data => {
-        setPosts(data.posts);
-        setHasMore(data.pagination.hasMore);
+        setPosts(data.posts || []);
+        setHasMore(Boolean(data.pagination?.hasMore));
       })
       .catch(err => console.error(err))
       .finally(() => setPostsLoading(false));
-  }, [targetUsername]);
+  }, [targetUsername, postsTab]);
 
   const fileToBase64 = (file) => new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -155,12 +171,15 @@ export default function ProfilePage() {
   const handleLoadMore = async () => {
     const nextPage = page + 1;
     try {
-      const data = await apiGet(`/api/posts?username=${targetUsername}&page=${nextPage}`);
-      setPosts(prev => [...prev, ...data.posts]);
-      setHasMore(data.pagination.hasMore);
+      const url = postsTab === 'saved'
+        ? `/api/posts?bookmarked=true&page=${nextPage}`
+        : `/api/posts?username=${targetUsername}&page=${nextPage}`;
+      const data = await apiGet(url);
+      setPosts(prev => [...prev, ...(data.posts || [])]);
+      setHasMore(Boolean(data.pagination?.hasMore));
       setPage(nextPage);
     } catch (err) {
-      console.error(err);
+      toast.error('Failed to load more posts');
     }
   };
 
@@ -337,7 +356,7 @@ export default function ProfilePage() {
                 alt=""
                 className="w-24 h-24 rounded-full object-cover shadow-md border-4 cursor-pointer"
                 style={{ borderColor: 'var(--color-accent)' }}
-                onClick={() => window.open(avatarPreview || getMediaUrl(profile.avatar), '_blank')}
+                onClick={() => openLightbox(avatarPreview || getMediaUrl(profile.avatar))}
                 title="View profile picture"
               />
             ) : (
@@ -447,7 +466,8 @@ export default function ProfilePage() {
                     max="100"
                     value={editSplitRatio}
                     onChange={(e) => setEditSplitRatio(e.target.value)}
-                    className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-[#FFFC00]"
+                    className="w-full h-2 bg-zinc-700 rounded-lg appearance-none cursor-pointer"
+                    style={{ accentColor: 'var(--color-accent)' }}
                   />
                   <div className="flex justify-between text-[10px] text-gray-400 mt-1 font-bold">
                     <span>You pay {editSplitRatio}%</span>
@@ -665,18 +685,52 @@ export default function ProfilePage() {
       {/* Forced iOS Install Guidance Modal */}
       <IosInstallPrompt forceOpen={showIosModal} onCloseModal={() => setShowIosModal(false)} />
 
-      {/* User's Posts */}
+      {/* User's Posts / Saved Memories */}
       <div className="mt-8 space-y-4">
-        <h2 className="text-xl font-bold flex items-center gap-2 text-white px-2">
-          Posts by {profile.display_name || profile.username}
-        </h2>
+        <div className="flex items-center justify-between gap-3 px-1">
+          <h2 className="text-lg font-bold text-white">
+            {postsTab === 'saved' ? 'Saved Memories' : `Posts by ${profile.display_name || profile.username}`}
+          </h2>
+
+          {isOwner && (
+            <div className="inline-flex rounded-2xl bg-[#131316] p-1 border border-white/10">
+              <button
+                type="button"
+                onClick={() => setPostsTab('posts')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                  postsTab === 'posts'
+                    ? 'bg-white/15 text-white'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <Grid3X3 className="w-3.5 h-3.5" />
+                Posts
+              </button>
+              <button
+                type="button"
+                onClick={() => setPostsTab('saved')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                  postsTab === 'saved'
+                    ? 'bg-white/15 text-amber-300'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <Bookmark className="w-3.5 h-3.5" />
+                Saved
+              </button>
+            </div>
+          )}
+        </div>
+
         {postsLoading ? (
           <div className="flex justify-center py-10">
-            <div className="spinner !w-6 !h-6 !border-t-[#FFFC00]" />
+            <div className="spinner !w-6 !h-6" />
           </div>
         ) : posts.length === 0 ? (
-          <div className="bg-[#1A1A1A] rounded-[2rem] p-8 text-center text-gray-500 border border-white/5">
-            No posts yet.
+          <div className="bg-[#1A1A1A] rounded-[2rem] p-8 text-center text-zinc-500 border border-white/5">
+            {postsTab === 'saved'
+              ? 'No saved memories yet. Tap the bookmark icon on any post to save it here!'
+              : 'No posts yet.'}
           </div>
         ) : (
           <div className="space-y-4">
@@ -684,7 +738,13 @@ export default function ProfilePage() {
               <PostCard
                 key={post.id}
                 post={post}
-                onDelete={(id) => setPosts(posts.filter(p => p.id !== id))}
+                onDelete={(id) => setPosts(prev => prev.filter(p => p.id !== id))}
+                onUpdate={(updated) => setPosts(prev => prev.map(p => p.id === updated.id ? { ...p, ...updated } : p))}
+                onBookmarkToggle={(id, isBookmarked) => {
+                  if (postsTab === 'saved' && !isBookmarked) {
+                    setPosts(prev => prev.filter(p => p.id !== id));
+                  }
+                }}
               />
             ))}
             {hasMore && (
@@ -749,8 +809,8 @@ function PartnerLink({ currentUsername }) {
   return (
     <div className="app-card p-4 sm:p-5 space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <a
-          href={`/profile/${partner.username}`}
+        <Link
+          to={`/profile/${partner.username}`}
           className="flex items-center gap-3 hover:opacity-80 transition-opacity flex-1 min-w-0"
         >
           {partner.avatar ? (
@@ -764,7 +824,7 @@ function PartnerLink({ currentUsername }) {
             <p className="font-bold text-zinc-100 truncate">{partner.display_name || partner.username}</p>
             <p className="text-xs font-medium" style={{ color: 'var(--color-accent)' }}>View partner's profile →</p>
           </div>
-        </a>
+        </Link>
 
         <button
           type="button"

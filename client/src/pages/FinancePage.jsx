@@ -5,6 +5,7 @@ import FinanceForm from '../components/FinanceForm';
 import { getCategoryColor, getCategoryIcon } from '../components/CategoryPickerModal';
 import ReceiptScannerModal from '../components/ReceiptScannerModal';
 import { useAuth } from '../hooks/useAuth';
+import { useUi } from '../components/UiProvider';
 
 const EXPENSE_CATEGORIES = [
   'Food', 'Groceries', 'Restaurant', 'Cafe & Coffee',
@@ -17,6 +18,8 @@ const EXPENSE_CATEGORIES = [
   'Investment', 'Savings',
   'Other', 'Gifts & Donations'
 ];
+
+const INSTRUMENTS = ['Cash', 'Bank', 'Gold', 'Mutual Fund', 'Stocks', 'Crypto', 'Other'];
 
 const formatRp = (amount) => {
   return `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
@@ -35,6 +38,7 @@ const formatDateStr = (dateVal) => {
 
 export default function FinancePage() {
   const { user } = useAuth();
+  const { toast, confirm } = useUi();
   const [data, setData] = useState(null);
   const [view, setView] = useState('all'); // 'personal' | 'shared' | 'all'
   const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' | 'planning' | 'reports'
@@ -45,11 +49,27 @@ export default function FinancePage() {
   const [editingEntryId, setEditingEntryId] = useState(null);
   const [editEntryInput, setEditEntryInput] = useState({ amount: '', type: 'expense', category: 'Food', note: '', date: '' });
   
+  // Transaction Search & Filters
+  const [txSearch, setTxSearch] = useState('');
+  const [txTypeFilter, setTxTypeFilter] = useState('all'); // 'all' | 'expense' | 'income'
+  const [txPayerFilter, setTxPayerFilter] = useState('all');
+  const [settling, setSettling] = useState(false);
+
+  // Recurring Bills State
+  const [recurring, setRecurring] = useState([]);
+  const [showRecurringForm, setShowRecurringForm] = useState(false);
+  const [recurringInput, setRecurringInput] = useState({
+    title: '',
+    amount: '',
+    category: 'Bills',
+    due_day: '1',
+    split_type: 'shared'
+  });
+
   // Budgets & Goals State
-  const [editingBudgetId, setEditingBudgetId] = useState(null);
-  const [editBudgetInput, setEditBudgetInput] = useState({ category: '', amount: '' });
   const [editingGoalId, setEditingGoalId] = useState(null);
   const [editGoalInput, setEditGoalInput] = useState({ title: '', target_amount: '', deadline: '' });
+  const [expandedGoalHistoryId, setExpandedGoalHistoryId] = useState(null);
   const [budgetInput, setBudgetInput] = useState('');
   const [budgetCategory, setBudgetCategory] = useState('Food');
   const [showBudgetForm, setShowBudgetForm] = useState(false);
@@ -57,7 +77,7 @@ export default function FinancePage() {
   const [copyingBudget, setCopyingBudget] = useState(false);
   const [goals, setGoals] = useState([]);
   const [showGoalForm, setShowGoalForm] = useState(false);
-  const [goalInput, setGoalInput] = useState({ title: '', target_amount: '' });
+  const [goalInput, setGoalInput] = useState({ title: '', target_amount: '', deadline: '' });
   const [contributeGoalId, setContributeGoalId] = useState(null);
   const [contributeInput, setContributeInput] = useState({ amount: '', instrument: 'Cash' });
 
@@ -73,7 +93,7 @@ export default function FinancePage() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [financeRes, goalsRes, trendsRes] = await Promise.all([
+      const [financeRes, goalsRes, trendsRes, recurringRes] = await Promise.all([
         apiGet(`/api/finance?month=${month}&view=${view}`).catch(e => {
           console.error('finance error:', e);
           return null;
@@ -85,6 +105,10 @@ export default function FinancePage() {
         apiGet(`/api/finance/trends?view=${view}`).catch(e => {
           console.error('trends error:', e);
           return { trends: [] };
+        }),
+        apiGet('/api/finance/recurring').catch(e => {
+          console.error('recurring error:', e);
+          return { recurring: [] };
         })
       ]);
 
@@ -94,6 +118,7 @@ export default function FinancePage() {
       setGoals(goalsRes?.goals || []);
       const trends = Array.isArray(trendsRes) ? { trends: trendsRes } : (trendsRes || { trends: [] });
       setTrendData(trends);
+      setRecurring(recurringRes?.recurring || []);
     } catch (err) {
       console.error('Failed to fetch finance data:', err);
     }
@@ -107,15 +132,23 @@ export default function FinancePage() {
   const handleEntryCreated = () => {
     fetchData();
     setShowForm(false);
+    toast.success('Transaction saved');
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('Delete this entry?')) return;
+    const ok = await confirm({
+      title: 'Delete transaction?',
+      message: 'This financial entry will be permanently removed.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/finance/${id}`);
+      toast.success('Transaction deleted');
       fetchData();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
@@ -143,9 +176,83 @@ export default function FinancePage() {
         date: editEntryInput.date
       });
       setEditingEntryId(null);
+      toast.success('Transaction updated');
       fetchData();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
+    }
+  };
+
+  const handleSettleBalance = async () => {
+    const s = data?.settlement;
+    if (!s || !s.owedAmount || settling) return;
+    const ok = await confirm({
+      title: 'Mark balance as settled?',
+      message: `Confirm that ${s.debtorName} has settled ${formatRp(s.owedAmount)} with ${s.creditorName} for ${getMonthLabel()}?`,
+      confirmText: 'Mark Settled'
+    });
+    if (!ok) return;
+
+    setSettling(true);
+    try {
+      await apiPost('/api/finance/settle', {
+        amount: s.owedAmount,
+        debtorName: s.debtorName,
+        creditorName: s.creditorName,
+        month
+      });
+      toast.success('Settlement recorded & partner notified!');
+    } catch (err) {
+      toast.error(err.message || 'Failed to record settlement');
+    } finally {
+      setSettling(false);
+    }
+  };
+
+  const handleCreateRecurring = async (e) => {
+    e.preventDefault();
+    if (!recurringInput.title.trim() || !recurringInput.amount) return;
+    try {
+      await apiPost('/api/finance/recurring', {
+        title: recurringInput.title.trim(),
+        amount: parseInt(recurringInput.amount, 10),
+        category: recurringInput.category,
+        due_day: parseInt(recurringInput.due_day, 10) || 1,
+        split_type: recurringInput.split_type
+      });
+      setShowRecurringForm(false);
+      setRecurringInput({ title: '', amount: '', category: 'Bills', due_day: '1', split_type: 'shared' });
+      toast.success('Recurring bill added');
+      fetchData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to add recurring bill');
+    }
+  };
+
+  const handleRecordRecurring = async (item) => {
+    try {
+      await apiPost(`/api/finance/recurring/${item.id}/record`, { month });
+      toast.success(`Recorded "${item.title}" for ${getMonthLabel()}`);
+      fetchData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to record bill');
+    }
+  };
+
+  const handleDeleteRecurring = async (id) => {
+    const ok = await confirm({
+      title: 'Delete recurring bill?',
+      message: 'Past recorded transactions will remain untouched.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await apiDelete(`/api/finance/recurring/${id}`);
+      toast.success('Recurring bill removed');
+      fetchData();
+    } catch (err) {
+      toast.error(err.message);
     }
   };
 
@@ -163,6 +270,7 @@ export default function FinancePage() {
       setShowBudgetForm(false);
       setBudgetInput('');
       setBudgetError('');
+      toast.success('Budget saved');
       fetchData();
     } catch (err) {
       setBudgetError(err.message || 'Failed to update budget');
@@ -170,7 +278,12 @@ export default function FinancePage() {
   };
 
   const handleCopyPreviousBudget = async () => {
-    if (!confirm('Copy category budgets from the previous month?')) return;
+    const ok = await confirm({
+      title: 'Copy previous month budgets?',
+      message: 'Category budgets from last month will be copied to this month.',
+      confirmText: 'Copy Budgets'
+    });
+    if (!ok) return;
     setBudgetError('');
     try {
       setCopyingBudget(true);
@@ -178,22 +291,29 @@ export default function FinancePage() {
         month,
         type: view === 'all' ? 'shared' : view
       });
-      alert(res.message || 'Budgets copied successfully!');
+      toast.success(res.message || 'Budgets copied successfully!');
       fetchData();
     } catch (err) {
-      alert(err.message || 'Failed to copy previous budgets');
+      toast.error(err.message || 'Failed to copy previous budgets');
     } finally {
       setCopyingBudget(false);
     }
   };
 
   const handleDeleteBudget = async (id) => {
-    if (!confirm('Delete this budget?')) return;
+    const ok = await confirm({
+      title: 'Delete this budget?',
+      message: 'Category spending limit will be removed for this month.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/finance/budget/${id}`);
+      toast.success('Budget deleted');
       fetchData();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
@@ -201,12 +321,44 @@ export default function FinancePage() {
     e.preventDefault();
     if (!goalInput.title || !goalInput.target_amount) return;
     try {
-      await apiPost('/api/finance/goals', { ...goalInput, target_amount: parseInt(goalInput.target_amount, 10), type: view === 'all' ? 'shared' : view });
+      await apiPost('/api/finance/goals', {
+        title: goalInput.title.trim(),
+        target_amount: parseInt(goalInput.target_amount, 10),
+        deadline: goalInput.deadline || null,
+        type: view === 'all' ? 'shared' : view
+      });
       setShowGoalForm(false);
-      setGoalInput({ title: '', target_amount: '' });
+      setGoalInput({ title: '', target_amount: '', deadline: '' });
+      toast.success('Savings goal created');
       fetchData();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
+    }
+  };
+
+  const startEditGoal = (goal) => {
+    setEditingGoalId(goal.id);
+    setEditGoalInput({
+      title: goal.title || '',
+      target_amount: String(goal.target_amount || ''),
+      deadline: formatDateStr(goal.deadline) || ''
+    });
+  };
+
+  const handleUpdateGoal = async (e) => {
+    e.preventDefault();
+    if (!editingGoalId || !editGoalInput.title.trim()) return;
+    try {
+      await apiPut(`/api/finance/goals/${editingGoalId}`, {
+        title: editGoalInput.title.trim(),
+        target_amount: parseInt(editGoalInput.target_amount, 10),
+        deadline: editGoalInput.deadline || null
+      });
+      setEditingGoalId(null);
+      toast.success('Savings goal updated');
+      fetchData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to update goal');
     }
   };
 
@@ -216,22 +368,50 @@ export default function FinancePage() {
     const amount = parseInt(contributeInput.amount, 10);
     if (isNaN(amount) || amount <= 0) return;
     try {
-      await apiPut(`/api/finance/goals/${contributeGoalId}/contribute`, { amount, instrument: contributeInput.instrument });
+      await apiPut(`/api/finance/goals/${contributeGoalId}/contribute`, {
+        amount,
+        instrument: contributeInput.instrument
+      });
       setContributeGoalId(null);
       setContributeInput({ amount: '', instrument: 'Cash' });
+      toast.success('Deposit added to goal!');
       fetchData();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
+    }
+  };
+
+  const handleDeleteContribution = async (goalId, contribId) => {
+    const ok = await confirm({
+      title: 'Remove this deposit?',
+      message: 'The goal total will be reduced accordingly.',
+      confirmText: 'Remove',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await apiDelete(`/api/finance/goals/contributions/${contribId}`);
+      toast.success('Deposit removed');
+      fetchData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to remove deposit');
     }
   };
 
   const handleDeleteGoal = async (goalId) => {
-    if (!confirm('Delete this saving goal?')) return;
+    const ok = await confirm({
+      title: 'Delete savings goal?',
+      message: 'This goal and its deposit history will be removed.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/finance/goals/${goalId}`);
+      toast.success('Savings goal deleted');
       fetchData();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
     }
   };
 
@@ -260,11 +440,35 @@ export default function FinancePage() {
     }
   };
 
+  const uniquePayers = Array.from(
+    new Map(
+      (data?.entries || []).map((e) => [
+        String(e.user_id),
+        { id: String(e.user_id), name: e.display_name || e.username }
+      ])
+    ).values()
+  );
+
   const sortedEntries = () => {
     if (!data?.entries || !Array.isArray(data.entries)) return [];
     let entries = [...data.entries];
     if (selectedCategory) {
       entries = entries.filter(e => (e.category || '').toLowerCase() === selectedCategory.toLowerCase());
+    }
+    if (txTypeFilter !== 'all') {
+      entries = entries.filter(e => e.type === txTypeFilter);
+    }
+    if (txPayerFilter !== 'all') {
+      entries = entries.filter(e => String(e.user_id) === txPayerFilter);
+    }
+    if (txSearch.trim()) {
+      const q = txSearch.trim().toLowerCase();
+      entries = entries.filter(
+        (e) =>
+          (e.category || '').toLowerCase().includes(q) ||
+          (e.note || '').toLowerCase().includes(q) ||
+          (e.display_name || e.username || '').toLowerCase().includes(q)
+      );
     }
     return entries.sort((a, b) => {
       if (sortField === 'date') {
@@ -277,6 +481,42 @@ export default function FinancePage() {
         return sortDir === 'asc' ? amtA - amtB : amtB - amtA;
       }
     });
+  };
+
+  const handleExportCsv = () => {
+    const rows = sortedEntries();
+    if (rows.length === 0) {
+      toast.info('No transactions to export');
+      return;
+    }
+    const headers = ['Date', 'Type', 'Split', 'Category', 'Amount', 'Paid By', 'Note'];
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const csvLines = [
+      headers.join(','),
+      ...rows.map((e) =>
+        [
+          formatDateStr(e.date),
+          e.type,
+          e.split_type || 'personal',
+          e.category || '',
+          Number(e.amount || 0),
+          e.display_name || e.username || '',
+          e.note || ''
+        ]
+          .map(escapeCsv)
+          .join(',')
+      )
+    ];
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ourspace-finance-${month}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${rows.length} transactions to CSV`);
   };
 
   const getTopSpendings = () => {
@@ -604,6 +844,47 @@ export default function FinancePage() {
         </div>
       </div>
 
+      {/* Couple Split Settlement Card */}
+      {view !== 'personal' && data?.settlement && Number(data.settlement.totalShared) > 0 && (
+        <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <span className="text-sm">🤝</span>
+              <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">
+                Couple Split Settlement
+              </span>
+            </div>
+            {Number(data.settlement.owedAmount) > 0 ? (
+              <p className="text-sm text-zinc-200">
+                <strong className="text-white">{data.settlement.debtorName}</strong> owes{' '}
+                <strong className="text-white">{data.settlement.creditorName}</strong>{' '}
+                <span className="font-bold" style={{ color: 'var(--color-accent)' }}>
+                  {displayAmount(data.settlement.owedAmount)}
+                </span>
+              </p>
+            ) : (
+              <p className="text-sm font-medium text-emerald-400">
+                ✓ All shared expenses are evenly settled!
+              </p>
+            )}
+            <p className="text-[11px] text-zinc-500">
+              Total shared expenses this month: {displayAmount(data.settlement.totalShared)}
+            </p>
+          </div>
+
+          {Number(data.settlement.owedAmount) > 0 && (
+            <button
+              type="button"
+              onClick={handleSettleBalance}
+              disabled={settling}
+              className="btn-primary px-4 py-2 rounded-xl text-xs font-bold shrink-0 disabled:opacity-50"
+            >
+              {settling ? 'Recording...' : '✓ Mark as Settled'}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Segmented Navigation Tabs */}
       <div className="flex bg-[#121212] p-1 rounded-xl border border-white/10 text-xs font-medium">
         {[
@@ -728,8 +1009,8 @@ export default function FinancePage() {
           )}
 
           {/* Transactions List */}
-          <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-2">
-            <div className="flex items-center justify-between pb-2 border-b border-white/5">
+          <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/5">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">
                   {selectedCategory ? `${selectedCategory}` : 'All Transactions'}
@@ -758,6 +1039,56 @@ export default function FinancePage() {
                 >
                   Amount {sortField === 'amount' && (sortDir === 'asc' ? '↑' : '↓')}
                 </button>
+                <span>•</span>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white font-medium transition-colors"
+                  title="Export filtered transactions as CSV"
+                >
+                  ⬇ CSV
+                </button>
+              </div>
+            </div>
+
+            {/* Search & Filter Row */}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={txSearch}
+                onChange={(e) => setTxSearch(e.target.value)}
+                placeholder="Search category, note, or payer..."
+                className="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/30"
+              />
+              <div className="flex items-center gap-1.5">
+                {['all', 'expense', 'income'].map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setTxTypeFilter(t)}
+                    className={`px-2.5 py-2 rounded-xl text-[11px] font-semibold capitalize transition-colors ${
+                      txTypeFilter === t
+                        ? 'bg-white text-black'
+                        : 'bg-white/5 text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+                {uniquePayers.length > 1 && (
+                  <select
+                    value={txPayerFilter}
+                    onChange={(e) => setTxPayerFilter(e.target.value)}
+                    className="bg-black/40 border border-white/10 rounded-xl px-2.5 py-2 text-[11px] text-zinc-200 focus:outline-none"
+                  >
+                    <option value="all">All Payers</option>
+                    {uniquePayers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
 
@@ -1113,12 +1444,12 @@ export default function FinancePage() {
 
             {showGoalForm && (
               <form onSubmit={handleCreateGoal} className="p-3 bg-white/[0.02] rounded-xl border border-white/5 space-y-2.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <input
                     type="text"
                     value={goalInput.title}
                     onChange={(e) => setGoalInput({ ...goalInput, title: e.target.value })}
-                    placeholder="Goal title (e.g. Travel, Emergency)"
+                    placeholder="Goal title (e.g. Wedding, Travel)"
                     className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
                     required
                   />
@@ -1130,6 +1461,12 @@ export default function FinancePage() {
                     className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
                     min="1"
                     required
+                  />
+                  <input
+                    type="date"
+                    value={goalInput.deadline}
+                    onChange={(e) => setGoalInput({ ...goalInput, deadline: e.target.value })}
+                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
                   />
                 </div>
                 <button type="submit" className="w-full py-1.5 bg-white text-black font-semibold rounded-lg text-xs">
@@ -1144,58 +1481,246 @@ export default function FinancePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {goals.map(goal => {
                   const pct = Math.round(((Number(goal.current_amount) || 0) / (Number(goal.target_amount) || 1)) * 100);
+                  const historyList = Array.isArray(goal.history) ? goal.history : [];
+                  const isHistoryOpen = expandedGoalHistoryId === goal.id;
                   return (
-                    <div key={goal.id} className="p-3 bg-white/[0.02] rounded-xl border border-white/5 space-y-2">
-                      <div className="flex justify-between items-start text-xs">
-                        <div>
-                          <h4 className="font-semibold text-white">{goal.title}</h4>
+                    <div key={goal.id} className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-2">
+                      <div className="flex justify-between items-start text-xs gap-2">
+                        <div className="min-w-0">
+                          <h4 className="font-semibold text-white truncate">{goal.title}</h4>
                           <p className="text-gray-400 text-[11px]">
                             {displayAmount(goal.current_amount)} / {displayAmount(goal.target_amount)}
                           </p>
+                          {goal.deadline && (
+                            <p className="text-[10px] text-zinc-500 mt-0.5">
+                              Target: {formatDateStr(goal.deadline)}
+                            </p>
+                          )}
                         </div>
-                        <span className="text-[11px] font-semibold text-gray-300">
+                        <span className="text-[11px] font-bold shrink-0" style={{ color: 'var(--color-accent)' }}>
                           {pct}%
                         </span>
                       </div>
 
-                      <div className="w-full bg-white/5 h-1 rounded-full overflow-hidden">
+                      <div className="w-full bg-white/5 h-1.5 rounded-full overflow-hidden">
                         <div 
-                          className="bg-white h-full rounded-full"
-                          style={{ width: `${Math.min(100, pct)}%` }}
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{ width: `${Math.min(100, pct)}%`, background: 'var(--color-accent)' }}
                         />
                       </div>
 
-                      <div className="flex items-center justify-between text-xs pt-0.5">
-                        <button
-                          onClick={() => setContributeGoalId(contributeGoalId === goal.id ? null : goal.id)}
-                          className="text-gray-300 hover:text-white underline text-[11px]"
-                        >
-                          + Deposit
-                        </button>
-                        <button
-                          onClick={() => handleDeleteGoal(goal.id)}
-                          className="text-red-400 hover:text-red-300 text-[11px]"
-                        >
-                          Delete
-                        </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setContributeGoalId(contributeGoalId === goal.id ? null : goal.id)}
+                            className="text-zinc-200 hover:text-white underline text-[11px] font-medium"
+                          >
+                            + Deposit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedGoalHistoryId(isHistoryOpen ? null : goal.id)}
+                            className="text-zinc-400 hover:text-white text-[11px]"
+                          >
+                            History ({historyList.length})
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startEditGoal(goal)}
+                            className="text-zinc-400 hover:text-white text-[11px]"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteGoal(goal.id)}
+                            className="text-red-400 hover:text-red-300 text-[11px]"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </div>
 
                       {contributeGoalId === goal.id && (
                         <form onSubmit={handleContributeSubmit} className="pt-2 border-t border-white/5 space-y-2">
-                          <input
-                            type="number"
-                            value={contributeInput.amount}
-                            onChange={(e) => setContributeInput({ ...contributeInput, amount: e.target.value })}
-                            placeholder="Deposit amount (IDR)"
-                            className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
-                            min="1"
-                            required
-                          />
-                          <button type="submit" className="w-full py-1 bg-white text-black font-semibold text-xs rounded-lg">
-                            Save
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="number"
+                              value={contributeInput.amount}
+                              onChange={(e) => setContributeInput({ ...contributeInput, amount: e.target.value })}
+                              placeholder="Amount (IDR)"
+                              className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                              min="1"
+                              required
+                            />
+                            <select
+                              value={contributeInput.instrument}
+                              onChange={(e) => setContributeInput({ ...contributeInput, instrument: e.target.value })}
+                              className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
+                            >
+                              {INSTRUMENTS.map((inst) => (
+                                <option key={inst} value={inst}>{inst}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <button type="submit" className="w-full py-1.5 bg-white text-black font-semibold text-xs rounded-lg">
+                            Save Deposit
                           </button>
                         </form>
                       )}
+
+                      {isHistoryOpen && (
+                        <div className="pt-2 border-t border-white/5 space-y-1.5 max-h-44 overflow-y-auto">
+                          {historyList.length === 0 ? (
+                            <p className="text-[11px] text-zinc-500 text-center py-2">No deposits yet.</p>
+                          ) : (
+                            historyList.map((h) => (
+                              <div key={h.id} className="flex items-center justify-between text-[11px] bg-black/30 px-2.5 py-1.5 rounded-lg">
+                                <div className="min-w-0">
+                                  <p className="text-zinc-200 font-medium truncate">
+                                    {displayAmount(h.amount)} <span className="text-zinc-500">• {h.instrument || 'Cash'}</span>
+                                  </p>
+                                  <p className="text-[10px] text-zinc-500">
+                                    {h.display_name || h.username} • {formatDateStr(h.created_at)}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteContribution(goal.id, h.id)}
+                                  className="text-red-400 hover:text-red-300 px-1.5 py-0.5 text-xs"
+                                  title="Remove deposit"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Recurring Monthly Bills */}
+          <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-3">
+            <div className="flex items-center justify-between border-b border-white/5 pb-2">
+              <div>
+                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Recurring Bills</span>
+                <p className="text-[10px] text-gray-500">1-tap record monthly rent, internet, subscriptions</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRecurringForm((v) => !v)}
+                className="text-xs text-white font-medium hover:underline"
+              >
+                {showRecurringForm ? 'Cancel' : '+ Add Bill'}
+              </button>
+            </div>
+
+            {showRecurringForm && (
+              <form onSubmit={handleCreateRecurring} className="p-3 bg-white/[0.02] rounded-xl border border-white/5 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={recurringInput.title}
+                    onChange={(e) => setRecurringInput({ ...recurringInput, title: e.target.value })}
+                    placeholder="Bill name (e.g. WiFi, Netflix, Kost)"
+                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
+                    required
+                  />
+                  <input
+                    type="number"
+                    value={recurringInput.amount}
+                    onChange={(e) => setRecurringInput({ ...recurringInput, amount: e.target.value })}
+                    placeholder="Amount (IDR)"
+                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
+                    min="1"
+                    required
+                  />
+                  <select
+                    value={recurringInput.category}
+                    onChange={(e) => setRecurringInput({ ...recurringInput, category: e.target.value })}
+                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
+                  >
+                    {EXPENSE_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>{getCategoryIcon(cat)} {cat}</option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      min="1"
+                      max="31"
+                      value={recurringInput.due_day}
+                      onChange={(e) => setRecurringInput({ ...recurringInput, due_day: e.target.value })}
+                      placeholder="Due day (1-31)"
+                      className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    />
+                    <select
+                      value={recurringInput.split_type}
+                      onChange={(e) => setRecurringInput({ ...recurringInput, split_type: e.target.value })}
+                      className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
+                    >
+                      <option value="shared">Shared</option>
+                      <option value="personal">Personal</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="submit" className="w-full py-1.5 bg-white text-black font-semibold rounded-lg text-xs">
+                  Save Recurring Bill
+                </button>
+              </form>
+            )}
+
+            {recurring.length === 0 ? (
+              <p className="text-center py-4 text-xs text-gray-500">No recurring bills saved yet.</p>
+            ) : (
+              <div className="divide-y divide-white/5">
+                {recurring.map((item) => {
+                  const alreadyRecorded = item.last_recorded_month === month;
+                  return (
+                    <div key={item.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-base">{getCategoryIcon(item.category)}</span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-white truncate">{item.title}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
+                              Day {item.due_day}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-zinc-400">
+                            {displayAmount(item.amount)} • {item.category} • {item.split_type}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleRecordRecurring(item)}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                            alreadyRecorded
+                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              : 'bg-white text-black hover:bg-zinc-200'
+                          }`}
+                        >
+                          {alreadyRecorded ? '✓ Recorded' : 'Record'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRecurring(item.id)}
+                          className="p-1.5 text-red-400 hover:text-red-300 rounded-lg hover:bg-red-500/10"
+                          title="Delete recurring bill"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -1558,6 +2083,68 @@ export default function FinancePage() {
                   className="flex-1 py-1.5 bg-white text-black rounded-lg text-xs font-semibold"
                 >
                   Save
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Savings Goal Modal */}
+      {editingGoalId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in text-white"
+          onClick={() => setEditingGoalId(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-[#121212] p-5 rounded-2xl border border-white/10 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-semibold text-sm text-white">Edit Savings Goal</h3>
+            <form onSubmit={handleUpdateGoal} className="space-y-2.5">
+              <div>
+                <label className="text-[11px] text-gray-400 block mb-1">Goal Title</label>
+                <input
+                  type="text"
+                  value={editGoalInput.title}
+                  onChange={(e) => setEditGoalInput({ ...editGoalInput, title: e.target.value })}
+                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white text-xs"
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-gray-400 block mb-1">Target Amount (IDR)</label>
+                <input
+                  type="number"
+                  value={editGoalInput.target_amount}
+                  onChange={(e) => setEditGoalInput({ ...editGoalInput, target_amount: e.target.value })}
+                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white font-semibold text-sm"
+                  min="1"
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-gray-400 block mb-1">Target Date (optional)</label>
+                <input
+                  type="date"
+                  value={editGoalInput.deadline}
+                  onChange={(e) => setEditGoalInput({ ...editGoalInput, deadline: e.target.value })}
+                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-white text-xs"
+                />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingGoalId(null)}
+                  className="flex-1 py-1.5 bg-white/10 text-white rounded-lg text-xs font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-1.5 bg-white text-black rounded-lg text-xs font-semibold"
+                >
+                  Save Changes
                 </button>
               </div>
             </form>

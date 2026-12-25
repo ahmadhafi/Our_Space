@@ -26,7 +26,7 @@ async function makeAdmin() {
       process.exit(0);
     }
     
-    await db.query('UPDATE users SET is_admin = true WHERE username = $1', [username]);
+    await db.query('UPDATE users SET is_admin = 1 WHERE username = $1', [username]);
     console.log(`User '${username}' has been successfully promoted to admin.`);
     
     process.exit(0);

@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from 'react';
 import { apiPost } from '../hooks/useApi';
 import { compressImage } from '../hooks/useImageCompress';
+import { useUi } from './UiProvider';
 
 const COLORS = [
   '#FF3366', '#9933FF', '#33CCFF', '#00C853', '#FF9900', '#1A1A1A'
 ];
 
 export default function CreateStory({ onClose, onCreated, initialMode = 'camera' }) {
+  const { toast } = useUi();
   const [type, setType] = useState(initialMode === 'text' ? 'text' : 'media');
   const [media, setMedia] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -73,11 +75,12 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
       }
 
       await apiPost('/api/stories', formData, true); // multipart
+      toast.success('Story shared!');
       onCreated();
       onClose();
     } catch (err) {
       console.error('Failed to post story', err);
-      alert('Failed to post story: ' + (err.message || 'Error occurred'));
+      toast.error('Failed to post story: ' + (err.message || 'Error occurred'));
     } finally {
       setLoading(false);
     }
@@ -103,7 +106,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
       />
 
       {/* Header */}
-      <div className="flex justify-between items-center p-4 z-20 bg-gradient-to-b from-black/80 to-transparent">
+      <div className="flex justify-between items-center p-4 pt-safe z-20 bg-gradient-to-b from-black/80 to-transparent">
         <button 
           onClick={onClose} 
           className="text-white px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold backdrop-blur-md transition-colors"
@@ -124,7 +127,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
           <button 
             onClick={handleSubmit} 
             disabled={loading || (type === 'media' && !media) || (type === 'text' && !text.trim())}
-            className="bg-[#FFFC00] text-black px-5 py-1.5 rounded-full font-bold text-xs hover:bg-yellow-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-md"
+            className="btn-primary px-5 py-1.5 rounded-full font-bold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-md"
           >
             {loading ? 'Posting...' : 'Share Story'}
           </button>
@@ -161,17 +164,20 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="Add a caption... (optional)"
-                  className="w-full bg-black/60 backdrop-blur-md text-white border border-white/20 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-[#FFFC00] shadow-lg"
+                  className="w-full bg-black/60 backdrop-blur-md text-white border border-white/20 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-white/50 shadow-lg"
                 />
               </div>
             </div>
           ) : (
             <div className="text-center p-6 max-w-sm w-full space-y-4 animate-fade-in">
-              <div className="w-20 h-20 mx-auto rounded-full bg-yellow-400/20 text-yellow-300 border border-yellow-400/30 flex items-center justify-center text-4xl shadow-inner mb-2">
+              <div
+                className="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-4xl shadow-inner mb-2 border border-white/15"
+                style={{ background: 'color-mix(in srgb, var(--color-accent) 18%, transparent)' }}
+              >
                 📸
               </div>
               <h3 className="text-white text-xl font-bold">Create a Story</h3>
-              <p className="text-gray-400 text-xs leading-relaxed">
+              <p className="text-zinc-400 text-xs leading-relaxed">
                 Directly capture a photo/video with your camera or select media from your library.
               </p>
 
@@ -180,7 +186,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
                 <button 
                   type="button"
                   onClick={() => cameraInputRef.current?.click()}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-[#FFFC00] hover:bg-[#e6e300] text-black font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2.5 active:scale-95"
+                  className="btn-primary w-full py-3.5 px-4 rounded-2xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2.5 active:scale-95"
                 >
                   <span className="text-lg">📸</span>
                   <span>Open Camera (Photo / Video)</span>

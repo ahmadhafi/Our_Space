@@ -17,17 +17,19 @@ const path = require('path');
 // All routes require authentication
 router.use(authenticateToken);
 
-// GET /api/posts?page=1
+// GET /api/posts?page=1&username=&bookmarked=true
 router.get('/',
   [
     query('page').optional().isInt({ min: 1 }).toInt(),
-    query('username').optional().trim()
+    query('username').optional().trim(),
+    query('bookmarked').optional().isBoolean().toBoolean()
   ],
   async (req, res) => {
     try {
       const db = getDb();
       const page = req.query.page || 1;
       const username = req.query.username;
+      const bookmarkedOnly = req.query.bookmarked === true || req.query.bookmarked === 'true';
       const limit = 20;
       const offset = (page - 1) * limit;
       const userId = req.user.id;
@@ -35,14 +37,35 @@ router.get('/',
       let posts = [];
       let totalCount = 0;
 
-      if (username) {
+      if (bookmarkedOnly) {
         const { rows } = await db.query(`
           SELECT 
             p.id, p.text, p.created_at,
             u.id as user_id, u.username, u.display_name, u.avatar,
             (SELECT COUNT(*) FROM likes WHERE post_id = p.id) as like_count,
             (SELECT COUNT(*) FROM likes WHERE post_id = p.id AND user_id = $1) as user_liked,
-            (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count
+            (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
+            1 as user_bookmarked
+          FROM post_bookmarks pb
+          JOIN posts p ON pb.post_id = p.id
+          JOIN users u ON p.user_id = u.id
+          WHERE pb.user_id = $1
+          ORDER BY pb.created_at DESC
+          LIMIT $2 OFFSET $3
+        `, [userId, limit, offset]);
+        posts = rows;
+
+        const countRes = await db.query('SELECT COUNT(*) as count FROM post_bookmarks WHERE user_id = $1', [userId]);
+        totalCount = parseInt(countRes.rows[0].count, 10);
+      } else if (username) {
+        const { rows } = await db.query(`
+          SELECT 
+            p.id, p.text, p.created_at,
+            u.id as user_id, u.username, u.display_name, u.avatar,
+            (SELECT COUNT(*) FROM likes WHERE post_id = p.id) as like_count,
+            (SELECT COUNT(*) FROM likes WHERE post_id = p.id AND user_id = $1) as user_liked,
+            (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
+            (SELECT COUNT(*) FROM post_bookmarks WHERE post_id = p.id AND user_id = $1) as user_bookmarked
           FROM posts p
           JOIN users u ON p.user_id = u.id
           WHERE u.username = $2
@@ -57,7 +80,7 @@ router.get('/',
           JOIN users u ON p.user_id = u.id 
           WHERE u.username = $1
         `, [username]);
-        totalCount = parseInt(countRes.rows[0].count);
+        totalCount = parseInt(countRes.rows[0].count, 10);
       } else {
         const { rows } = await db.query(`
           SELECT 
@@ -65,7 +88,8 @@ router.get('/',
             u.id as user_id, u.username, u.display_name, u.avatar,
             (SELECT COUNT(*) FROM likes WHERE post_id = p.id) as like_count,
             (SELECT COUNT(*) FROM likes WHERE post_id = p.id AND user_id = $1) as user_liked,
-            (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count
+            (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
+            (SELECT COUNT(*) FROM post_bookmarks WHERE post_id = p.id AND user_id = $1) as user_bookmarked
           FROM posts p
           JOIN users u ON p.user_id = u.id
           ORDER BY p.created_at DESC
@@ -74,7 +98,7 @@ router.get('/',
         posts = rows;
 
         const countRes = await db.query('SELECT COUNT(*) as count FROM posts');
-        totalCount = parseInt(countRes.rows[0].count);
+        totalCount = parseInt(countRes.rows[0].count, 10);
       }
 
       // Attach media to each post
@@ -82,9 +106,10 @@ router.get('/',
         const mediaRes = await db.query('SELECT id, media_type, file_path, original_name FROM post_media WHERE post_id = $1', [post.id]);
         return {
           ...post,
-          user_liked: parseInt(post.user_liked) > 0,
-          like_count: parseInt(post.like_count),
-          comment_count: parseInt(post.comment_count),
+          user_liked: parseInt(post.user_liked, 10) > 0,
+          user_bookmarked: parseInt(post.user_bookmarked, 10) > 0,
+          like_count: parseInt(post.like_count, 10),
+          comment_count: parseInt(post.comment_count, 10),
           media: mediaRes.rows
         };
       }));
@@ -256,6 +281,63 @@ router.post('/:id/like',
       res.json({ liked: userLiked, like_count: likeCount });
     } catch (err) {
       console.error('Like error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+// PUT /api/posts/:id — Edit post caption (owner or admin)
+router.put('/:id',
+  [
+    param('id').isInt().toInt(),
+    body('text').trim().isLength({ max: 2000 }).withMessage('Caption must be under 2000 characters')
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+    try {
+      const db = getDb();
+      const postId = req.params.id;
+      const { rows } = await db.query('SELECT id, user_id FROM posts WHERE id = $1', [postId]);
+      const post = rows[0];
+      if (!post) return res.status(404).json({ error: 'Post not found' });
+      if (post.user_id !== req.user.id && !req.user.is_admin) {
+        return res.status(403).json({ error: 'You can only edit your own posts' });
+      }
+      await db.query('UPDATE posts SET text = $1 WHERE id = $2', [req.body.text, postId]);
+      res.json({ id: postId, text: req.body.text, post: { id: postId, text: req.body.text } });
+    } catch (err) {
+      console.error('Edit post error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+// POST /api/posts/:id/bookmark — Toggle saved memory bookmark
+router.post('/:id/bookmark',
+  [param('id').isInt().toInt()],
+  async (req, res) => {
+    try {
+      const db = getDb();
+      const postId = req.params.id;
+      const postRes = await db.query('SELECT id FROM posts WHERE id = $1', [postId]);
+      if (postRes.rows.length === 0) return res.status(404).json({ error: 'Post not found' });
+
+      const existRes = await db.query(
+        'SELECT id FROM post_bookmarks WHERE post_id = $1 AND user_id = $2',
+        [postId, req.user.id]
+      );
+      if (existRes.rows.length > 0) {
+        await db.query('DELETE FROM post_bookmarks WHERE id = $1', [existRes.rows[0].id]);
+        return res.json({ bookmarked: false });
+      } else {
+        await db.query('INSERT INTO post_bookmarks (post_id, user_id) VALUES ($1, $2)', [postId, req.user.id]);
+        return res.json({ bookmarked: true });
+      }
+    } catch (err) {
+      console.error('Bookmark error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
   }

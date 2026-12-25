@@ -595,18 +595,29 @@ router.post('/vendors/:id/pay',
         [newPaid, nextStatus, req.params.id]
       );
 
+      let syncedFinanceEntry = null;
+      if (req.body.sync_to_finance) {
+        const today = new Date().toISOString().split('T')[0];
+        const finRes = await db.query(
+          `INSERT INTO finance_entries (user_id, amount, type, category, note, date, split_type, created_at)
+           VALUES ($1, $2, 'expense', 'Other', $3, $4, 'shared', $5) RETURNING *`,
+          [req.user.id, Number(req.body.amount), `Wedding Vendor: ${cur.name} (${cur.category})`, today, new Date().toISOString()]
+        );
+        syncedFinanceEntry = finRes.rows[0];
+      }
+
       await db.query(
         'INSERT INTO activity_logs (user_id, action_type, description, metadata, created_at) VALUES ($1, $2, $3, $4, $5)',
         [
           req.user.id,
           'WEDDING_VENDOR_UPDATED',
           `${req.user.username} recorded payment Rp ${Number(req.body.amount).toLocaleString('id-ID')} for ${cur.name}`,
-          JSON.stringify({ vendor_id: cur.id, amount: Number(req.body.amount) }),
+          JSON.stringify({ vendor_id: cur.id, amount: Number(req.body.amount), synced_to_finance: Boolean(syncedFinanceEntry) }),
           new Date().toISOString()
         ]
       );
 
-      res.json({ vendor: rows[0] });
+      res.json({ vendor: rows[0], syncedFinanceEntry });
     } catch (err) {
       console.error('Record vendor payment error:', err);
       res.status(500).json({ error: 'Internal server error' });
@@ -718,6 +729,113 @@ router.delete('/guests/:id', [param('id').isInt().toInt()], async (req, res) => 
     res.json({ message: 'Guest deleted' });
   } catch (err) {
     console.error('Delete wedding guest error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Pre-Marriage Discussion Notes ──
+
+const DEFAULT_PREMARRIAGE_TOPICS = [
+  { topic: 'Finances After Marriage 💰', content: 'How we combine or split accounts, monthly savings targets, emergency fund, and family support.' },
+  { topic: 'Living Arrangement 🏡', content: 'Where we want to live, rent vs buy plan, and timeline for our first home.' },
+  { topic: 'Family & Boundaries 🤝', content: 'Visiting schedules, holiday traditions, and how we handle family advice together.' },
+  { topic: 'Daily Chores & Roles 🧹', content: 'Cooking, cleaning, groceries, bills — keeping daily life fair and stress-free.' },
+  { topic: 'Future & Kids Plan 🌱', content: 'Timeline, parenting values, career goals, and dream trips together.' }
+];
+
+router.get('/notes', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(`
+      SELECT n.*, u.username AS updated_by_username, u.display_name AS updated_by_name
+      FROM wedding_notes n
+      LEFT JOIN users u ON n.updated_by = u.id
+      ORDER BY n.id ASC
+    `);
+    res.json({ notes: rows });
+  } catch (err) {
+    console.error('Get wedding notes error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/notes/seed-defaults', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: existing } = await db.query('SELECT COUNT(*)::int AS count FROM wedding_notes');
+    if (existing[0].count > 0) {
+      return res.status(400).json({ error: 'Discussion notes already exist.' });
+    }
+    for (const item of DEFAULT_PREMARRIAGE_TOPICS) {
+      await db.query(
+        'INSERT INTO wedding_notes (topic, content, updated_by) VALUES ($1, $2, $3)',
+        [item.topic, item.content, req.user.id]
+      );
+    }
+    const { rows: notes } = await db.query('SELECT * FROM wedding_notes ORDER BY id ASC');
+    res.status(201).json({ notes, count: notes.length });
+  } catch (err) {
+    console.error('Seed wedding notes error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/notes',
+  [
+    body('topic').trim().isLength({ min: 1, max: 120 }).withMessage('Topic is required'),
+    body('content').optional().trim().isLength({ max: 4000 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const { rows } = await db.query(
+        'INSERT INTO wedding_notes (topic, content, updated_by) VALUES ($1, $2, $3) RETURNING *',
+        [req.body.topic, req.body.content || '', req.user.id]
+      );
+      res.status(201).json({ note: rows[0] });
+    } catch (err) {
+      console.error('Create wedding note error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.put('/notes/:id',
+  [
+    param('id').isInt().toInt(),
+    body('topic').optional().trim().isLength({ min: 1, max: 120 }),
+    body('content').optional().trim().isLength({ max: 4000 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const { rows: curRows } = await db.query('SELECT * FROM wedding_notes WHERE id = $1', [req.params.id]);
+      if (!curRows.length) return res.status(404).json({ error: 'Note not found' });
+      const cur = curRows[0];
+      const { rows } = await db.query(
+        'UPDATE wedding_notes SET topic = $1, content = $2, updated_by = $3, updated_at = NOW() WHERE id = $4 RETURNING *',
+        [req.body.topic ?? cur.topic, req.body.content ?? cur.content, req.user.id, req.params.id]
+      );
+      res.json({ note: rows[0] });
+    } catch (err) {
+      console.error('Update wedding note error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.delete('/notes/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM wedding_notes WHERE id = $1 RETURNING id', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Note not found' });
+    res.json({ message: 'Note deleted' });
+  } catch (err) {
+    console.error('Delete wedding note error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

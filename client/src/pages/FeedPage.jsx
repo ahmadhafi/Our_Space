@@ -107,6 +107,7 @@ export default function FeedPage() {
               key={post.id}
               post={post}
               onDelete={handlePostDeleted}
+              onUpdate={(updated) => setPosts(prev => prev.map(p => p.id === updated.id ? { ...p, ...updated } : p))}
             />
           ))}
 
@@ -119,7 +120,7 @@ export default function FeedPage() {
               >
                 {loadingMore ? (
                   <span className="flex items-center justify-center gap-2">
-                    <span className="spinner !w-4 !h-4 !border-t-[#FFFC00]" />
+                    <span className="spinner !w-4 !h-4" />
                     Loading...
                   </span>
                 ) : 'Load More'}

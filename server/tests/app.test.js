@@ -662,7 +662,141 @@ test('Our Space Full Application Test Suite', async (t) => {
     await request('DELETE', `/api/finance/goals/${goalId}`);
   });
 
-  await t.test('11. Logout', async () => {
+  await t.test('11. Advanced Upgrades (Chat Reply/React/Pin/Unsend/Search, Finance Personal Trends/Recurring/Settle, Wedding Sync & Notes, Post Edit & Bookmark)', async () => {
+    // --- A. Posts: Edit Caption & Bookmark / Saved Memories ---
+    const postCreate = await request('POST', '/api/posts', {
+      body: { text: 'Initial memory caption' }
+    });
+    assert.equal(postCreate.status, 201);
+    const postId = postCreate.data.post.id;
+
+    const editPostRes = await request('PUT', `/api/posts/${postId}`, {
+      body: { text: 'Updated memory caption' }
+    });
+    assert.equal(editPostRes.status, 200);
+    assert.equal(editPostRes.data.post.text, 'Updated memory caption');
+
+    const bmOn = await request('POST', `/api/posts/${postId}/bookmark`, { body: {} });
+    assert.equal(bmOn.status, 200);
+    assert.equal(bmOn.data.bookmarked, true);
+
+    const savedFeed = await request('GET', '/api/posts?bookmarked=true');
+    assert.equal(savedFeed.status, 200);
+    assert.ok(savedFeed.data.posts.some(p => p.id === postId && p.user_bookmarked === true));
+
+    const bmOff = await request('POST', `/api/posts/${postId}/bookmark`, { body: {} });
+    assert.equal(bmOff.status, 200);
+    assert.equal(bmOff.data.bookmarked, false);
+
+    await request('DELETE', `/api/posts/${postId}`);
+
+    // --- B. Chat: Typing, Reply, React, Pin, Search, Unsend ---
+    const chatListRes = await request('GET', '/api/chat');
+    assert.equal(chatListRes.status, 200);
+    const partnerId = chatListRes.data.chats[0].id;
+
+    const typingRes = await request('POST', `/api/chat/${partnerId}/typing`, { body: {} });
+    assert.equal(typingRes.status, 200);
+
+    const msg1Res = await request('POST', `/api/chat/${partnerId}`, {
+      body: { text: 'UniqueSearchKeyword123 Hello!' }
+    });
+    assert.equal(msg1Res.status, 201);
+    const msg1Id = msg1Res.data.message.id;
+
+    const msg2Res = await request('POST', `/api/chat/${partnerId}`, {
+      body: { text: 'Replying to you!', reply_to_message_id: msg1Id }
+    });
+    assert.equal(msg2Res.status, 201);
+    const msg2Id = msg2Res.data.message.id;
+
+    const reactRes = await request('PATCH', `/api/chat/messages/${msg1Id}/react`, {
+      body: { emoji: '❤️' }
+    });
+    assert.equal(reactRes.status, 200);
+    assert.ok(Array.isArray(reactRes.data.reactions['❤️']));
+    assert.equal(reactRes.data.reactions['❤️'].length, 1);
+
+    const pinRes = await request('PATCH', `/api/chat/messages/${msg1Id}/pin`, { body: {} });
+    assert.equal(pinRes.status, 200);
+    assert.equal(pinRes.data.is_pinned, true);
+
+    const searchChatRes = await request('GET', `/api/chat/${partnerId}?q=UniqueSearchKeyword123`);
+    assert.equal(searchChatRes.status, 200);
+    assert.ok(searchChatRes.data.messages.some(m => m.id === msg1Id));
+    assert.ok(searchChatRes.data.pinned.some(p => p.id === msg1Id));
+
+    const unsendRes = await request('DELETE', `/api/chat/messages/${msg2Id}`);
+    assert.equal(unsendRes.status, 200);
+    assert.equal(unsendRes.data.deleted, true);
+
+    // Clean up test chat messages
+    await getDb().query('DELETE FROM messages WHERE id IN ($1, $2)', [msg1Id, msg2Id]);
+
+    // --- C. Finance: Personal Trends (B1 fix), Recurring Bills, Settlement ---
+    const personalTrendsRes = await request('GET', '/api/finance/trends?view=personal');
+    assert.equal(personalTrendsRes.status, 200);
+    assert.ok(Array.isArray(personalTrendsRes.data.trends));
+
+    const recCreateRes = await request('POST', '/api/finance/recurring', {
+      body: { title: 'Test WiFi', amount: 350000, category: 'Internet Bill', due_day: 10, split_type: 'shared' }
+    });
+    assert.equal(recCreateRes.status, 201);
+    const recId = recCreateRes.data.item.id;
+
+    const recRecordRes = await request('POST', `/api/finance/recurring/${recId}/record`, {
+      body: { month: '2026-12' }
+    });
+    assert.equal(recRecordRes.status, 201);
+    assert.ok(recRecordRes.data.entry.id);
+
+    const settleRes = await request('POST', '/api/finance/settle', {
+      body: { amount: 175000, debtorName: 'Hafi', creditorName: 'Lila', month: '2026-12' }
+    });
+    assert.equal(settleRes.status, 200);
+
+    await request('DELETE', `/api/finance/${recRecordRes.data.entry.id}`);
+    await request('DELETE', `/api/finance/recurring/${recId}`);
+
+    // --- D. Wedding: Vendor Sync to Finance & Pre-Marriage Notes ---
+    const syncVendorRes = await request('POST', '/api/wedding/vendors', {
+      body: { name: 'Sync Test Catering', category: 'Catering', status: 'booked', total_price: 20000000 }
+    });
+    assert.equal(syncVendorRes.status, 201);
+    const syncVendorId = syncVendorRes.data.vendor.id;
+
+    const syncPayRes = await request('POST', `/api/wedding/vendors/${syncVendorId}/pay`, {
+      body: { amount: 5000000, sync_to_finance: true }
+    });
+    assert.equal(syncPayRes.status, 200);
+    assert.ok(syncPayRes.data.syncedFinanceEntry?.id);
+
+    // Clean up synced finance entry & vendor
+    await request('DELETE', `/api/finance/${syncPayRes.data.syncedFinanceEntry.id}`);
+    await request('DELETE', `/api/wedding/vendors/${syncVendorId}`);
+
+    // Pre-Marriage Notes
+    const seedNotesRes = await request('POST', '/api/wedding/notes/seed-defaults', { body: {} });
+    assert.equal(seedNotesRes.status, 201);
+    assert.equal(seedNotesRes.data.count, 5);
+
+    const customNoteRes = await request('POST', '/api/wedding/notes', {
+      body: { topic: 'Honeymoon Plan', category: 'Future', content: 'Bali or Japan' }
+    });
+    assert.equal(customNoteRes.status, 201);
+    const noteId = customNoteRes.data.note.id;
+
+    const updNoteRes = await request('PUT', `/api/wedding/notes/${noteId}`, {
+      body: { content: 'Japan in spring!' }
+    });
+    assert.equal(updNoteRes.status, 200);
+    assert.equal(updNoteRes.data.note.content, 'Japan in spring!');
+
+    await request('DELETE', `/api/wedding/notes/${noteId}`);
+    await getDb().query('DELETE FROM wedding_notes');
+  });
+
+  await t.test('12. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

@@ -223,6 +223,39 @@ async function initializeSchema(sql) {
         notes TEXT NOT NULL DEFAULT '',
         created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
       );
+
+      CREATE TABLE IF NOT EXISTS wedding_notes (
+        id SERIAL PRIMARY KEY,
+        topic TEXT NOT NULL,
+        content TEXT NOT NULL DEFAULT '',
+        updated_by INTEGER DEFAULT NULL,
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS finance_recurring (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        type TEXT NOT NULL DEFAULT 'expense' CHECK(type IN ('income', 'expense')),
+        category TEXT NOT NULL DEFAULT 'Bills',
+        split_type TEXT NOT NULL DEFAULT 'shared' CHECK(split_type IN ('personal', 'shared')),
+        day_of_month INTEGER NOT NULL DEFAULT 1,
+        last_recorded_month TEXT DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS post_bookmarks (
+        id SERIAL PRIMARY KEY,
+        post_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        UNIQUE(post_id, user_id),
+        FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
     `);
 
     // 2. Safe Index Creation
@@ -250,7 +283,8 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_wedding_tasks_stage ON wedding_tasks(stage)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_tasks_completed ON wedding_tasks(is_completed)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_vendors_status ON wedding_vendors(status)',
-      'CREATE INDEX IF NOT EXISTS idx_wedding_guests_side ON wedding_guests(side)'
+      'CREATE INDEX IF NOT EXISTS idx_wedding_guests_side ON wedding_guests(side)',
+      'CREATE INDEX IF NOT EXISTS idx_post_bookmarks_user ON post_bookmarks(user_id, post_id)'
     ];
 
     for (const idxQuery of indexes) {
@@ -264,6 +298,9 @@ async function initializeSchema(sql) {
     // 3. Safe Column & Table Migrations
     const migrations = [
       "ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT DEFAULT NULL",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS typing_to INTEGER DEFAULT NULL",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS typing_at TIMESTAMP WITH TIME ZONE DEFAULT NULL",
       "ALTER TABLE finance_budgets ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared'))",
       "ALTER TABLE finance_budgets ADD COLUMN IF NOT EXISTS user_id INTEGER",
       "ALTER TABLE finance_goals ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared'))",
@@ -271,6 +308,10 @@ async function initializeSchema(sql) {
       "ALTER TABLE finance_goals ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()",
       "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_story_url TEXT",
       "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_story_type TEXT",
+      "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_message_id INTEGER DEFAULT NULL",
+      "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reactions TEXT NOT NULL DEFAULT '{}'",
+      "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT FALSE",
+      "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE",
       "ALTER TABLE activity_logs DROP CONSTRAINT IF EXISTS activity_logs_action_type_check"
     ];
 

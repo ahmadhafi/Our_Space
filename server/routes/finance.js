@@ -981,12 +981,12 @@ router.get('/trends',
       let queryParams = [startDate];
       
       if (view === 'personal') {
-        queryStr += ' AND (split_type = \'personal\' OR user_id = $2)';
+        queryStr += " AND (split_type = 'personal' OR split_type IS NULL) AND user_id = $2";
         queryParams.push(req.user.id);
       } else if (view === 'shared') {
-        queryStr += ' AND split_type = \'shared\'';
+        queryStr += " AND split_type = 'shared'";
       } else if (view === 'all') {
-        queryStr += ' AND (split_type = \'shared\' OR user_id = $2 OR split_type IS NULL)';
+        queryStr += " AND (split_type = 'shared' OR user_id = $2 OR split_type IS NULL)";
         queryParams.push(req.user.id);
       }
 
@@ -1009,6 +1009,150 @@ router.get('/trends',
       res.json({ trends: trendData });
     } catch (err) {
       console.error('Fetch trends error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+// ==========================================
+// RECURRING BILLS & SUBSCRIPTIONS
+// ==========================================
+
+// GET /api/finance/recurring
+router.get('/recurring', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(
+      `SELECT r.*, u.username, u.display_name
+       FROM finance_recurring r
+       JOIN users u ON r.user_id = u.id
+       WHERE r.split_type = 'shared' OR r.user_id = $1
+       ORDER BY r.day_of_month ASC, r.id ASC`,
+      [req.user.id]
+    );
+    res.json({ recurring: rows });
+  } catch (err) {
+    console.error('Get recurring error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/finance/recurring
+router.post('/recurring',
+  [
+    body('title').trim().isLength({ min: 1, max: 120 }).withMessage('Title is required'),
+    body('amount').isInt({ min: 1 }).withMessage('Amount must be positive'),
+    body('type').optional().isIn(['income', 'expense']),
+    body('category').trim().notEmpty().isLength({ max: 100 }),
+    body('split_type').optional().isIn(VALID_SPLIT_TYPES),
+    body('day_of_month').optional().isInt({ min: 1, max: 31 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+    try {
+      const db = getDb();
+      const { title, amount, type = 'expense', category = 'Bills', split_type = 'shared', day_of_month = 1 } = req.body;
+      const { rows } = await db.query(
+        `INSERT INTO finance_recurring (user_id, title, amount, type, category, split_type, day_of_month)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [req.user.id, title, Number(amount), type, category, split_type, Number(day_of_month)]
+      );
+      res.status(201).json({ item: rows[0] });
+    } catch (err) {
+      console.error('Create recurring error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+// POST /api/finance/recurring/:id/record — Record this recurring item into finance_entries for a given month
+router.post('/recurring/:id/record',
+  [
+    param('id').isInt().toInt(),
+    body('month').optional().matches(/^\d{4}-\d{2}$/)
+  ],
+  async (req, res) => {
+    try {
+      const db = getDb();
+      const { rows } = await db.query('SELECT * FROM finance_recurring WHERE id = $1', [req.params.id]);
+      const item = rows[0];
+      if (!item) return res.status(404).json({ error: 'Recurring item not found' });
+
+      const now = new Date();
+      const targetMonth = req.body.month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const dayStr = String(Math.min(28, Math.max(1, Number(item.day_of_month || 1)))).padStart(2, '0');
+      const entryDate = `${targetMonth}-${dayStr}`;
+
+      const inserted = await db.query(
+        `INSERT INTO finance_entries (user_id, amount, type, category, note, date, split_type, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+        [req.user.id, item.amount, item.type, item.category, `${item.title} (Recurring)`, entryDate, item.split_type, now.toISOString()]
+      );
+
+      await db.query('UPDATE finance_recurring SET last_recorded_month = $1 WHERE id = $2', [targetMonth, item.id]);
+      res.status(201).json({ entry: inserted.rows[0], last_recorded_month: targetMonth });
+    } catch (err) {
+      console.error('Record recurring error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+// DELETE /api/finance/recurring/:id
+router.delete('/recurring/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM finance_recurring WHERE id = $1 RETURNING id', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Recurring item not found' });
+    res.json({ message: 'Recurring item deleted' });
+  } catch (err) {
+    console.error('Delete recurring error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/finance/settle — Record a settlement transfer between partners
+router.post('/settle',
+  [
+    body('amount').isInt({ min: 1 }).withMessage('Settlement amount must be positive'),
+    body('month').optional().matches(/^\d{4}-\d{2}$/),
+    body('note').optional().trim().isLength({ max: 200 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+    try {
+      const db = getDb();
+      const now = new Date();
+      const date = req.body.month ? `${req.body.month}-${String(now.getDate()).padStart(2, '0')}` : now.toISOString().split('T')[0];
+      const amount = Math.round(Number(req.body.amount));
+      const note = req.body.note || 'Couple split settlement';
+
+      await db.query(
+        'INSERT INTO activity_logs (user_id, action_type, description, metadata, created_at) VALUES ($1, $2, $3, $4, $5)',
+        [
+          req.user.id,
+          'FINANCE_ENTRY_ADDED',
+          `${req.user.username} marked couple settlement Rp ${amount.toLocaleString('id-ID')} (${note})`,
+          JSON.stringify({ amount, note, date }),
+          now.toISOString()
+        ]
+      );
+
+      sendPushToPartner(req.user.id, {
+        title: 'Finance Settled ✅',
+        body: `${req.user.display_name || req.user.username} marked Rp ${amount.toLocaleString('id-ID')} as settled`,
+        url: '/finance'
+      }).catch(() => {});
+
+      res.json({ message: 'Settlement recorded!', amount, date });
+    } catch (err) {
+      console.error('Settle error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
   }

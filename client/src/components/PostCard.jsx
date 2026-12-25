@@ -1,50 +1,163 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Heart,
+  MessageCircle,
+  Bookmark,
+  MoreVertical,
+  Pencil,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  X,
+  Volume2
+} from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { apiPost, apiDelete } from '../hooks/useApi';
+import { apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { getMediaUrl } from '../utils/media';
+import { useUi } from './UiProvider';
 import CommentSection from './CommentSection';
 
-export default function PostCard({ post, onDelete, onLikeToggle }) {
+export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle }) {
   const { user } = useAuth();
-  const [liked, setLiked] = useState(post.user_liked);
-  const [likeCount, setLikeCount] = useState(post.like_count);
-  const [commentCount, setCommentCount] = useState(post.comment_count);
+  const { toast, confirm, openLightbox } = useUi();
+
+  const [liked, setLiked] = useState(Boolean(post.user_liked));
+  const [likeCount, setLikeCount] = useState(Number(post.like_count) || 0);
+  const [bookmarked, setBookmarked] = useState(Boolean(post.user_bookmarked));
+  const [commentCount, setCommentCount] = useState(Number(post.comment_count) || 0);
+  const [caption, setCaption] = useState(post.text || '');
+
   const [likeLoading, setLikeLoading] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [bookmarkLoading, setBookmarkLoading] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [showComments, setShowComments] = useState(false);
 
-  const canDelete = user?.id === post.user_id || user?.is_admin;
+  // Edit caption state
+  const [isEditing, setIsEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState(post.text || '');
+  const [savingEdit, setSavingEdit] = useState(false);
 
-  const handleLike = async () => {
+  // Carousel & Double-tap heart animation state
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [showHeartBurst, setShowHeartBurst] = useState(false);
+  const touchStartX = useRef(null);
+  const lastTapRef = useRef(0);
+
+  const canManage = user?.id === post.user_id || user?.is_admin;
+  const mediaList = post.media || [];
+  const imageItems = mediaList
+    .filter((m) => m.media_type === 'image')
+    .map((m) => ({ url: getMediaUrl(m.file_path), caption: caption || undefined }));
+
+  const handleLike = async (forceLikeOnly = false) => {
     if (likeLoading) return;
-    setLikeLoading(true);
+    if (forceLikeOnly && liked) return;
 
-    // Optimistic update
-    setLiked(!liked);
-    setLikeCount(prev => liked ? prev - 1 : prev + 1);
+    setLikeLoading(true);
+    const prevLiked = liked;
+    const prevCount = likeCount;
+    const nextLiked = forceLikeOnly ? true : !prevLiked;
+
+    setLiked(nextLiked);
+    setLikeCount(nextLiked ? prevCount + 1 : Math.max(0, prevCount - 1));
 
     try {
       const data = await apiPost(`/api/posts/${post.id}/like`, {});
-      setLiked(data.liked);
-      setLikeCount(data.like_count);
-    } catch (err) {
-      // Revert on error
-      setLiked(liked);
-      setLikeCount(likeCount);
+      setLiked(Boolean(data.liked));
+      setLikeCount(Number(data.like_count) || 0);
+    } catch {
+      setLiked(prevLiked);
+      setLikeCount(prevCount);
+      toast.error('Failed to update like');
     } finally {
       setLikeLoading(false);
     }
   };
 
+  const handleBookmark = async () => {
+    if (bookmarkLoading) return;
+    setBookmarkLoading(true);
+    const prev = bookmarked;
+    setBookmarked(!prev);
+
+    try {
+      const data = await apiPost(`/api/posts/${post.id}/bookmark`, {});
+      const nextState = Boolean(data.bookmarked);
+      setBookmarked(nextState);
+      toast.success(nextState ? 'Saved to Memories' : 'Removed from Saved Memories');
+      if (onBookmarkToggle) onBookmarkToggle(post.id, nextState);
+    } catch {
+      setBookmarked(prev);
+      toast.error('Failed to update bookmark');
+    } finally {
+      setBookmarkLoading(false);
+    }
+  };
+
+  const handleSaveCaption = async () => {
+    setSavingEdit(true);
+    try {
+      const data = await apiPut(`/api/posts/${post.id}`, { text: editDraft.trim() });
+      const updatedText = data.post?.text ?? editDraft.trim();
+      setCaption(updatedText);
+      setIsEditing(false);
+      toast.success('Caption updated');
+      if (onUpdate) onUpdate({ ...post, text: updatedText });
+    } catch (err) {
+      toast.error(err.message || 'Failed to update caption');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleDelete = async () => {
+    setShowMenu(false);
+    const ok = await confirm({
+      title: 'Delete this post?',
+      message: 'This memory and its comments will be permanently removed.',
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+
     try {
       await apiDelete(`/api/posts/${post.id}`);
+      toast.success('Post deleted');
       if (onDelete) onDelete(post.id);
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message || 'Failed to delete post');
     }
-    setShowDeleteConfirm(false);
+  };
+
+  const handleMediaTap = (mediaItem) => {
+    const now = Date.now();
+    const isDoubleTap = now - lastTapRef.current < 280;
+    lastTapRef.current = now;
+
+    if (isDoubleTap) {
+      setShowHeartBurst(true);
+      setTimeout(() => setShowHeartBurst(false), 700);
+      handleLike(true);
+      return;
+    }
+
+    if (mediaItem.media_type === 'image') {
+      // Wait briefly to see if user double-taps; otherwise open lightbox
+      const tapTime = now;
+      setTimeout(() => {
+        if (lastTapRef.current === tapTime) {
+          const imgIndex = imageItems.findIndex((img) => img.url === getMediaUrl(mediaItem.file_path));
+          openLightbox(imageItems, imgIndex >= 0 ? imgIndex : 0);
+        }
+      }, 240);
+    }
+  };
+
+  const stepSlide = (delta) => {
+    if (mediaList.length <= 1) return;
+    setSlideIdx((prev) => (prev + delta + mediaList.length) % mediaList.length);
   };
 
   const formatTime = (dateStr) => {
@@ -56,139 +169,278 @@ export default function PostCard({ post, onDelete, onLikeToggle }) {
     if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
     if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
     if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
+    });
   };
 
-
+  const activeMedia = mediaList[slideIdx];
 
   return (
     <div className="app-card overflow-hidden animate-fade-in mb-5">
       {/* Header */}
       <div className="flex items-start gap-3 p-4 pb-2">
-        {post.avatar ? (
-          <img src={getMediaUrl(post.avatar)} alt="" className="w-10 h-10 rounded-full object-cover" />
-        ) : (
-          <div className="w-10 h-10 rounded-full flex items-center justify-center text-black font-bold" style={{ background: 'var(--color-accent)' }}>
-            {post.username?.charAt(0).toUpperCase()}
-          </div>
-        )}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-white text-sm">{post.display_name || post.username}</span>
-            <span className="text-xs text-gray-500">@{post.username}</span>
-          </div>
-          <span className="text-xs text-gray-500">{formatTime(post.created_at)}</span>
-        </div>
-
-        {/* 3-Dot Menu */}
-        <div className="relative">
-          <button onClick={() => setShowMenu(!showMenu)} className="p-2 rounded-full hover:bg-white/10 transition-colors text-gray-400">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z" />
-            </svg>
-          </button>
-          
-          {showMenu && (
-            <div className="absolute right-0 mt-2 w-48 bg-[#2A2A2A] rounded-2xl shadow-xl z-50 overflow-hidden border border-[#333] animate-scale-in origin-top-right">
-              {canDelete ? (
-                <>
-                  {!showDeleteConfirm ? (
-                    <button 
-                      onClick={() => setShowDeleteConfirm(true)}
-                      className="w-full text-left px-4 py-3 text-sm text-red-500 font-bold hover:bg-white/5 transition-colors flex items-center gap-2"
-                    >
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-                      </svg>
-                      Delete Post
-                    </button>
-                  ) : (
-                    <div className="p-2 flex gap-2">
-                      <button onClick={handleDelete} className="flex-1 text-xs px-2 py-2 rounded-xl bg-red-500 text-white font-bold hover:bg-red-600 transition-colors">
-                        Confirm
-                      </button>
-                      <button onClick={() => { setShowDeleteConfirm(false); setShowMenu(false); }} className="flex-1 text-xs px-2 py-2 rounded-xl bg-[#3A3A3A] text-white font-bold hover:bg-[#4A4A4A] transition-colors">
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <button 
-                  onClick={() => { alert('Post reported!'); setShowMenu(false); }}
-                  className="w-full text-left px-4 py-3 text-sm text-white font-bold hover:bg-white/5 transition-colors flex items-center gap-2"
-                >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v1.5M3 21v-6m0 0l2.77-.693a9 9 0 016.208.682l.108.054a9 9 0 006.086.71l3.114-.732a48.524 48.524 0 01-.005-10.499l-3.11.732a9 9 0 01-6.085-.711l-.108-.054a9 9 0 00-6.208-.682L3 4.5M3 15V4.5" />
-                  </svg>
-                  Report Post
-                </button>
-              )}
+        <Link to={`/profile/${post.username}`} className="flex-shrink-0">
+          {post.avatar ? (
+            <img
+              src={getMediaUrl(post.avatar)}
+              alt=""
+              className="w-10 h-10 rounded-full object-cover border border-white/10"
+            />
+          ) : (
+            <div
+              className="w-10 h-10 rounded-full flex items-center justify-center text-black font-bold"
+              style={{ background: 'var(--color-accent)' }}
+            >
+              {post.username?.charAt(0).toUpperCase()}
             </div>
           )}
+        </Link>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <Link
+              to={`/profile/${post.username}`}
+              className="font-bold text-white text-sm hover:underline truncate"
+            >
+              {post.display_name || post.username}
+            </Link>
+            <span className="text-xs text-zinc-500 truncate">@{post.username}</span>
+          </div>
+          <span className="text-xs text-zinc-500">{formatTime(post.created_at)}</span>
         </div>
+
+        {/* 3-Dot Menu (only shown for owner / admin) */}
+        {canManage && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowMenu((v) => !v)}
+              className="p-2 rounded-full hover:bg-white/10 transition-colors text-zinc-400 hover:text-white"
+              aria-label="Post options"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+
+            {showMenu && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
+                <div className="absolute right-0 mt-1 w-44 bg-[#1C1C22] rounded-2xl shadow-2xl z-50 overflow-hidden border border-white/10 animate-scale-in origin-top-right">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditDraft(caption);
+                      setIsEditing(true);
+                      setShowMenu(false);
+                    }}
+                    className="w-full text-left px-4 py-3 text-sm text-zinc-200 font-medium hover:bg-white/5 transition-colors flex items-center gap-2.5"
+                  >
+                    <Pencil className="w-4 h-4 text-zinc-400" />
+                    Edit Caption
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    className="w-full text-left px-4 py-3 text-sm text-red-400 font-semibold hover:bg-white/5 transition-colors flex items-center gap-2.5 border-t border-white/5"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete Post
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Text content */}
-      {post.text && (
-        <p className="text-[15px] leading-relaxed px-4 pb-3 text-white whitespace-pre-wrap break-words">{post.text}</p>
+      {/* Text content / Inline Caption Editor */}
+      {isEditing ? (
+        <div className="px-4 pb-3 space-y-2">
+          <textarea
+            value={editDraft}
+            onChange={(e) => setEditDraft(e.target.value)}
+            rows={3}
+            maxLength={2000}
+            className="input-field w-full text-sm resize-none"
+            placeholder="Write a caption..."
+            autoFocus
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              disabled={savingEdit}
+              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-zinc-300 flex items-center gap-1"
+            >
+              <X className="w-3.5 h-3.5" />
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveCaption}
+              disabled={savingEdit}
+              className="btn-primary px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1"
+            >
+              <Check className="w-3.5 h-3.5" />
+              {savingEdit ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        caption && (
+          <p className="text-[15px] leading-relaxed px-4 pb-3 text-zinc-100 whitespace-pre-wrap break-words">
+            {caption}
+          </p>
+        )
       )}
 
-      {/* Media */}
-      {post.media && post.media.length > 0 && (
-        <div className={`w-full ${post.media.length > 1 ? 'grid grid-cols-2 gap-1' : ''}`}>
-          {post.media.map(m => (
-            <div key={m.id} className="w-full">
-              {m.media_type === 'image' && (
-                <img
-                  src={getMediaUrl(m.file_path)}
-                  alt={m.original_name}
-                  className="w-full max-h-[500px] object-cover cursor-pointer hover:opacity-95 transition-opacity"
-                  onClick={() => window.open(getMediaUrl(m.file_path), '_blank')}
-                />
-              )}
-              {m.media_type === 'video' && (
-                <video
-                  src={getMediaUrl(m.file_path)}
-                  controls
-                  className="w-full max-h-[500px] object-cover bg-black"
-                />
-              )}
-              {m.media_type === 'audio' && (
-                <div className="flex items-center gap-3 p-4 bg-[#2A2A2A] mx-4 mb-3 rounded-xl">
-                  <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-[#FFFC00]">
-                    <svg className="w-5 h-5 text-black" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
-                    </svg>
-                  </div>
-                  <audio src={getMediaUrl(m.file_path)} controls className="flex-1 h-10" />
-                </div>
-              )}
+      {/* Media Carousel */}
+      {mediaList.length > 0 && activeMedia && (
+        <div
+          className="relative w-full bg-black/40 select-none overflow-hidden"
+          onTouchStart={(e) => {
+            touchStartX.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (touchStartX.current === null || mediaList.length <= 1) return;
+            const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+            const diff = endX - touchStartX.current;
+            touchStartX.current = null;
+            if (Math.abs(diff) > 45) {
+              stepSlide(diff < 0 ? 1 : -1);
+            }
+          }}
+        >
+          {activeMedia.media_type === 'image' && (
+            <img
+              src={getMediaUrl(activeMedia.file_path)}
+              alt={activeMedia.original_name || 'Post photo'}
+              className="w-full max-h-[520px] object-cover cursor-pointer transition-opacity hover:opacity-95"
+              onClick={() => handleMediaTap(activeMedia)}
+            />
+          )}
+
+          {activeMedia.media_type === 'video' && (
+            <video
+              src={getMediaUrl(activeMedia.file_path)}
+              controls
+              playsInline
+              className="w-full max-h-[520px] object-contain bg-black"
+            />
+          )}
+
+          {activeMedia.media_type === 'audio' && (
+            <div className="flex items-center gap-3 p-4 bg-[#1C1C22] mx-4 my-3 rounded-2xl border border-white/5">
+              <div
+                className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 text-black"
+                style={{ background: 'var(--color-accent)' }}
+              >
+                <Volume2 className="w-5 h-5" />
+              </div>
+              <audio src={getMediaUrl(activeMedia.file_path)} controls className="flex-1 h-10" />
             </div>
-          ))}
+          )}
+
+          {/* Double-tap heart burst animation */}
+          {showHeartBurst && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <Heart className="w-20 h-20 text-rose-500 fill-rose-500 drop-shadow-[0_0_24px_rgba(244,63,94,0.8)] animate-ping" />
+            </div>
+          )}
+
+          {/* Multi-media carousel controls */}
+          {mediaList.length > 1 && (
+            <>
+              <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md text-[11px] font-bold text-white border border-white/10">
+                {slideIdx + 1} / {mediaList.length}
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepSlide(-1);
+                }}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center border border-white/10 transition-colors"
+                aria-label="Previous media"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepSlide(1);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center border border-white/10 transition-colors"
+                aria-label="Next media"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-sm">
+                {mediaList.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSlideIdx(idx);
+                    }}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === slideIdx ? 'w-4 bg-white' : 'w-1.5 bg-white/40'
+                    }`}
+                    aria-label={`Slide ${idx + 1}`}
+                  />
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
       {/* Actions */}
-      <div className="flex items-center gap-6 p-4 text-white">
-        <button
-          onClick={handleLike}
-          className={`flex items-center gap-2 text-sm transition-all duration-200 ${liked ? 'scale-110 text-red-500' : 'hover:scale-110 text-white'}`}
-        >
-          <svg className="w-6 h-6" fill={liked ? 'currentColor' : 'none'} viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
-          </svg>
-          <span className="font-bold">{likeCount}</span>
-        </button>
+      <div className="flex items-center justify-between px-4 py-3 text-white">
+        <div className="flex items-center gap-5">
+          <button
+            type="button"
+            onClick={() => handleLike(false)}
+            className={`flex items-center gap-1.5 text-sm transition-all duration-200 ${
+              liked ? 'text-rose-500 scale-105' : 'text-zinc-300 hover:text-white'
+            }`}
+          >
+            <Heart className={`w-5 h-5 ${liked ? 'fill-rose-500' : ''}`} />
+            <span className="font-semibold tabular-nums">{likeCount}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowComments((v) => !v)}
+            className={`flex items-center gap-1.5 text-sm transition-all duration-200 ${
+              showComments ? 'text-white' : 'text-zinc-300 hover:text-white'
+            }`}
+          >
+            <MessageCircle className={`w-5 h-5 ${showComments ? 'fill-white/15' : ''}`} />
+            <span className="font-semibold tabular-nums">{commentCount}</span>
+          </button>
+        </div>
 
         <button
-          onClick={() => setShowComments(!showComments)}
-          className="flex items-center gap-2 text-sm hover:scale-110 transition-all duration-200"
+          type="button"
+          onClick={handleBookmark}
+          disabled={bookmarkLoading}
+          className={`p-1.5 rounded-full transition-all ${
+            bookmarked
+              ? 'text-amber-400 scale-105'
+              : 'text-zinc-400 hover:text-white hover:bg-white/5'
+          }`}
+          title={bookmarked ? 'Saved to Memories' : 'Save Memory'}
+          aria-label={bookmarked ? 'Remove from Saved Memories' : 'Save Memory'}
         >
-          <svg className="w-6 h-6" fill={showComments ? 'currentColor' : 'none'} viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 01-.923 1.785A5.969 5.969 0 006 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337z" />
-          </svg>
-          <span className="font-bold">{commentCount}</span>
+          <Bookmark className={`w-5 h-5 ${bookmarked ? 'fill-amber-400' : ''}`} />
         </button>
       </div>
 
@@ -198,7 +450,8 @@ export default function PostCard({ post, onDelete, onLikeToggle }) {
           <CommentSection
             postId={post.id}
             comments={[]}
-            onCommentAdded={() => setCommentCount(c => c + 1)}
+            onCommentAdded={() => setCommentCount((c) => c + 1)}
+            onCommentDeleted={() => setCommentCount((c) => Math.max(0, c - 1))}
           />
         </div>
       )}
