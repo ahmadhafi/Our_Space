@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
 const { getDb } = require('../db/connection');
 const { authenticateToken } = require('../middleware/auth');
-const { loginLimiter } = require('../middleware/rateLimit');
+const { loginLimiter, passwordResetLimiter } = require('../middleware/rateLimit');
 
 const ACCESS_TOKEN_EXPIRY = '15m';
 const REFRESH_TOKEN_EXPIRY_DAYS = 7;
@@ -280,6 +280,7 @@ router.put('/password',
 
 // POST /api/auth/forgot-password — Request 6-digit password reset code sent to user's email
 router.post('/forgot-password',
+  passwordResetLimiter,
   [
     body('identifier').trim().notEmpty().withMessage('Masukkan username atau email Anda')
   ],
@@ -341,7 +342,7 @@ router.post('/forgot-password',
 
         // Automatic fallback: send OTP via Push Notification to partner's device
         try {
-          const { sendPushToPartner } = require('../utils/pushService');
+          const { sendPushToPartner } = require('../services/pushService');
           const partnerPush = await sendPushToPartner(user.id, {
             title: `Reset Password @${user.username}`,
             body: `Kode OTP reset password: ${code} (berlaku 15 menit). Sampaikan ke pasangan Anda.`,
@@ -374,6 +375,7 @@ router.post('/forgot-password',
 
 // POST /api/auth/reset-password — Verify 6-digit code and set new password
 router.post('/reset-password',
+  passwordResetLimiter,
   [
     body('identifier').trim().notEmpty().withMessage('Username atau email diperlukan'),
     body('code').trim().isLength({ min: 6, max: 6 }).withMessage('Kode verifikasi harus 6 digit'),

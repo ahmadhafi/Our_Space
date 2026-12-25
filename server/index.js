@@ -19,44 +19,39 @@ const PORT = process.env.PORT || 3001;
 // ── Compression & Security ──
 app.use(compression());
 app.use(helmet({
-  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  crossOriginResourcePolicy: { policy: 'same-origin' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   contentSecurityPolicy: false
 }));
 
-// ── CORS ──
+// ── Strict CORS Allowlist ──
 const allowedOrigins = [
-  'http://localhost:5173',
-  'http://localhost:3000',
-  'http://localhost:3001',
   'https://ourverse.my.id',
-  'http://ourverse.my.id',
-  process.env.CORS_ORIGIN
+  'https://www.ourverse.my.id',
+  process.env.CORS_ORIGIN,
+  ...(process.env.NODE_ENV !== 'production'
+    ? ['http://localhost:5173', 'http://localhost:3000', 'http://localhost:3001']
+    : [])
 ].filter(Boolean);
 
-app.use(cors({
+const corsOptions = {
   origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps, curl, server-to-server)
+    // Allow same-origin / server-to-server / native PWA requests with no Origin header
     if (!origin) return callback(null, true);
-    
-    // Check if origin matches allowed list or ourverse.my.id
-    if (
-      allowedOrigins.includes(origin) ||
-      origin.includes('ourverse.my.id') ||
-      process.env.NODE_ENV !== 'production'
-    ) {
+
+    if (allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
       return callback(null, true);
     }
-    
-    // In production, also allow request origin to prevent browser CORS blocking
-    return callback(null, true);
+
+    return callback(new Error('Origin not allowed by CORS'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin']
-}));
+};
 
-// Pre-flight requests
-app.options('*', cors());
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 // ── Body Parsing ──
 app.use(express.json({ limit: '15mb' }));
@@ -77,8 +72,9 @@ app.use('/api', async (req, res, next) => {
   }
 });
 
-// ── Serve uploads ──
+// ── Private Authenticated Uploads (blocks anonymous public access to couple photos/pricelists) ──
 const fs = require('fs');
+const jwt = require('jsonwebtoken');
 const uploadsPath = process.env.UPLOADS_PATH || path.join(__dirname, '..', 'uploads');
 try {
   if (!fs.existsSync(uploadsPath)) {
@@ -87,15 +83,51 @@ try {
 } catch (e) {
   console.warn('[Our Space] Uploads directory note:', e.message);
 }
+
+async function authenticateUploadAccess(req, res, next) {
+  const accessToken = req.cookies?.access_token;
+  if (accessToken) {
+    try {
+      jwt.verify(accessToken, process.env.JWT_SECRET);
+      return next();
+    } catch {
+      // Fall through to refresh_token check so <img> tags stay visible even if 15m access token just ticked over
+    }
+  }
+
+  const refreshToken = req.cookies?.refresh_token;
+  if (refreshToken) {
+    try {
+      await ensureInitialized();
+      const db = getDb();
+      const { rows } = await db.query(
+        'SELECT id FROM refresh_tokens WHERE token = $1 AND expires_at > NOW() LIMIT 1',
+        [refreshToken]
+      );
+      if (rows.length > 0) return next();
+    } catch {
+      // deny below
+    }
+  }
+
+  return res.status(401).json({ error: 'Authentication required to access private media' });
+}
+
+const uploadStaticOpts = {
+  maxAge: '1h',
+  etag: true,
+  setHeaders: (res, filePath) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    if (filePath.toLowerCase().endsWith('.html') || filePath.toLowerCase().endsWith('.svg')) {
+      res.setHeader('Content-Disposition', 'attachment');
+    }
+  }
+};
+
 const serverUploadsPath = path.join(__dirname, 'uploads');
-app.use('/uploads', express.static(uploadsPath, {
-  maxAge: '1d',
-  etag: true
-}));
-app.use('/uploads', express.static(serverUploadsPath, {
-  maxAge: '1d',
-  etag: true
-}));
+app.use('/uploads', authenticateUploadAccess, express.static(uploadsPath, uploadStaticOpts));
+app.use('/uploads', authenticateUploadAccess, express.static(serverUploadsPath, uploadStaticOpts));
 
 // ── API Routes ──
 app.use('/api/auth', require('./routes/auth'));
@@ -108,6 +140,7 @@ app.use('/api/chat', require('./routes/chat'));
 app.use('/api/push', require('./routes/push'));
 app.use('/api/wedding', require('./routes/wedding'));
 app.use('/api/investments', require('./routes/investments'));
+app.use('/api/reports', require('./routes/reports'));
 
 // ── Health Check ──
 app.get('/api/health', (req, res) => {
@@ -169,16 +202,27 @@ app.use((err, req, res, next) => {
     return res.status(400).json({ error: 'Too many files. Maximum 10 files per upload.' });
   }
 
+  // CORS error
+  if (err.message && err.message.includes('CORS')) {
+    return res.status(403).json({ error: 'Cross-origin request blocked' });
+  }
+
   console.error('Unhandled error:', err);
   res.status(500).json({ error: 'Internal server error' });
 });
 
-// ── Start Server (skip in test environment) ──
+// ── Start Server & Fail-Safe Schedulers (skip in test environment) ──
 if (process.env.NODE_ENV !== 'test') {
   app.listen(PORT, () => {
     console.log(`[Our Space] Server running on port ${PORT}`);
     console.log(`[Our Space] Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`[Our Space] Uploads dir: ${uploadsPath}`);
+    ensureInitialized()
+      .then(() => {
+        const { startSchedulers } = require('./services/backupService');
+        startSchedulers(getDb);
+      })
+      .catch((err) => console.warn('[Our Space] Scheduler init note:', err.message));
   });
 }
 

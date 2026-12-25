@@ -10,7 +10,8 @@ import {
   Pencil,
   Trash2,
   X,
-  Check
+  Check,
+  BarChart3
 } from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
@@ -19,6 +20,7 @@ import { getCategoryColor } from '../components/CategoryPickerModal';
 import ReceiptScannerModal from '../components/ReceiptScannerModal';
 import InvestmentVault from '../components/InvestmentVault';
 import AiFinanceCoach from '../components/AiFinanceCoach';
+import WeeklyReportModal from '../components/WeeklyReportModal';
 import { HeartBurst } from '../components/LoveAnimations';
 import { useAuth } from '../hooks/useAuth';
 import { useUi } from '../components/UiProvider';
@@ -110,6 +112,7 @@ export default function FinancePage() {
   const [sortDir, setSortDir] = useState('desc');
   const [trendData, setTrendData] = useState({ trends: [] });
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [showWeeklyReport, setShowWeeklyReport] = useState(false);
 
   const triggerHeartBurst = () => {
     setShowHeartBurst(true);
@@ -811,14 +814,23 @@ export default function FinancePage() {
           <p className="text-xs text-zinc-500">Cashflow, investments & wedding roadmap</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowWeeklyReport(true)}
+            className="btn-secondary text-xs py-2 px-3"
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>Report & Excel</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setShowScannerModal(true)}
             className="btn-secondary text-xs py-2 px-3"
           >
             <Camera className="w-3.5 h-3.5" />
-            <span>Scan Receipt</span>
+            <span>Scan</span>
           </button>
 
           <button
@@ -2171,6 +2183,8 @@ export default function FinancePage() {
           fetchData();
         }}
       />
+
+      <WeeklyReportModal isOpen={showWeeklyReport} onClose={() => setShowWeeklyReport(false)} />
 
     </div>
   );

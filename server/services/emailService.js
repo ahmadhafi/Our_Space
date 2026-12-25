@@ -138,15 +138,13 @@ async function sendViaSendmail({ from, to, subject, text, html }) {
 }
 
 /**
- * Send password reset verification code to user's email
+ * Generic email sender using Resend -> SMTP -> sendmail fallback chain
  */
-async function sendPasswordResetEmail({ to, username, displayName, code }) {
+async function sendCustomEmail({ to, subject, text, html }) {
   const from = process.env.SMTP_FROM || process.env.SMTP_USER || 'Our Space <noreply@ourverse.my.id>';
-  const content = buildEmailContent({ username, displayName, code });
 
-  // In test environment without external email config, simulate delivery cleanly
   if (process.env.NODE_ENV === 'test' && !process.env.SMTP_HOST && !process.env.RESEND_API_KEY) {
-    return { sent: true, method: 'simulated', simulated: true, code };
+    return { sent: true, method: 'simulated', simulated: true };
   }
 
   const errors = [];
@@ -154,7 +152,7 @@ async function sendPasswordResetEmail({ to, username, displayName, code }) {
   // 1. Try Resend HTTPS API (best for cPanel — never blocked by SMTP firewalls)
   if (process.env.RESEND_API_KEY) {
     try {
-      const res = await sendViaResend({ from, to, ...content });
+      const res = await sendViaResend({ from, to, subject, text, html });
       if (res) return res;
     } catch (err) {
       errors.push(err.message);
@@ -164,7 +162,7 @@ async function sendPasswordResetEmail({ to, username, displayName, code }) {
   // 2. Try Explicit SMTP (cPanel mail.ourverse.my.id or Gmail App Password)
   if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
     try {
-      const res = await sendViaSmtp({ from, to, ...content });
+      const res = await sendViaSmtp({ from, to, subject, text, html });
       if (res) return res;
     } catch (err) {
       errors.push(`SMTP: ${err.message}`);
@@ -173,7 +171,7 @@ async function sendPasswordResetEmail({ to, username, displayName, code }) {
 
   // 3. Fallback to local sendmail on cPanel
   try {
-    const res = await sendViaSendmail({ from, to, ...content });
+    const res = await sendViaSendmail({ from, to, subject, text, html });
     if (res) return res;
   } catch (err) {
     errors.push(`Sendmail: ${err.message}`);
@@ -185,6 +183,16 @@ async function sendPasswordResetEmail({ to, username, displayName, code }) {
   throw new Error(detail);
 }
 
+/**
+ * Send password reset verification code to user's email
+ */
+async function sendPasswordResetEmail({ to, username, displayName, code }) {
+  const content = buildEmailContent({ username, displayName, code });
+  const result = await sendCustomEmail({ to, ...content });
+  return { ...result, code: result.simulated ? code : undefined };
+}
+
 module.exports = {
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  sendCustomEmail
 };

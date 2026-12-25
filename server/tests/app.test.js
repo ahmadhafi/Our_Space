@@ -974,7 +974,100 @@ test('Our Space Full Application Test Suite', async (t) => {
     await getDb().query('UPDATE wedding_settings SET engagement_date = NULL, lamaran_budget = 0, target_budget = 0');
   });
 
-  await t.test('14. Logout', async () => {
+  await t.test('14. Security Hardening, Excel (.xlsx) Export/Template, Weekly Report & Fail-Safe Backup/Restore', async () => {
+    // 1. Verify private /uploads blocks unauthenticated requests (401)
+    const unauthUploadRes = await fetch(`${baseUrl}/uploads/avatars/nonexistent.png`);
+    assert.equal(unauthUploadRes.status, 401, 'Unauthenticated /uploads request must return 401');
+
+    // 2. Verify unsafe HTML file upload to wedding attachments is rejected (400)
+    const tmpNoteRes = await request('POST', '/api/wedding/notes', {
+      body: { topic: 'Security Filter Test', content: 'Testing upload filter' }
+    });
+    assert.equal(tmpNoteRes.status, 201);
+    const tmpNoteId = tmpNoteRes.data.note.id;
+
+    const badForm = new FormData();
+    badForm.append('file', new Blob(['<script>alert(1)</script>'], { type: 'text/html' }), 'evil.html');
+    const badUploadRes = await request('POST', `/api/wedding/notes/${tmpNoteId}/attachments`, {
+      body: badForm,
+      isFormData: true
+    });
+    assert.equal(badUploadRes.status, 400, 'Unsafe HTML upload must be rejected with 400');
+
+    await request('DELETE', `/api/wedding/notes/${tmpNoteId}`);
+
+    // 3. Verify Weekly Progress & Finance Report endpoint
+    const weeklyRes = await request('GET', '/api/reports/weekly');
+    assert.equal(weeklyRes.status, 200, `Weekly report failed: ${JSON.stringify(weeklyRes.data)}`);
+    assert.ok(weeklyRes.data.report.dailyFinance);
+    assert.ok(weeklyRes.data.report.weddingFinance);
+    assert.ok(weeklyRes.data.report.investments);
+    assert.ok(weeklyRes.data.report.progress);
+
+    // 4. Verify Live Excel (.xlsx) and Blank Template (.xlsx) return valid ZIP/OOXML buffers
+    const cookieHeader = getCookieHeader();
+
+    const excelLiveRes = await fetch(`${baseUrl}/api/reports/export/excel`, { headers: { Cookie: cookieHeader } });
+    assert.equal(excelLiveRes.status, 200);
+    const liveBuf = Buffer.from(await excelLiveRes.arrayBuffer());
+    assert.equal(liveBuf.subarray(0, 4).toString('hex'), '504b0304', 'Live Excel must start with valid ZIP/XLSX magic bytes');
+    assert.ok(liveBuf.length > 1500, 'Live Excel workbook should contain full sheets');
+
+    const excelTplRes = await fetch(`${baseUrl}/api/reports/export/template`, { headers: { Cookie: cookieHeader } });
+    assert.equal(excelTplRes.status, 200);
+    const tplBuf = Buffer.from(await excelTplRes.arrayBuffer());
+    assert.equal(tplBuf.subarray(0, 4).toString('hex'), '504b0304', 'Excel template must start with valid ZIP/XLSX magic bytes');
+    assert.ok(tplBuf.length > 1500, 'Excel template should contain formatted guide & data sheets');
+
+    // 5. Verify Fail-Safe Backup Creation, Status, Download, Checksum & Safe Transactional Restore
+    const createBakRes = await request('POST', '/api/reports/backup/create', { body: {} });
+    assert.equal(createBakRes.status, 201, `Create backup failed: ${JSON.stringify(createBakRes.data)}`);
+    assert.ok(createBakRes.data.backup.filename.startsWith('ourspace-backup-'));
+
+    const statusRes = await request('GET', '/api/reports/backup/status');
+    assert.equal(statusRes.status, 200);
+    assert.equal(statusRes.data.security.strictCors, true);
+    assert.equal(statusRes.data.security.privateAuthenticatedUploads, true);
+    assert.ok(statusRes.data.backups.length >= 1);
+
+    const dlBakRes = await request('GET', '/api/reports/backup/download');
+    assert.equal(dlBakRes.status, 200);
+    assert.ok(dlBakRes.data.checksum && dlBakRes.data.tables);
+
+    // Tampered checksum must be rejected
+    const badRestoreRes = await request('POST', '/api/reports/backup/restore', {
+      body: { snapshot: { ...dlBakRes.data, checksum: 'tampered_checksum_value' } }
+    });
+    assert.equal(badRestoreRes.status, 400, 'Corrupted backup checksum must be rejected');
+
+    // Valid snapshot restores cleanly inside a transaction + creates pre-restore safety backup
+    const restoreRes = await request('POST', '/api/reports/backup/restore', {
+      body: { snapshot: dlBakRes.data }
+    });
+    assert.equal(restoreRes.status, 200, `Safe restore failed: ${JSON.stringify(restoreRes.data)}`);
+    assert.ok(restoreRes.data.safetyBackup.includes('pre-restore'));
+
+    // 6. Verify Weekly Email Digest (simulated cleanly in test mode when user has email)
+    await getDb().query("UPDATE users SET email = 'hafi@ourverse.my.id' WHERE username = 'hafi'");
+    const emailDigestRes = await request('POST', '/api/reports/weekly/send-email', { body: {} });
+    assert.equal(emailDigestRes.status, 200, `Weekly email digest failed: ${JSON.stringify(emailDigestRes.data)}`);
+    assert.ok(emailDigestRes.data.sentCount >= 1);
+    await getDb().query("UPDATE users SET email = NULL WHERE username = 'hafi'");
+
+    // Clean up test disk backups created during test run
+    const fs = require('fs');
+    const path = require('path');
+    const { backupsDir } = require('../services/backupService');
+    if (fs.existsSync(backupsDir)) {
+      for (const f of fs.readdirSync(backupsDir)) {
+        if (f.startsWith('ourspace-backup-') || f === '.scheduler-state.json') {
+          fs.unlinkSync(path.join(backupsDir, f));
+        }
+      }
+    }
+  });
+
+  await t.test('15. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

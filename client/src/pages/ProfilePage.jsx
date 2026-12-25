@@ -10,6 +10,7 @@ import { useUi } from '../components/UiProvider';
 import ThemePicker from '../components/ThemePicker';
 import PostCard from '../components/PostCard';
 import IosInstallPrompt from '../components/IosInstallPrompt';
+import DataSafetyVault from '../components/DataSafetyVault';
 
 export default function ProfilePage() {
   const { username: routeUsername } = useParams();
@@ -679,6 +680,13 @@ export default function ProfilePage() {
               {pushError}
             </p>
           )}
+        </div>
+      )}
+
+      {/* Security, Excel Reports & Fail-Safe Backup Vault (Own Profile Only) */}
+      {isOwner && (
+        <div className="mt-6">
+          <DataSafetyVault />
         </div>
       )}
 

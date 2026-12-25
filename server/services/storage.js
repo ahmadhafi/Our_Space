@@ -26,33 +26,47 @@ try {
  * @returns {Promise<string>} - relative path (e.g. 'posts/123-file.jpg')
  */
 async function saveMedia(folder, originalName, buffer) {
-  const targetDir = path.join(uploadsDir, folder);
+  const safeFolder = String(folder || 'misc').replace(/[^a-zA-Z0-9_-]/g, '');
+  const baseDir = path.resolve(uploadsDir);
+  const targetDir = path.resolve(baseDir, safeFolder);
+  if (!targetDir.startsWith(baseDir + path.sep) && targetDir !== baseDir) {
+    throw new Error('Invalid upload folder');
+  }
   if (!fs.existsSync(targetDir)) {
     fs.mkdirSync(targetDir, { recursive: true });
   }
 
-  const ext = path.extname(originalName || '') || '.jpg';
-  const base = path.basename(originalName || 'file', ext).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const rawExt = path.extname(originalName || '').toLowerCase();
+  const ext = /^\.[a-z0-9]{1,8}$/.test(rawExt) ? rawExt : '.jpg';
+  const base = path.basename(originalName || 'file', rawExt).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60) || 'file';
   const filename = `${Date.now()}-${base}${ext}`;
-  const filePath = path.join(targetDir, filename);
+  const filePath = path.resolve(targetDir, filename);
+  if (!filePath.startsWith(targetDir + path.sep)) {
+    throw new Error('Invalid upload filename');
+  }
 
   await fs.promises.writeFile(filePath, buffer);
 
   // Return relative path: 'posts/1715000-photo.jpg'
   // client getMediaUrl resolves this to '/uploads/posts/1715000-photo.jpg'
-  return `${folder}/${filename}`;
+  return `${safeFolder}/${filename}`;
 }
 
 /**
- * Delete a media file from local disk.
+ * Delete a media file from local disk with strict path traversal guard.
  * @param {string} filePathRel
  */
 async function deleteMedia(filePathRel) {
   if (!filePathRel || filePathRel.startsWith('http')) return;
 
   try {
-    const cleanRelPath = filePathRel.replace(/^\/?uploads\//, '');
-    const fullPath = path.join(uploadsDir, cleanRelPath);
+    const cleanRelPath = String(filePathRel).replace(/^\/?uploads\//, '');
+    const baseDir = path.resolve(uploadsDir);
+    const fullPath = path.resolve(baseDir, cleanRelPath);
+    if (!fullPath.startsWith(baseDir + path.sep)) {
+      console.warn('[Storage] Blocked path traversal delete attempt:', filePathRel);
+      return;
+    }
     if (fs.existsSync(fullPath)) {
       await fs.promises.unlink(fullPath);
     }

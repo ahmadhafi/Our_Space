@@ -2,7 +2,7 @@
 deployment:
   tasks:
     - export DEPLOYPATH=/home/ourverse/ourspace
-    - mkdir -p $DEPLOYPATH/uploads $DEPLOYPATH/tmp $DEPLOYPATH/client $DEPLOYPATH/server
+    - mkdir -p $DEPLOYPATH/uploads $DEPLOYPATH/backups $DEPLOYPATH/tmp $DEPLOYPATH/client $DEPLOYPATH/server
     - /bin/cp -f app.js package.json package-lock.json .env.example $DEPLOYPATH/
     - /bin/cp -Rf server/* $DEPLOYPATH/server/
     - /bin/rm -rf $DEPLOYPATH/client/dist

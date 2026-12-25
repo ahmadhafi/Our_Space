@@ -2,6 +2,7 @@ const express = require('express');
 const { body, param, validationResult } = require('express-validator');
 const { getDb } = require('../db/connection');
 const { authenticateToken } = require('../middleware/auth');
+const { aiChatLimiter } = require('../middleware/rateLimit');
 
 const router = express.Router();
 router.use(authenticateToken);
@@ -795,6 +796,7 @@ router.get('/ai-context', async (req, res) => {
 // POST /api/investments/ai-chat — Interactive in-app conversation with Gemini AI Coach using live couple data
 router.post(
   '/ai-chat',
+  aiChatLimiter,
   [
     body('message').trim().isLength({ min: 1, max: 1500 }).withMessage('Message is required')
   ],

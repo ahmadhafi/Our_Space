@@ -12,10 +12,30 @@ const { getDb } = require('../db/connection');
 const { authenticateToken } = require('../middleware/auth');
 const { sendPushToPartner } = require('../services/pushService');
 const { saveMedia, deleteMedia } = require('../services/storage');
+const { aiChatLimiter } = require('../middleware/rateLimit');
+
+const ALLOWED_ATTACHMENT_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/heic',
+  'image/heif',
+  'application/pdf'
+]);
+const ALLOWED_ATTACHMENT_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.pdf']);
 
 const attachmentUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = require('path').extname(file.originalname || '').toLowerCase();
+    if (ALLOWED_ATTACHMENT_MIMES.has(file.mimetype) && (!ext || ALLOWED_ATTACHMENT_EXTS.has(ext))) {
+      return cb(null, true);
+    }
+    return cb(new Error('File type not allowed. Only JPG, PNG, WEBP, GIF, HEIC images and PDF files are permitted.'));
+  }
 });
 
 const VALID_STAGES = ['lamaran', '12-6m', '6-3m', '3-1m', 'final-month'];
@@ -976,6 +996,7 @@ router.post('/notes/seed-defaults', async (req, res) => {
 // POST /api/wedding/notes/summarize — AI Meeting Summarizer (paste messy notes/WA chat -> clean Topic, Summary, Decisions & Action Items)
 router.post(
   '/notes/summarize',
+  aiChatLimiter,
   [body('rawText').trim().isLength({ min: 5, max: 8000 }).withMessage('Paste your meeting notes or chat first')],
   async (req, res) => {
     const errors = validationResult(req);
