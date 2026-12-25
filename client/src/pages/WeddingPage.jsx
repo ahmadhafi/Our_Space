@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Heart, Settings } from 'lucide-react';
 import useSWR from 'swr';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { useUi } from '../components/UiProvider';
+import { FloatingHearts, HeartBurst } from '../components/LoveAnimations';
 
 const formatRp = (amount) => `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
 
@@ -40,6 +42,12 @@ const INVITE_STATUS_LABELS = {
 export default function WeddingPage() {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'checklist' | 'vendors' | 'guests' | 'notes'
   const [showSettings, setShowSettings] = useState(false);
+  const [showBurst, setShowBurst] = useState(false);
+
+  const triggerBurst = () => {
+    setShowBurst(true);
+    setTimeout(() => setShowBurst(false), 1000);
+  };
 
   const { data: overview, mutate: mutateOverview, isLoading: overviewLoading } = useSWR('/api/wedding/overview', apiGet);
   const { data: tasksData, mutate: mutateTasks } = useSWR('/api/wedding/tasks', apiGet);
@@ -62,12 +70,14 @@ export default function WeddingPage() {
 
   return (
     <div className="animate-fade-in px-3 sm:px-4 pb-6 space-y-4">
+      <HeartBurst active={showBurst} />
+
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-2">
             <span>{overview?.settings?.title || 'Our Wedding'}</span>
-            <span className="text-lg">💍</span>
+            <Heart className="w-4 h-4 animate-heartbeat" style={{ color: 'var(--color-accent)' }} fill="currentColor" />
           </h1>
           <p className="text-xs text-zinc-500">Road to marriage — savings, checklist, vendors, guests & notes</p>
         </div>
@@ -77,12 +87,13 @@ export default function WeddingPage() {
           onClick={() => setShowSettings(true)}
           className="btn-secondary text-xs py-2 px-3.5"
         >
-          ⚙ Plan Settings
+          <Settings className="w-3.5 h-3.5" />
+          <span>Plan Settings</span>
         </button>
       </div>
 
       {/* Segmented Tabs */}
-      <div className="grid grid-cols-5 bg-[#131316] p-1 rounded-2xl border border-white/[0.08] gap-1">
+      <div className="grid grid-cols-5 bg-[#141219] p-1 rounded-2xl border border-white/[0.08] gap-1">
         {[
           { id: 'overview', label: 'Overview' },
           { id: 'checklist', label: 'Checklist' },
@@ -97,7 +108,7 @@ export default function WeddingPage() {
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={`py-2 px-1 rounded-xl text-[11px] sm:text-xs font-medium transition-all truncate ${
-                active ? 'text-[#09090b] font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
+                active ? 'text-[#0b0a0e] font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
               }`}
               style={active ? { background: 'var(--color-accent)' } : undefined}
             >
@@ -120,6 +131,7 @@ export default function WeddingPage() {
           tasks={tasksData?.tasks || []}
           users={overview?.users || []}
           onRefresh={refreshAll}
+          onCelebrate={triggerBurst}
         />
       )}
 
@@ -128,6 +140,7 @@ export default function WeddingPage() {
           vendors={vendorsData?.vendors || []}
           targetBudget={overview?.savings?.target || 0}
           onRefresh={refreshAll}
+          onCelebrate={triggerBurst}
         />
       )}
 
@@ -182,15 +195,16 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
 
   return (
     <div className="space-y-4">
-      {/* Hero Countdown Card */}
+      {/* Hero Countdown Card with subtle floating hearts */}
       <div
         className="rounded-3xl p-5 sm:p-6 border relative overflow-hidden"
         style={{
-          background: 'linear-gradient(145deg, var(--color-accent-light), #131316 58%)',
+          background: 'linear-gradient(145deg, var(--color-accent-light), #141219 58%)',
           borderColor: 'var(--color-accent-border)'
         }}
       >
-        <div className="flex items-start justify-between gap-4">
+        <FloatingHearts count={6} />
+        <div className="relative z-10 flex items-start justify-between gap-4">
           <div className="space-y-1.5">
             <span className="badge text-[11px]">
               {formattedDate ? `Target: ${formattedDate}` : 'Date not set yet'}
@@ -230,7 +244,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
                 background: `conic-gradient(var(--color-accent) ${readinessPct * 3.6}deg, rgba(255,255,255,0.08) 0deg)`
               }}
             >
-              <div className="w-full h-full rounded-full bg-[#131316] flex flex-col items-center justify-center">
+              <div className="w-full h-full rounded-full bg-[#141219] flex flex-col items-center justify-center">
                 <span className="text-lg font-bold text-zinc-100 leading-none">{readinessPct}%</span>
                 <span className="text-[9px] text-zinc-500 mt-0.5 uppercase tracking-wider">Ready</span>
               </div>
@@ -245,7 +259,11 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           <div>
             <h3 className="text-sm font-bold text-zinc-100">Wedding Fund & Monthly Pace</h3>
             <p className="text-[11px] text-zinc-500">
-              {linkedGoal ? `Linked to Finance goal: "${linkedGoal.title}"` : 'Link a Finance savings goal in Settings to auto-track savings'}
+              {savings.investmentSaved > 0
+                ? `Includes ${formatRp(savings.investmentSaved)} from Investment Vault${linkedGoal ? ` + "${linkedGoal.title}"` : ''}`
+                : linkedGoal
+                ? `Linked to Finance goal: "${linkedGoal.title}"`
+                : 'Link a Finance goal or mark Bibit/Bareksa pockets for Wedding'}
             </p>
           </div>
           <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold border ${paceBadge.cls}`}>
@@ -385,7 +403,7 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
 }
 
 /* ─────────────────────────── CHECKLIST TAB ─────────────────────────── */
-function ChecklistTab({ tasks, users, onRefresh }) {
+function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
   const { toast, confirm } = useUi();
   const [stageFilter, setStageFilter] = useState('all');
   const [showAdd, setShowAdd] = useState(false);
@@ -446,7 +464,8 @@ function ChecklistTab({ tasks, users, onRefresh }) {
 
   const handleToggle = async (id) => {
     try {
-      await apiPatch(`/api/wedding/tasks/${id}/toggle`);
+      const res = await apiPatch(`/api/wedding/tasks/${id}/toggle`);
+      if (res?.task?.is_completed && onCelebrate) onCelebrate();
       await onRefresh();
     } catch (err) {
       toast.error(err.message);
@@ -659,7 +678,7 @@ function ChecklistTab({ tasks, users, onRefresh }) {
 }
 
 /* ─────────────────────────── VENDORS TAB ─────────────────────────── */
-function VendorsTab({ vendors, targetBudget, onRefresh }) {
+function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
   const { toast, confirm } = useUi();
   const [showAdd, setShowAdd] = useState(false);
   const [editingVendor, setEditingVendor] = useState(null);
@@ -733,6 +752,7 @@ function VendorsTab({ vendors, targetBudget, onRefresh }) {
           ? 'Payment recorded & synced to Shared Finance!'
           : 'Vendor payment recorded!'
       );
+      if (onCelebrate) onCelebrate();
       await onRefresh();
     } catch (err) {
       toast.error(err.message);

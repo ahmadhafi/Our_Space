@@ -796,7 +796,54 @@ test('Our Space Full Application Test Suite', async (t) => {
     await getDb().query('DELETE FROM wedding_notes');
   });
 
-  await t.test('12. Logout', async () => {
+  await t.test('12. Smart Investment Vault (Bibit/Bareksa CRUD, Wedding Fund Auto-Sync & Hybrid AI Coach)', async () => {
+    // 1. Add Bibit mutual fund pocket allocated to Wedding Fund
+    const invCreateRes = await request('POST', '/api/investments', {
+      body: {
+        platform: 'Bibit',
+        name: 'Dana Nikah RDPU',
+        asset_type: 'mutual_fund',
+        invested_amount: 15000000,
+        current_value: 16200000,
+        include_in_wedding: true
+      }
+    });
+    assert.equal(invCreateRes.status, 201, `Create investment failed: ${JSON.stringify(invCreateRes.data)}`);
+    const invId = invCreateRes.data.investment.id;
+
+    // 2. Verify GET /api/investments summary
+    const invListRes = await request('GET', '/api/investments');
+    assert.equal(invListRes.status, 200);
+    assert.ok(invListRes.data.summary.totalValue >= 16200000);
+    assert.ok(invListRes.data.summary.weddingAllocatedValue >= 16200000);
+
+    // 3. Update balance
+    const invUpdRes = await request('PUT', `/api/investments/${invId}`, {
+      body: { current_value: 17000000 }
+    });
+    assert.equal(invUpdRes.status, 200);
+    assert.equal(Number(invUpdRes.data.investment.current_value), 17000000);
+
+    // 4. Verify Wedding Overview auto-includes wedding-allocated investment
+    const wedOvRes = await request('GET', '/api/wedding/overview');
+    assert.equal(wedOvRes.status, 200);
+    assert.ok(wedOvRes.data.savings.investmentSaved >= 17000000);
+    assert.ok(wedOvRes.data.savings.saved >= 17000000);
+
+    // 5. Verify Hybrid AI Financial Coach endpoint
+    const aiRes = await request('GET', '/api/investments/ai-insights');
+    assert.equal(aiRes.status, 200);
+    assert.ok(typeof aiRes.data.score === 'number' && aiRes.data.score >= 15 && aiRes.data.score <= 100);
+    assert.ok(typeof aiRes.data.headline === 'string' && aiRes.data.headline.length > 0);
+    assert.ok(Array.isArray(aiRes.data.tips) && aiRes.data.tips.length > 0);
+    assert.ok(aiRes.data.metrics.totalInvestmentValue >= 17000000);
+
+    // 6. Clean up test investment
+    const delInvRes = await request('DELETE', `/api/investments/${invId}`);
+    assert.equal(delInvRes.status, 200);
+  });
+
+  await t.test('13. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

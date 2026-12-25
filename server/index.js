@@ -107,6 +107,7 @@ app.use('/api/stories', require('./routes/stories'));
 app.use('/api/chat', require('./routes/chat'));
 app.use('/api/push', require('./routes/push'));
 app.use('/api/wedding', require('./routes/wedding'));
+app.use('/api/investments', require('./routes/investments'));
 
 // ── Health Check ──
 app.get('/api/health', (req, res) => {

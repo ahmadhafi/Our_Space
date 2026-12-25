@@ -32,8 +32,8 @@ export default function ChatList() {
 
   return (
     <div className="animate-fade-in px-4 pb-20">
-      <h1 className="text-2xl font-bold mb-6 flex items-center gap-2 text-white">
-        Chats <span className="text-lg">💬</span>
+      <h1 className="text-2xl font-bold mb-6 text-white tracking-tight">
+        Chats
       </h1>
 
       {loading ? (

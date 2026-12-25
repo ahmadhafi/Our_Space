@@ -65,10 +65,14 @@ router.get('/overview', async (req, res) => {
       ? goals.find(g => g.id === settings.linked_goal_id) || null
       : null;
 
-    // Fetch tasks, vendors, guests summary
+    // Fetch tasks, vendors, guests, and wedding-allocated investments
     const { rows: tasks } = await db.query('SELECT * FROM wedding_tasks ORDER BY due_date ASC NULLS LAST, id ASC');
     const { rows: vendors } = await db.query('SELECT * FROM wedding_vendors ORDER BY due_date ASC NULLS LAST, id ASC');
     const { rows: guests } = await db.query('SELECT * FROM wedding_guests');
+    const { rows: invSumRows } = await db.query(
+      'SELECT COALESCE(SUM(current_value), 0) AS total FROM investments WHERE include_in_wedding = TRUE'
+    );
+    const investmentSaved = Number(invSumRows[0]?.total || 0);
 
     // Countdown math
     let daysRemaining = null;
@@ -82,11 +86,12 @@ router.get('/overview', async (req, res) => {
       monthsRemaining = Math.max(0, daysRemaining / 30.44);
     }
 
-    // Savings pace calculation
+    // Savings pace calculation (Linked Finance Goal + Wedding-allocated Investments)
     const effectiveTarget = Number(settings.target_budget) > 0
       ? Number(settings.target_budget)
       : Number(linkedGoal?.target_amount || 0);
-    const savedAmount = Number(linkedGoal?.current_amount || 0);
+    const goalSaved = Number(linkedGoal?.current_amount || 0);
+    const savedAmount = goalSaved + investmentSaved;
     const savingsRemaining = Math.max(0, effectiveTarget - savedAmount);
     const savingsProgressPct = effectiveTarget > 0
       ? Math.min(100, Math.round((savedAmount / effectiveTarget) * 100))
@@ -196,6 +201,8 @@ router.get('/overview', async (req, res) => {
       savings: {
         target: effectiveTarget,
         saved: savedAmount,
+        goalSaved,
+        investmentSaved,
         remaining: savingsRemaining,
         progressPct: savingsProgressPct,
         monthlyRequired,

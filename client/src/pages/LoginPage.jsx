@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FloatingHearts } from '../components/LoveAnimations';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { apiPost } from '../hooks/useApi';
@@ -112,6 +113,7 @@ export default function LoginPage() {
         />
       </div>
 
+      <FloatingHearts count={6} />
       <div className="w-full max-w-md relative z-10">
         {/* Brand */}
         <div className="text-center mb-8 animate-slide-up">
@@ -123,7 +125,7 @@ export default function LoginPage() {
           <h1 className="text-3xl font-bold tracking-tight text-zinc-100">
             Our Space
           </h1>
-          <p className="text-zinc-400 mt-1 text-sm">A private space for two ✨</p>
+          <p className="text-zinc-400 mt-1 text-sm">A private space for two</p>
         </div>
 
         {/* Card */}

@@ -322,22 +322,51 @@ router.post('/forgot-password',
         [user.id, code, expiresAt]
       );
 
-      await sendPasswordResetEmail({
-        to: user.email,
-        username: user.username,
-        displayName: user.display_name,
-        code
-      });
+      try {
+        const emailResult = await sendPasswordResetEmail({
+          to: user.email,
+          username: user.username,
+          displayName: user.display_name,
+          code
+        });
 
-      res.json({
-        message: `Kode verifikasi 6 digit telah dikirim ke email ${maskEmail(user.email)}`,
-        maskedEmail: maskEmail(user.email),
-        username: user.username
-      });
+        return res.json({
+          message: `Kode verifikasi 6 digit telah dikirim ke email ${maskEmail(user.email)}`,
+          maskedEmail: maskEmail(user.email),
+          username: user.username,
+          delivery: emailResult.method || 'email'
+        });
+      } catch (emailErr) {
+        console.warn('Email delivery failed, attempting partner push fallback:', emailErr.message);
+
+        // Automatic fallback: send OTP via Push Notification to partner's device
+        try {
+          const { sendPushToPartner } = require('../utils/pushService');
+          const partnerPush = await sendPushToPartner(user.id, {
+            title: `Reset Password @${user.username}`,
+            body: `Kode OTP reset password: ${code} (berlaku 15 menit). Sampaikan ke pasangan Anda.`,
+            url: '/profile'
+          });
+          if (partnerPush && partnerPush.sent > 0) {
+            return res.json({
+              message: `Server email belum aktif, namun kode 6 digit telah otomatis dikirim lewat Push Notification ke HP pasangan Anda! Mintalah kode tersebut untuk melanjutkan.`,
+              maskedEmail: maskEmail(user.email),
+              username: user.username,
+              delivery: 'partner_push'
+            });
+          }
+        } catch (pushErr) {
+          console.warn('Partner push fallback also unavailable:', pushErr.message);
+        }
+
+        return res.status(500).json({
+          error: `Gagal mengirim email reset password (${emailErr.message}). Tambahkan RESEND_API_KEY atau SMTP_HOST/SMTP_USER/SMTP_PASS di cPanel Environment Variables, atau minta pasangan me-reset dari halaman Profile.`
+        });
+      }
     } catch (err) {
       console.error('Forgot password error:', err);
       res.status(500).json({
-        error: 'Gagal mengirim email reset password. Pastikan konfigurasi SMTP di .env sudah benar atau minta pasangan me-reset dari halaman Profile.'
+        error: 'Terjadi kesalahan saat memproses reset password.'
       });
     }
   }

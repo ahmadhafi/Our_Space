@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -7,13 +7,13 @@
 :root {
   --color-accent: #f472b6;
   --color-accent-light: rgba(244, 114, 182, 0.14);
-  --color-accent-border: rgba(244, 114, 182, 0.35);
-  --color-bg: #09090b;
-  --color-surface: #131316;
-  --color-surface-elevated: #1c1c22;
+  --color-accent-border: rgba(244, 114, 182, 0.34);
+  --color-bg: #0b0a0e;
+  --color-surface: #141219;
+  --color-surface-elevated: #1e1b26;
   --color-border: rgba(255, 255, 255, 0.08);
-  --color-text: #f4f4f5;
-  --color-muted: #a1a1aa;
+  --color-text: #f5f3f7;
+  --color-muted: #a19cab;
 }
 
 * {
@@ -31,7 +31,7 @@ html {
 }
 
 body {
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   background-color: var(--color-bg);
   color: var(--color-text);
   min-height: 100%;
@@ -41,7 +41,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Subtle ambient background glow tied to active accent color */
+/* Soft Romantic Dark ambient blush glow */
 body::before {
   content: '';
   position: fixed;
@@ -49,8 +49,8 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(600px circle at 15% -5%, var(--color-accent-light), transparent 60%),
-    radial-gradient(500px circle at 85% 105%, rgba(167, 139, 250, 0.07), transparent 60%);
+    radial-gradient(640px circle at 12% -6%, var(--color-accent-light), transparent 62%),
+    radial-gradient(540px circle at 88% 106%, rgba(192, 132, 252, 0.08), transparent 62%);
 }
 
 button, a, [role="button"], input, select, textarea {
@@ -109,15 +109,15 @@ main, .scroll-smooth-area {
   }
 }
 
-/* Unified component design tokens */
+/* Unified proportional component design tokens */
 @layer components {
   .app-card,
   .glass-card,
   .glass-card-solid {
-    @apply rounded-2xl sm:rounded-3xl;
+    @apply rounded-3xl;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.24);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.28);
   }
 
   .app-card-elevated {
@@ -126,10 +126,24 @@ main, .scroll-smooth-area {
     border: 1px solid var(--color-border);
   }
 
+  /* Unified proportional modal overlay & bottom-sheet (mobile) / centered card (desktop) */
+  .modal-overlay {
+    @apply fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4;
+    animation: fadeIn 0.2s ease-out;
+  }
+
+  .modal-sheet {
+    @apply w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 max-h-[90dvh] overflow-y-auto shadow-2xl;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+    animation: slideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold transition-all duration-200 active:scale-[0.98];
     background: var(--color-accent);
-    color: #09090b;
+    color: #0b0a0e;
     box-shadow: 0 4px 18px var(--color-accent-light);
   }
 
@@ -145,7 +159,7 @@ main, .scroll-smooth-area {
   }
 
   .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.09);
     border-color: rgba(255, 255, 255, 0.16);
   }
 
@@ -174,12 +188,12 @@ main, .scroll-smooth-area {
   .chip {
     @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 whitespace-nowrap;
     background: rgba(255, 255, 255, 0.05);
-    color: #a1a1aa;
+    color: #a19cab;
     border: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .chip:hover {
-    color: #f4f4f5;
+    color: #f5f3f7;
     background: rgba(255, 255, 255, 0.1);
   }
 
@@ -198,9 +212,104 @@ main, .scroll-smooth-area {
   border: 2.5px solid rgba(255, 255, 255, 0.12);
   border-top-color: var(--color-accent);
   border-radius: 50%;
-  animation: spin 0.65s linear infinite;
+  animation: spin 0.7s linear infinite;
 }
 
+/* Animations */
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes floatHeart {
+  0% {
+    transform: translateY(110%) scale(0.8) rotate(-8deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.24;
+  }
+  80% {
+    opacity: 0.18;
+  }
+  100% {
+    transform: translateY(-20%) scale(1.1) rotate(12deg);
+    opacity: 0;
+  }
+}
+
+@keyframes heartBurst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.4) rotate(0deg);
+  }
+  65% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) scale(1.15) rotate(var(--rot));
+  }
+}
+
+@keyframes heartbeatGlow {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.12); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.08); }
+  70% { transform: scale(1); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.25s ease-out;
+}
+
+.animate-slide-up {
+  animation: slideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-scale-in {
+  animation: scaleIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.floating-heart {
+  position: absolute;
+  bottom: -24px;
+  animation: floatHeart 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.heart-burst-particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  animation: heartBurst 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 0 10px var(--color-accent-border));
+}
+
+.animate-heartbeat {
+  animation: heartbeatGlow 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-heart,
+  .heart-burst-particle,
+  .animate-heartbeat {
+    animation: none;
+  }
 }

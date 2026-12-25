@@ -1,9 +1,25 @@
 import { useState, useEffect, useCallback } from 'react';
+import {
+  Camera,
+  Plus,
+  Eye,
+  EyeOff,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Pencil,
+  Trash2,
+  X,
+  Check
+} from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import FinanceForm from '../components/FinanceForm';
-import { getCategoryColor, getCategoryIcon } from '../components/CategoryPickerModal';
+import { getCategoryColor } from '../components/CategoryPickerModal';
 import ReceiptScannerModal from '../components/ReceiptScannerModal';
+import InvestmentVault from '../components/InvestmentVault';
+import AiFinanceCoach from '../components/AiFinanceCoach';
+import { HeartBurst } from '../components/LoveAnimations';
 import { useAuth } from '../hooks/useAuth';
 import { useUi } from '../components/UiProvider';
 
@@ -40,8 +56,12 @@ export default function FinancePage() {
   const { user } = useAuth();
   const { toast, confirm } = useUi();
   const [data, setData] = useState(null);
+  const [investmentsData, setInvestmentsData] = useState(null);
+  const [aiInsights, setAiInsights] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [showHeartBurst, setShowHeartBurst] = useState(false);
   const [view, setView] = useState('all'); // 'personal' | 'shared' | 'all'
-  const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' | 'planning' | 'reports'
+  const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' | 'investments' | 'planning' | 'reports'
   
   const [hideBalance, setHideBalance] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -91,9 +111,26 @@ export default function FinancePage() {
   const [trendData, setTrendData] = useState({ trends: [] });
   const [selectedCategory, setSelectedCategory] = useState(null);
 
+  const triggerHeartBurst = () => {
+    setShowHeartBurst(true);
+    setTimeout(() => setShowHeartBurst(false), 1000);
+  };
+
+  const fetchAiInsights = useCallback(async () => {
+    setAiLoading(true);
+    try {
+      const res = await apiGet('/api/investments/ai-insights');
+      setAiInsights(res);
+    } catch (e) {
+      console.error('ai insights error:', e);
+    } finally {
+      setAiLoading(false);
+    }
+  }, []);
+
   const fetchData = useCallback(async () => {
     try {
-      const [financeRes, goalsRes, trendsRes, recurringRes] = await Promise.all([
+      const [financeRes, goalsRes, trendsRes, recurringRes, invRes] = await Promise.all([
         apiGet(`/api/finance?month=${month}&view=${view}`).catch(e => {
           console.error('finance error:', e);
           return null;
@@ -109,12 +146,15 @@ export default function FinancePage() {
         apiGet('/api/finance/recurring').catch(e => {
           console.error('recurring error:', e);
           return { recurring: [] };
+        }),
+        apiGet('/api/investments').catch(e => {
+          console.error('investments error:', e);
+          return null;
         })
       ]);
 
-      if (financeRes) {
-        setData(financeRes);
-      }
+      if (financeRes) setData(financeRes);
+      if (invRes) setInvestmentsData(invRes);
       setGoals(goalsRes?.goals || []);
       const trends = Array.isArray(trendsRes) ? { trends: trendsRes } : (trendsRes || { trends: [] });
       setTrendData(trends);
@@ -128,6 +168,12 @@ export default function FinancePage() {
     setLoading(true);
     fetchData().finally(() => setLoading(false));
   }, [fetchData]);
+
+  useEffect(() => {
+    if (activeTab === 'reports' && !aiInsights) {
+      fetchAiInsights();
+    }
+  }, [activeTab, aiInsights, fetchAiInsights]);
 
   const handleEntryCreated = () => {
     fetchData();
@@ -375,6 +421,7 @@ export default function FinancePage() {
       setContributeGoalId(null);
       setContributeInput({ amount: '', instrument: 'Cash' });
       toast.success('Deposit added to goal!');
+      triggerHeartBurst();
       fetchData();
     } catch (err) {
       toast.error(err.message);
@@ -755,105 +802,114 @@ export default function FinancePage() {
 
   return (
     <div className="animate-fade-in px-3 sm:px-4 pb-24 max-w-3xl mx-auto text-white space-y-4">
-      
+      <HeartBurst active={showHeartBurst} />
+
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">Finance</h1>
-          <p className="text-xs text-gray-500">Expense tracking & financial overview</p>
+          <p className="text-xs text-zinc-500">Cashflow, investments & wedding roadmap</p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setShowScannerModal(true)}
-            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 active:scale-95 text-white text-xs font-medium transition-all flex items-center gap-1.5"
+            className="btn-secondary text-xs py-2 px-3"
           >
-            <span>📷 Scan Receipt</span>
+            <Camera className="w-3.5 h-3.5" />
+            <span>Scan Receipt</span>
           </button>
 
           <button
-            onClick={() => setShowForm(!showForm)}
-            className="px-4 py-2 rounded-xl bg-white hover:bg-gray-200 active:scale-95 text-black text-xs font-semibold transition-all"
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="btn-primary text-xs py-2 px-3.5"
           >
-            {showForm ? 'Close' : '+ New Entry'}
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Entry</span>
           </button>
         </div>
       </div>
 
-      {/* Modern Balance Card */}
-      <div className="bg-[#121212] rounded-2xl p-5 border border-white/10 shadow-lg space-y-4">
-        <div className="flex items-center justify-between">
+      {/* Unified Proportional Balance Card */}
+      <div
+        className="app-card p-5 space-y-4 relative overflow-hidden"
+        style={{
+          background: 'linear-gradient(145deg, var(--color-accent-light), var(--color-surface) 62%)'
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] uppercase tracking-wider font-medium text-gray-400">Net Balance</span>
+            <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">Net Balance</span>
             <button
               type="button"
               onClick={() => setHideBalance(!hideBalance)}
-              className="text-gray-500 hover:text-gray-300 text-xs transition-colors"
+              className="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors"
+              aria-label={hideBalance ? 'Show amounts' : 'Hide amounts'}
             >
-              {hideBalance ? 'Show' : 'Hide'}
+              {hideBalance ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
             </button>
           </div>
 
-          <div className="flex rounded-lg p-0.5 bg-black/40 border border-white/10 text-xs">
-            <button
-              onClick={() => setView('personal')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
-                view === 'personal' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              Personal
-            </button>
-            <button
-              onClick={() => setView('shared')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
-                view === 'shared' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              Shared
-            </button>
-            <button
-              onClick={() => setView('all')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
-                view === 'all' ? 'bg-white text-black font-semibold' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              All
-            </button>
+          <div className="flex rounded-xl p-0.5 bg-black/35 border border-white/[0.08] text-xs">
+            {[
+              { id: 'personal', label: 'Personal' },
+              { id: 'shared', label: 'Shared' },
+              { id: 'all', label: 'All' }
+            ].map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setView(v.id)}
+                className={`px-2.5 py-1 rounded-lg transition-all ${
+                  view === v.id ? 'bg-white text-black font-semibold' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="text-3xl font-bold text-white tracking-tight">
+        <div className="text-3xl font-extrabold text-white tracking-tight">
           {displayAmount(data?.summary?.netBalance || 0)}
         </div>
 
-        {/* Sub Income / Expense Row */}
-        <div className="grid grid-cols-2 gap-3 pt-3 border-t border-white/5 text-xs">
-          <div>
-            <span className="text-gray-500 block mb-0.5 font-medium">Income</span>
-            <span className="font-semibold text-emerald-400 text-sm">
+        {/* Proportional 3-Metric Summary Row */}
+        <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-white/[0.07] text-xs">
+          <div className="app-card-elevated p-3">
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Income</span>
+            <span className="font-bold text-emerald-400 text-xs sm:text-sm block mt-0.5 truncate">
               {displayAmount(data?.summary?.totalIncome || 0)}
             </span>
           </div>
-          <div>
-            <span className="text-gray-500 block mb-0.5 font-medium">Expense</span>
-            <span className="font-semibold text-rose-400 text-sm">
+          <div className="app-card-elevated p-3">
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Expense</span>
+            <span className="font-bold text-rose-400 text-xs sm:text-sm block mt-0.5 truncate">
               {displayAmount(data?.summary?.totalExpense || 0)}
             </span>
           </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('investments')}
+            className="app-card-elevated p-3 text-left hover:border-white/20 transition-colors"
+          >
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Invested</span>
+            <span className="font-bold text-xs sm:text-sm block mt-0.5 truncate" style={{ color: 'var(--color-accent)' }}>
+              {displayAmount(investmentsData?.summary?.totalValue || 0)}
+            </span>
+          </button>
         </div>
       </div>
 
       {/* Couple Split Settlement Card */}
       {view !== 'personal' && data?.settlement && Number(data.settlement.totalShared) > 0 && (
-        <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="app-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
-              <span className="text-sm">🤝</span>
-              <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">
-                Couple Split Settlement
-              </span>
-            </div>
+            <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400 block">
+              Couple Split Settlement
+            </span>
             {Number(data.settlement.owedAmount) > 0 ? (
               <p className="text-sm text-zinc-200">
                 <strong className="text-white">{data.settlement.debtorName}</strong> owes{' '}
@@ -864,7 +920,7 @@ export default function FinancePage() {
               </p>
             ) : (
               <p className="text-sm font-medium text-emerald-400">
-                ✓ All shared expenses are evenly settled!
+                All shared expenses are evenly settled.
               </p>
             )}
             <p className="text-[11px] text-zinc-500">
@@ -879,174 +935,109 @@ export default function FinancePage() {
               disabled={settling}
               className="btn-primary px-4 py-2 rounded-xl text-xs font-bold shrink-0 disabled:opacity-50"
             >
-              {settling ? 'Recording...' : '✓ Mark as Settled'}
+              <Check className="w-3.5 h-3.5" />
+              {settling ? 'Recording...' : 'Mark Settled'}
             </button>
           )}
         </div>
       )}
 
-      {/* Segmented Navigation Tabs */}
-      <div className="flex bg-[#121212] p-1 rounded-xl border border-white/10 text-xs font-medium">
+      {/* Segmented 4-Tab Navigation */}
+      <div className="grid grid-cols-4 bg-[#141219] p-1 rounded-2xl border border-white/[0.08] gap-1 text-[11px] sm:text-xs font-medium">
         {[
           { id: 'transactions', label: 'Transactions' },
+          { id: 'investments', label: 'Investments' },
           { id: 'planning', label: 'Planning' },
-          { id: 'reports', label: 'Reports' }
-        ].map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 py-2 rounded-lg transition-all ${
-              activeTab === tab.id
-                ? 'bg-white text-black font-semibold shadow-sm'
-                : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+          { id: 'reports', label: 'AI Insights' }
+        ].map(tab => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`py-2 px-1 rounded-xl transition-all truncate ${
+                isActive ? 'text-[#0b0a0e] font-semibold shadow-sm' : 'text-zinc-400 hover:text-white'
+              }`}
+              style={isActive ? { background: 'var(--color-accent)' } : undefined}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Inline Form */}
+      {/* Unified New Transaction Modal */}
       {showForm && (
-        <FinanceForm 
-          onEntryCreated={handleEntryCreated} 
+        <FinanceForm
+          asModal
+          onEntryCreated={handleEntryCreated}
           defaultSplitType={view === 'shared' ? 'shared' : 'personal'}
-          onCancel={() => setShowForm(false)} 
+          onCancel={() => setShowForm(false)}
         />
       )}
 
-      {/* Month Selector Bar */}
-      <div className="flex items-center justify-between bg-[#121212] rounded-xl px-4 py-2 border border-white/10 text-xs">
-        <button onClick={() => changeMonth(-1)} className="text-gray-400 hover:text-white font-bold p-1">
-          ‹ Previous
-        </button>
-        <span className="font-semibold text-gray-200">{getMonthLabel()}</span>
-        <button onClick={() => changeMonth(1)} className="text-gray-400 hover:text-white font-bold p-1">
-          Next ›
-        </button>
-      </div>
+      {/* Month Selector Bar (hidden on Investments tab) */}
+      {activeTab !== 'investments' && (
+        <div className="flex items-center justify-between app-card px-4 py-2.5 text-xs">
+          <button
+            type="button"
+            onClick={() => changeMonth(-1)}
+            className="text-zinc-400 hover:text-white font-semibold p-1 inline-flex items-center gap-1"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Prev</span>
+          </button>
+          <span className="font-bold text-zinc-100">{getMonthLabel()}</span>
+          <button
+            type="button"
+            onClick={() => changeMonth(1)}
+            className="text-zinc-400 hover:text-white font-semibold p-1 inline-flex items-center gap-1"
+          >
+            <span>Next</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* TAB 1: TRANSACTIONS */}
+      {/* TAB 1: TRANSACTIONS (Clean & Focused) */}
       {/* ───────────────────────────────────────────────────────────── */}
       {activeTab === 'transactions' && (
         <div className="space-y-4">
-          
-          {/* Monthly Spending Comparison */}
-          <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm">
-            <div className="flex items-center justify-between mb-2">
-              <div>
-                <span className="text-[11px] uppercase tracking-wider font-medium text-gray-400">Monthly Spending</span>
-                <div className="flex items-baseline gap-2 mt-0.5">
-                  <span className="text-lg font-bold text-white">
-                    {displayAmount(monthComp.currentSpent)}
-                  </span>
-                  {monthComp.previousSpent > 0 && (
-                    <span className={`text-[11px] font-medium ${
-                      monthComp.isDecrease ? 'text-emerald-400' : 'text-rose-400'
-                    }`}>
-                      {monthComp.isDecrease ? '↓' : '↑'} {Math.abs(monthComp.diffPercent)}% vs last month
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="h-24 w-full pt-1">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={[
-                    { name: 'Last month', amount: monthComp.previousSpent },
-                    { name: 'This month', amount: monthComp.currentSpent }
-                  ]}
-                  margin={{ top: 5, right: 5, left: 5, bottom: 0 }}
-                >
-                  <XAxis dataKey="name" stroke="#666" fontSize={10} tickLine={false} axisLine={false} />
-                  <Tooltip 
-                    formatter={(val) => [formatRp(val), 'Spent']}
-                    contentStyle={{ backgroundColor: '#1a1a1a', border: '1px solid #333', borderRadius: '8px', fontSize: '11px' }}
-                  />
-                  <Bar dataKey="amount" fill="#e11d48" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* Top Spending Categories */}
-          {topSpendings.length > 0 && (
-            <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-2.5">
-              <div className="flex items-center justify-between pb-1.5 border-b border-white/5">
-                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Top Spending</span>
-                <span className="text-[11px] text-gray-500">{topSpendings.length} categories</span>
-              </div>
-
-              <div className="space-y-2">
-                {topSpendings.map(item => (
-                  <div key={item.category} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm">{getCategoryIcon(item.category)}</span>
-                        <span className="text-gray-200 font-medium">{item.category}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="text-gray-500 font-mono text-[11px]">{item.percentage}%</span>
-                        <span className="font-semibold text-white">{displayAmount(item.amount)}</span>
-                      </div>
-                    </div>
-                    <div className="w-full bg-white/5 h-1 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ 
-                          width: `${item.percentage}%`,
-                          backgroundColor: getCategoryColor(item.category)
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Transactions List */}
-          <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/5">
+          <div className="app-card p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/[0.06]">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                  {selectedCategory ? `${selectedCategory}` : 'All Transactions'}
+                <span className="text-xs font-bold text-zinc-200 uppercase tracking-wider">
+                  {selectedCategory ? selectedCategory : 'Transactions'}
                 </span>
                 {selectedCategory && (
-                  <button 
-                    onClick={() => setSelectedCategory(null)} 
-                    className="text-[10px] text-gray-400 hover:text-white underline"
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory(null)}
+                    className="text-[11px] text-zinc-400 hover:text-white underline"
                   >
                     Clear
                   </button>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 text-[11px] text-gray-400">
-                <button
-                  onClick={() => toggleSort('date')}
-                  className="hover:text-white"
-                >
+              <div className="flex items-center gap-2.5 text-[11px] text-zinc-400">
+                <button type="button" onClick={() => toggleSort('date')} className="hover:text-white">
                   Date {sortField === 'date' && (sortDir === 'asc' ? '↑' : '↓')}
                 </button>
                 <span>•</span>
-                <button
-                  onClick={() => toggleSort('amount')}
-                  className="hover:text-white"
-                >
+                <button type="button" onClick={() => toggleSort('amount')} className="hover:text-white">
                   Amount {sortField === 'amount' && (sortDir === 'asc' ? '↑' : '↓')}
                 </button>
-                <span>•</span>
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white font-medium transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/15 text-zinc-200 font-medium transition-colors"
                   title="Export filtered transactions as CSV"
                 >
-                  ⬇ CSV
+                  <Download className="w-3 h-3" />
+                  <span>CSV</span>
                 </button>
               </div>
             </div>
@@ -1058,7 +1049,7 @@ export default function FinancePage() {
                 value={txSearch}
                 onChange={(e) => setTxSearch(e.target.value)}
                 placeholder="Search category, note, or payer..."
-                className="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/30"
+                className="input-field text-xs py-2 flex-1"
               />
               <div className="flex items-center gap-1.5">
                 {['all', 'expense', 'income'].map((t) => (
@@ -1066,10 +1057,8 @@ export default function FinancePage() {
                     key={t}
                     type="button"
                     onClick={() => setTxTypeFilter(t)}
-                    className={`px-2.5 py-2 rounded-xl text-[11px] font-semibold capitalize transition-colors ${
-                      txTypeFilter === t
-                        ? 'bg-white text-black'
-                        : 'bg-white/5 text-zinc-400 hover:text-white'
+                    className={`px-3 py-2 rounded-xl text-[11px] font-semibold capitalize transition-colors ${
+                      txTypeFilter === t ? 'bg-white text-black' : 'bg-white/[0.06] text-zinc-400 hover:text-white'
                     }`}
                   >
                     {t}
@@ -1079,13 +1068,11 @@ export default function FinancePage() {
                   <select
                     value={txPayerFilter}
                     onChange={(e) => setTxPayerFilter(e.target.value)}
-                    className="bg-black/40 border border-white/10 rounded-xl px-2.5 py-2 text-[11px] text-zinc-200 focus:outline-none"
+                    className="input-field text-[11px] py-2 w-auto"
                   >
                     <option value="all">All Payers</option>
                     {uniquePayers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
+                      <option key={p.id} value={p.id}>{p.name}</option>
                     ))}
                   </select>
                 )}
@@ -1093,66 +1080,60 @@ export default function FinancePage() {
             </div>
 
             {sortedEntries().length === 0 ? (
-              <div className="py-8 text-center text-gray-500 text-xs">
-                No transactions recorded for this month.
+              <div className="py-10 text-center text-zinc-500 text-xs">
+                No transactions recorded for this period.
               </div>
             ) : (
-              <div className="divide-y divide-white/5">
+              <div className="divide-y divide-white/[0.06]">
                 {sortedEntries().map(entry => (
-                  <div 
+                  <div
                     key={entry.id}
-                    className="py-2.5 flex items-center justify-between hover:bg-white/[0.02] px-1.5 rounded-lg transition-colors group"
+                    className="py-3 flex items-center justify-between gap-3 hover:bg-white/[0.02] px-1.5 rounded-xl transition-colors group"
                   >
-                    {/* Left: Category icon, Title & Date */}
-                    <div className="flex items-center gap-3">
-                      <div 
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-sm bg-white/5 border border-white/10"
-                        style={{ borderColor: `${getCategoryColor(entry.category)}40` }}
-                      >
-                        {getCategoryIcon(entry.category)}
-                      </div>
-                      <div>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: getCategoryColor(entry.category) }}
+                      />
+                      <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-xs text-white">{entry.category}</span>
+                          <span className="font-semibold text-xs text-white truncate">{entry.category}</span>
                           {entry.split_type === 'shared' && (
-                            <span className="text-[9px] px-1.5 py-0.2 bg-white/10 text-gray-300 rounded font-medium">
+                            <span className="text-[10px] px-1.5 py-0.5 bg-white/[0.08] text-zinc-300 rounded-md font-medium shrink-0">
                               Shared
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-gray-500">
+                        <p className="text-[11px] text-zinc-500 truncate">
                           {entry.note || (entry.type === 'income' ? 'Income' : 'Expense')} • {formatDateStr(entry.date)}
                         </p>
                       </div>
                     </div>
 
-                    {/* Right: Amount & Options */}
-                    <div className="flex items-center gap-2.5 text-right">
+                    <div className="flex items-center gap-2.5 text-right shrink-0">
                       <div>
-                        <span className={`font-semibold text-xs ${
-                          entry.type === 'income' ? 'text-emerald-400' : 'text-white'
-                        }`}>
+                        <span className={`font-bold text-xs ${entry.type === 'income' ? 'text-emerald-400' : 'text-white'}`}>
                           {entry.type === 'income' ? '+' : '-'} {displayAmount(entry.amount)}
                         </span>
-                        <p className="text-[10px] text-gray-500">{entry.display_name || entry.username}</p>
+                        <p className="text-[10px] text-zinc-500">{entry.display_name || entry.username}</p>
                       </div>
 
                       <div className="flex items-center gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
+                          type="button"
                           onClick={() => startEditEntry(entry)}
-                          className="p-2 rounded-lg bg-white/5 sm:bg-transparent hover:bg-white/10 text-gray-300 hover:text-white text-xs active:scale-95 transition-all"
-                          title="Edit"
+                          className="p-2 rounded-lg bg-white/5 sm:bg-transparent hover:bg-white/10 text-zinc-400 hover:text-white transition-all"
                           aria-label="Edit entry"
                         >
-                          ✎
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDelete(entry.id)}
-                          className="p-2 rounded-lg bg-red-500/10 sm:bg-transparent hover:bg-red-500/20 text-red-400 hover:text-red-300 text-xs active:scale-95 transition-all"
-                          title="Delete"
+                          className="p-2 rounded-lg bg-rose-500/10 sm:bg-transparent hover:bg-rose-500/20 text-rose-400 transition-all"
                           aria-label="Delete entry"
                         >
-                          ✕
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
@@ -1161,8 +1142,19 @@ export default function FinancePage() {
               </div>
             )}
           </div>
-
         </div>
+      )}
+
+      {/* ───────────────────────────────────────────────────────────── */}
+      {/* TAB 2: INVESTMENTS (Bibit / Bareksa / Gold / Stocks Vault) */}
+      {/* ───────────────────────────────────────────────────────────── */}
+      {activeTab === 'investments' && (
+        <InvestmentVault
+          investmentsData={investmentsData}
+          hideBalance={hideBalance}
+          onRefresh={fetchData}
+          onCelebrate={triggerHeartBurst}
+        />
       )}
 
       {/* ───────────────────────────────────────────────────────────── */}
@@ -1172,7 +1164,7 @@ export default function FinancePage() {
         <div className="space-y-4">
           
           {/* Zero-Based Budgeting (ZBB) Card */}
-          <div className="bg-[#121212] rounded-2xl p-5 border border-white/10 shadow-sm space-y-4">
+          <div className="app-card p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/5 pb-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -1277,7 +1269,7 @@ export default function FinancePage() {
           </div>
 
           {/* Category Budgets */}
-          <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-3">
+          <div className="app-card p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-white/5 pb-2">
               <div>
                 <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Category Budgets</span>
@@ -1323,7 +1315,7 @@ export default function FinancePage() {
                       >
                         {EXPENSE_CATEGORIES.map(cat => (
                           <option key={cat} value={cat}>
-                            {getCategoryIcon(cat)} {cat}
+                            {cat}
                           </option>
                         ))}
                       </select>
@@ -1399,8 +1391,8 @@ export default function FinancePage() {
                   return (
                     <div key={b.id} className="p-3 bg-white/[0.02] rounded-xl border border-white/5 space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-1.5">
-                          <span>{getCategoryIcon(b.category)}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: getCategoryColor(b.category) }} />
                           <span className="font-medium text-white">{b.category}</span>
                           {isOver && (
                             <span className="text-[9px] px-1.5 py-0.2 bg-rose-500/20 text-rose-300 rounded font-semibold">
@@ -1431,7 +1423,7 @@ export default function FinancePage() {
           </div>
 
           {/* Savings Goals */}
-          <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-3">
+          <div className="app-card p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-white/5 pb-2">
               <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Savings Goals</span>
               <button
@@ -1608,7 +1600,7 @@ export default function FinancePage() {
           </div>
 
           {/* Recurring Monthly Bills */}
-          <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-3">
+          <div className="app-card p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-white/5 pb-2">
               <div>
                 <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Recurring Bills</span>
@@ -1649,7 +1641,7 @@ export default function FinancePage() {
                     className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white"
                   >
                     {EXPENSE_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>{getCategoryIcon(cat)} {cat}</option>
+                      <option key={cat} value={cat}>{cat}</option>
                     ))}
                   </select>
                   <div className="grid grid-cols-2 gap-2">
@@ -1665,7 +1657,7 @@ export default function FinancePage() {
                     <select
                       value={recurringInput.split_type}
                       onChange={(e) => setRecurringInput({ ...recurringInput, split_type: e.target.value })}
-                      className="w-full bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
+                      className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white"
                     >
                       <option value="shared">Shared</option>
                       <option value="personal">Personal</option>
@@ -1687,7 +1679,7 @@ export default function FinancePage() {
                   return (
                     <div key={item.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-base">{getCategoryIcon(item.category)}</span>
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: getCategoryColor(item.category) }} />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="font-semibold text-white truncate">{item.title}</span>
@@ -1732,67 +1724,19 @@ export default function FinancePage() {
       )}
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* TAB 3: REPORTS */}
+      {/* TAB 4: AI INSIGHTS & REPORTS */}
       {/* ───────────────────────────────────────────────────────────── */}
       {activeTab === 'reports' && (
         <div className="space-y-4">
-          
-          {/* 1. Financial Review & Smart Expense Recommendations ("Spend Wisely") */}
-          <div className="bg-[#121212] rounded-2xl p-5 border border-white/10 shadow-sm space-y-3.5">
-            <div className="flex items-center justify-between border-b border-white/5 pb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="text-base">💡</span>
-                <div>
-                  <span className="text-xs font-bold text-white uppercase tracking-wider">Financial Review & Recommendations</span>
-                  <p className="text-[11px] text-gray-400">Actionable advice to optimize your spending and spend wisely</p>
-                </div>
-              </div>
-              <span className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
-                Spend Wisely
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {financialReviews.map((item, idx) => (
-                <div 
-                  key={idx} 
-                  className={`p-3.5 rounded-xl border space-y-1.5 transition-all ${
-                    item.type === 'warning' 
-                      ? 'bg-rose-500/5 border-rose-500/20' 
-                      : item.type === 'tip'
-                      ? 'bg-amber-500/5 border-amber-500/20'
-                      : 'bg-emerald-500/5 border-emerald-500/20'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm">{item.icon}</span>
-                      <h4 className="text-xs font-bold text-white">{item.title}</h4>
-                    </div>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase ${
-                      item.type === 'warning' 
-                        ? 'bg-rose-500/20 text-rose-300' 
-                        : item.type === 'tip'
-                        ? 'bg-amber-500/20 text-amber-300'
-                        : 'bg-emerald-500/20 text-emerald-300'
-                    }`}>
-                      {item.badge}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-300 leading-relaxed">{item.description}</p>
-                  {item.recommendation && (
-                    <div className="pt-1 text-[11px] text-gray-400 flex items-start gap-1.5">
-                      <span className="text-emerald-400 font-bold">Tip:</span>
-                      <span>{item.recommendation}</span>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
+          <AiFinanceCoach
+            insights={aiInsights}
+            loading={aiLoading}
+            hideBalance={hideBalance}
+            onRefresh={fetchAiInsights}
+          />
 
           {/* 2. Category Breakdown Pie Chart */}
-          <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-3">
+          <div className="app-card p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Category Breakdown</span>
@@ -1877,11 +1821,14 @@ export default function FinancePage() {
                 {/* Header */}
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <div 
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl bg-white/10 border border-white/15 shadow-md"
+                    <div
+                      className="w-10 h-10 rounded-2xl flex items-center justify-center bg-white/5 border border-white/15"
                       style={{ borderColor: `${getCategoryColor(selectedCategory)}80` }}
                     >
-                      {getCategoryIcon(selectedCategory)}
+                      <span
+                        className="w-4 h-4 rounded-full"
+                        style={{ backgroundColor: getCategoryColor(selectedCategory) }}
+                      />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
@@ -1987,7 +1934,7 @@ export default function FinancePage() {
 
           {/* 4. Monthly Trend Bar Chart */}
           {trendData?.trends && trendData.trends.length > 0 && (
-            <div className="bg-[#121212] rounded-2xl p-4 border border-white/10 shadow-sm space-y-3">
+            <div className="app-card p-5 space-y-3">
               <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">Income vs Expense Trend</span>
               
               <div className="h-56 w-full">
@@ -2022,67 +1969,70 @@ export default function FinancePage() {
 
       {/* Edit Entry Modal */}
       {editingEntryId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in text-white">
-          <div className="w-full max-w-sm bg-[#121212] p-5 rounded-2xl border border-white/10 shadow-2xl space-y-3">
-            <h3 className="font-semibold text-sm text-white">Edit Transaction</h3>
-            <form onSubmit={handleEditEntry} className="space-y-2.5">
+        <div className="modal-overlay" onClick={() => setEditingEntryId(null)}>
+          <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+              <h3 className="font-bold text-base text-white">Edit Transaction</h3>
+              <button
+                type="button"
+                onClick={() => setEditingEntryId(null)}
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleEditEntry} className="space-y-3">
               <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Amount (IDR)</label>
+                <label className="text-[11px] font-medium text-zinc-400 block mb-1">Amount (IDR)</label>
                 <input
                   type="number"
                   value={editEntryInput.amount}
                   onChange={(e) => setEditEntryInput({ ...editEntryInput, amount: e.target.value })}
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white font-semibold text-sm"
+                  className="input-field text-sm font-semibold"
                   min="1"
                   required
                 />
               </div>
 
-              <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Category</label>
-                <input
-                  type="text"
-                  value={editEntryInput.category}
-                  onChange={(e) => setEditEntryInput({ ...editEntryInput, category: e.target.value })}
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-white text-xs"
-                  required
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Category</label>
+                  <input
+                    type="text"
+                    value={editEntryInput.category}
+                    onChange={(e) => setEditEntryInput({ ...editEntryInput, category: e.target.value })}
+                    className="input-field text-xs"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={editEntryInput.date}
+                    onChange={(e) => setEditEntryInput({ ...editEntryInput, date: e.target.value })}
+                    className="input-field text-xs"
+                    required
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Note</label>
+                <label className="text-[11px] font-medium text-zinc-400 block mb-1">Note</label>
                 <input
                   type="text"
                   value={editEntryInput.note}
                   onChange={(e) => setEditEntryInput({ ...editEntryInput, note: e.target.value })}
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-white text-xs"
+                  className="input-field text-xs"
                 />
               </div>
 
-              <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Date</label>
-                <input
-                  type="date"
-                  value={editEntryInput.date}
-                  onChange={(e) => setEditEntryInput({ ...editEntryInput, date: e.target.value })}
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-white text-xs"
-                  required
-                />
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingEntryId(null)}
-                  className="flex-1 py-1.5 bg-white/10 text-white rounded-lg text-xs font-medium"
-                >
+              <div className="flex gap-2.5 pt-2">
+                <button type="button" onClick={() => setEditingEntryId(null)} className="btn-secondary flex-1 text-xs">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-1.5 bg-white text-black rounded-lg text-xs font-semibold"
-                >
-                  Save
+                <button type="submit" className="btn-primary flex-1 text-xs">
+                  Save Changes
                 </button>
               </div>
             </form>
@@ -2092,58 +2042,56 @@ export default function FinancePage() {
 
       {/* Edit Savings Goal Modal */}
       {editingGoalId && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in text-white"
-          onClick={() => setEditingGoalId(null)}
-        >
-          <div
-            className="w-full max-w-sm bg-[#121212] p-5 rounded-2xl border border-white/10 shadow-2xl space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="font-semibold text-sm text-white">Edit Savings Goal</h3>
-            <form onSubmit={handleUpdateGoal} className="space-y-2.5">
+        <div className="modal-overlay" onClick={() => setEditingGoalId(null)}>
+          <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+              <h3 className="font-bold text-base text-white">Edit Savings Goal</h3>
+              <button
+                type="button"
+                onClick={() => setEditingGoalId(null)}
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateGoal} className="space-y-3">
               <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Goal Title</label>
+                <label className="text-[11px] font-medium text-zinc-400 block mb-1">Goal Title</label>
                 <input
                   type="text"
                   value={editGoalInput.title}
                   onChange={(e) => setEditGoalInput({ ...editGoalInput, title: e.target.value })}
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white text-xs"
+                  className="input-field text-sm"
                   required
                 />
               </div>
-              <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Target Amount (IDR)</label>
-                <input
-                  type="number"
-                  value={editGoalInput.target_amount}
-                  onChange={(e) => setEditGoalInput({ ...editGoalInput, target_amount: e.target.value })}
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white font-semibold text-sm"
-                  min="1"
-                  required
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Target Amount (IDR)</label>
+                  <input
+                    type="number"
+                    value={editGoalInput.target_amount}
+                    onChange={(e) => setEditGoalInput({ ...editGoalInput, target_amount: e.target.value })}
+                    className="input-field text-sm font-semibold"
+                    min="1"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-zinc-400 block mb-1">Target Date</label>
+                  <input
+                    type="date"
+                    value={editGoalInput.deadline}
+                    onChange={(e) => setEditGoalInput({ ...editGoalInput, deadline: e.target.value })}
+                    className="input-field text-xs"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Target Date (optional)</label>
-                <input
-                  type="date"
-                  value={editGoalInput.deadline}
-                  onChange={(e) => setEditGoalInput({ ...editGoalInput, deadline: e.target.value })}
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-white text-xs"
-                />
-              </div>
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingGoalId(null)}
-                  className="flex-1 py-1.5 bg-white/10 text-white rounded-lg text-xs font-medium"
-                >
+              <div className="flex gap-2.5 pt-2">
+                <button type="button" onClick={() => setEditingGoalId(null)} className="btn-secondary flex-1 text-xs">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-1.5 bg-white text-black rounded-lg text-xs font-semibold"
-                >
+                <button type="submit" className="btn-primary flex-1 text-xs">
                   Save Changes
                 </button>
               </div>

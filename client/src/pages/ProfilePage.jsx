@@ -327,8 +327,8 @@ export default function ProfilePage() {
 
   return (
     <div className="animate-fade-in space-y-4 px-4 mt-4">
-      <h1 className="text-2xl font-bold flex items-center gap-2 text-white px-2">
-        Profile <span className="text-lg">👤</span>
+      <h1 className="text-2xl font-bold text-white px-2 tracking-tight">
+        Profile
       </h1>
 
       {/* Success message */}

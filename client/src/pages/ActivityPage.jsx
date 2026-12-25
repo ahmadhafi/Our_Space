@@ -106,8 +106,8 @@ export default function ActivityPage() {
 
   return (
     <div className="animate-fade-in px-4">
-      <h1 className="text-2xl font-bold mb-6 flex items-center gap-2 text-white">
-        Activity <span className="text-lg">📋</span>
+      <h1 className="text-2xl font-bold mb-6 text-white tracking-tight">
+        Activity
       </h1>
 
       {/* Filters */}

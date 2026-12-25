@@ -129,8 +129,8 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fade-in text-white">
-      <div className="w-full max-w-md bg-[#121212] rounded-3xl border border-white/10 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+    <div className="modal-overlay text-white" onClick={onClose}>
+      <div className="modal-sheet !p-0 flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
         
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">

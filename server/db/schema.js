@@ -256,6 +256,23 @@ async function initializeSchema(sql) {
         FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
+
+      CREATE TABLE IF NOT EXISTS investments (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        platform TEXT NOT NULL DEFAULT 'Bibit',
+        name TEXT NOT NULL,
+        asset_type TEXT NOT NULL DEFAULT 'mutual_fund' CHECK(asset_type IN ('mutual_fund', 'gold', 'stock', 'crypto', 'deposit', 'other')),
+        ticker TEXT DEFAULT NULL,
+        units DOUBLE PRECISION NOT NULL DEFAULT 0,
+        invested_amount BIGINT NOT NULL DEFAULT 0,
+        current_value BIGINT NOT NULL DEFAULT 0,
+        include_in_wedding BOOLEAN NOT NULL DEFAULT TRUE,
+        notes TEXT NOT NULL DEFAULT '',
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
     `);
 
     // 2. Safe Index Creation
@@ -284,7 +301,8 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_wedding_tasks_completed ON wedding_tasks(is_completed)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_vendors_status ON wedding_vendors(status)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_guests_side ON wedding_guests(side)',
-      'CREATE INDEX IF NOT EXISTS idx_post_bookmarks_user ON post_bookmarks(user_id, post_id)'
+      'CREATE INDEX IF NOT EXISTS idx_post_bookmarks_user ON post_bookmarks(user_id, post_id)',
+      'CREATE INDEX IF NOT EXISTS idx_investments_user ON investments(user_id)'
     ];
 
     for (const idxQuery of indexes) {
