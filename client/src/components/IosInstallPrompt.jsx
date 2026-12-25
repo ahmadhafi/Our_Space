@@ -27,7 +27,7 @@ export default function IosInstallPrompt({ forceOpen = false, onCloseModal = nul
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in text-white">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in text-white">
       <div className="w-full max-w-sm bg-[#141414] rounded-3xl border border-white/10 shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
         
         {/* Modal Header */}

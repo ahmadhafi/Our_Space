@@ -233,11 +233,11 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
         }}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0 flex-1">
             <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">
               Couple Investment Vault
             </span>
-            <div className="text-3xl font-extrabold text-white tracking-tight mt-1">
+            <div className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mt-1 break-words">
               {displayAmount(summary.totalValue)}
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
@@ -252,40 +252,40 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
               </span>
               <span className="text-zinc-500">•</span>
               <span className="text-zinc-300 flex items-center gap-1">
-                <Heart className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />
+                <Heart className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--color-accent)' }} />
                 {displayAmount(summary.weddingAllocatedValue)} for Wedding
               </span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => scanInputRef.current?.click()}
               disabled={scanning}
-              className="btn-secondary text-xs py-2 px-3"
+              className="btn-secondary text-xs py-2 px-3 flex-1 sm:flex-none"
               title="Upload Bibit or Bareksa portfolio screenshot"
             >
-              <Camera className="w-3.5 h-3.5" />
-              {scanning ? 'Scanning...' : 'Scan Bibit / Bareksa'}
+              <Camera className="w-3.5 h-3.5 shrink-0" />
+              <span>{scanning ? 'Scanning...' : 'Scan Bibit / Bareksa'}</span>
             </button>
             <button
               type="button"
               onClick={handleSyncPrices}
               disabled={syncing}
-              className="btn-secondary text-xs py-2 px-3"
+              className="btn-secondary text-xs py-2 px-3 flex-1 sm:flex-none"
               title="Sync live market prices for Gold, Stocks & Crypto"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              Live Prices
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
+              <span>Live Prices</span>
             </button>
             <button
               type="button"
               onClick={() => openAddModal()}
-              className="btn-primary text-xs py-2 px-3.5"
+              className="btn-primary text-xs py-2 px-3.5 flex-1 sm:flex-none"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Add Pocket
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Add Pocket</span>
             </button>
           </div>
         </div>
@@ -334,11 +334,11 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
           {investments.map((inv) => {
             const gainPositive = inv.gain >= 0;
             return (
-              <div key={inv.id} className="app-card p-4 flex flex-col justify-between gap-3">
+              <div key={inv.id} className="app-card p-4 flex flex-col justify-between gap-3 h-full min-w-0">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">

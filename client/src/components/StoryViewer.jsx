@@ -143,7 +143,7 @@ export default function StoryViewer({ user, onClose, onStoryDeleted }) {
 
   return (
     <div 
-      className="fixed inset-0 z-50 bg-black flex flex-col animate-fade-in touch-none"
+      className="fixed inset-0 z-[90] bg-black flex flex-col animate-fade-in touch-none"
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}

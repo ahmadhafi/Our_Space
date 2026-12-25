@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Sparkles, Send, X, RotateCcw } from 'lucide-react';
 import { apiPost } from '../hooks/useApi';
 import { useUi } from './UiProvider';
@@ -22,6 +23,15 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
   const [sending, setSending] = useState(false);
   const [isGemini, setIsGemini] = useState(true);
   const bottomRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -67,14 +77,14 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
     ]);
   };
 
-  return (
+  return createPortal(
     <div className="modal-overlay" onClick={onClose}>
       <div
-        className="modal-sheet !p-0 flex flex-col h-[84dvh] sm:h-[600px] sm:max-w-lg overflow-hidden"
+        className="modal-sheet !p-0 flex flex-col h-[88dvh] sm:h-[620px] max-h-[90dvh] w-full sm:max-w-lg overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-2 bg-[#141219]">
+        <div className="shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/[0.08] flex items-center justify-between gap-2 bg-[#141219]">
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
@@ -112,7 +122,7 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
         </div>
 
         {/* Messages Area */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#0b0a0e]/60">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-[#0b0a0e]/60">
           {messages.map((m, idx) => {
             const isUser = m.role === 'user';
             return (
@@ -165,21 +175,23 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
           <div ref={bottomRef} />
         </div>
 
-        {/* Input Form */}
+        {/* Input Form — always pinned cleanly above safe-area */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             sendMessage();
           }}
-          className="p-3 sm:p-4 border-t border-white/[0.08] bg-[#141219] flex items-center gap-2"
+          className="shrink-0 px-3 sm:px-4 pt-3 border-t border-white/[0.08] bg-[#141219] flex items-center gap-2"
+          style={{ paddingBottom: 'max(0.85rem, env(safe-area-inset-bottom))' }}
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about savings, Lamaran, Bibit..."
-            className="input-field text-xs sm:text-sm py-2.5 flex-1 rounded-full"
+            className="input-field text-sm py-2.5 flex-1 min-w-0 rounded-full"
             maxLength={1500}
+            autoComplete="off"
           />
           <button
             type="submit"
@@ -192,6 +204,7 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

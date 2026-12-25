@@ -191,22 +191,22 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
         </div>
 
         {/* Proportional 3-Metric Summary */}
-        <div className="grid grid-cols-3 gap-2.5 text-xs">
-          <div className="app-card-elevated p-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-2.5 text-xs">
+          <div className="app-card-elevated p-2.5 sm:p-3 flex flex-col justify-between min-w-0">
             <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Income</span>
-            <span className="text-xs sm:text-sm font-bold text-emerald-400 block mt-0.5 truncate">
+            <span className="text-[11px] sm:text-sm font-bold text-emerald-400 block mt-1 truncate">
               {formatRp(summary.totalIncome)}
             </span>
           </div>
-          <div className="app-card-elevated p-3">
+          <div className="app-card-elevated p-2.5 sm:p-3 flex flex-col justify-between min-w-0">
             <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Expense</span>
-            <span className="text-xs sm:text-sm font-bold text-rose-400 block mt-0.5 truncate">
+            <span className="text-[11px] sm:text-sm font-bold text-rose-400 block mt-1 truncate">
               {formatRp(summary.totalExpense)}
             </span>
           </div>
-          <div className="app-card-elevated p-3">
+          <div className="app-card-elevated p-2.5 sm:p-3 flex flex-col justify-between min-w-0">
             <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Cash Left</span>
-            <span className="text-xs sm:text-sm font-bold text-white block mt-0.5 truncate">
+            <span className="text-[11px] sm:text-sm font-bold text-white block mt-1 truncate">
               {formatRp(summary.netBalance)}
             </span>
           </div>
@@ -214,10 +214,10 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
 
         {/* Separate Lamaran vs Akad/Resepsi Budget Bars */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div className="app-card-elevated p-3.5 space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="font-semibold text-zinc-200">Lamaran Budget</span>
-              <span className="font-bold" style={{ color: 'var(--color-accent)' }}>
+          <div className="app-card-elevated p-3.5 flex flex-col justify-between gap-1.5 min-w-0">
+            <div className="flex justify-between items-center gap-2 text-xs">
+              <span className="font-semibold text-zinc-200 truncate">Lamaran Budget</span>
+              <span className="font-bold shrink-0" style={{ color: 'var(--color-accent)' }}>
                 {lamaranBudget > 0 ? `${lamaranPct}% used` : formatRp(summary.lamaranSpent)}
               </span>
             </div>
@@ -227,15 +227,15 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
                 style={{ width: `${lamaranPct}%`, background: 'var(--color-accent)' }}
               />
             </div>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-zinc-500 truncate">
               Spent {formatRp(summary.lamaranSpent)} {lamaranBudget > 0 ? `of ${formatRp(lamaranBudget)}` : '(set in Plan Settings)'}
             </p>
           </div>
 
-          <div className="app-card-elevated p-3.5 space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="font-semibold text-zinc-200">Wedding (Akad & Resepsi)</span>
-              <span className="font-bold text-purple-300">
+          <div className="app-card-elevated p-3.5 flex flex-col justify-between gap-1.5 min-w-0">
+            <div className="flex justify-between items-center gap-2 text-xs">
+              <span className="font-semibold text-zinc-200 truncate">Wedding (Akad & Resepsi)</span>
+              <span className="font-bold text-purple-300 shrink-0">
                 {weddingBudget > 0 ? `${weddingPct}% used` : formatRp(summary.weddingSpent)}
               </span>
             </div>
@@ -245,7 +245,7 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
                 style={{ width: `${weddingPct}%` }}
               />
             </div>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-zinc-500 truncate">
               Spent {formatRp(summary.weddingSpent)} {weddingBudget > 0 ? `of ${formatRp(weddingBudget)}` : '(set in Plan Settings)'}
             </p>
           </div>
@@ -253,15 +253,15 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
       </div>
 
       {/* Visual Percentage Diagrams Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         {/* Diagram 1: Income vs Expense % Donut */}
-        <div className="app-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
+        <div className="app-card p-5 flex flex-col justify-between gap-3 min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
               <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">Income vs Expense %</h4>
               <p className="text-[11px] text-zinc-500">Ratio of wedding spending to deposits</p>
             </div>
-            <span className="badge text-[10px]">
+            <span className="badge text-[10px] shrink-0">
               {summary.savedPctOfIncome}% Saved
             </span>
           </div>
@@ -269,7 +269,7 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
           {cashflowPieData.length === 0 ? (
             <p className="text-xs text-zinc-500 text-center py-10">Add wedding income or expenses to see your diagram.</p>
           ) : (
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col sm:flex-row items-center gap-4">
               <div className="w-32 h-32 shrink-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -293,26 +293,26 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <div className="flex-1 space-y-2.5 text-xs">
+              <div className="w-full flex-1 min-w-0 space-y-2.5 text-xs">
                 <div className="space-y-1">
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-zinc-300 flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0" />
                       Spent
                     </span>
                     <span className="font-bold text-rose-400">{summary.expensePctOfIncome}%</span>
                   </div>
-                  <p className="text-[11px] text-zinc-500 pl-4">{formatRp(summary.totalExpense)}</p>
+                  <p className="text-[11px] text-zinc-500 pl-4 truncate">{formatRp(summary.totalExpense)}</p>
                 </div>
                 <div className="space-y-1">
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-zinc-300 flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" />
                       Remaining
                     </span>
                     <span className="font-bold text-emerald-400">{summary.savedPctOfIncome}%</span>
                   </div>
-                  <p className="text-[11px] text-zinc-500 pl-4">{formatRp(Math.max(0, summary.netBalance))}</p>
+                  <p className="text-[11px] text-zinc-500 pl-4 truncate">{formatRp(Math.max(0, summary.netBalance))}</p>
                 </div>
               </div>
             </div>
@@ -320,7 +320,7 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
         </div>
 
         {/* Diagram 2: Expense Category % Breakdown */}
-        <div className="app-card p-5 space-y-3">
+        <div className="app-card p-5 flex flex-col justify-between gap-3 min-w-0">
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">Expense Breakdown %</h4>
             <p className="text-[11px] text-zinc-500">Where your lamaran & wedding funds go</p>
@@ -332,9 +332,9 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
             <div className="space-y-2.5">
               {summary.expenseByCategory.slice(0, 5).map((cat, idx) => (
                 <div key={cat.name} className="space-y-1 text-xs">
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-zinc-200 font-medium truncate">{cat.name}</span>
-                    <span className="text-zinc-400 shrink-0 ml-2">
+                    <span className="text-zinc-400 shrink-0">
                       <strong className="text-white">{cat.percentage}%</strong> · {formatRp(cat.value)}
                     </span>
                   </div>
@@ -357,12 +357,12 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
       {/* Hafi vs Lila Contribution Share % Card */}
       {summary.contributionByUser.length > 0 && (
         <div className="app-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
               <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">Couple Contribution Share</h4>
               <p className="text-[11px] text-zinc-500">Percentage of wedding deposits contributed together</p>
             </div>
-            <span className="text-xs font-bold text-white">{formatRp(summary.totalIncome)}</span>
+            <span className="text-xs font-bold text-white shrink-0">{formatRp(summary.totalIncome)}</span>
           </div>
 
           <div className="h-3 rounded-full bg-white/[0.06] overflow-hidden flex">
@@ -378,9 +378,9 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
             ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             {summary.contributionByUser.map((c, idx) => (
-              <div key={c.name} className="app-card-elevated p-3 flex items-center justify-between">
+              <div key={c.name} className="app-card-elevated p-3 flex items-center justify-between gap-2 min-w-0">
                 <span className="text-zinc-300 font-medium flex items-center gap-2 truncate">
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0"

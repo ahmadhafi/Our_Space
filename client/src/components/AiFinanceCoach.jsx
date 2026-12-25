@@ -84,27 +84,27 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
 
       {/* Equal-proportion Key Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-        <div className="app-card-elevated p-3">
+        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0">
           <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Savings Rate</span>
-          <span className="text-sm font-bold text-emerald-400 mt-0.5 block">
+          <span className="text-sm font-bold text-emerald-400 mt-1 block">
             {metrics.savingsRatePct ?? 0}%
           </span>
         </div>
-        <div className="app-card-elevated p-3">
+        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0">
           <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Investments</span>
-          <span className="text-sm font-bold text-white mt-0.5 block truncate">
+          <span className="text-sm font-bold text-white mt-1 block truncate">
             {displayAmount(metrics.totalInvestmentValue || 0)}
           </span>
         </div>
-        <div className="app-card-elevated p-3">
+        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0">
           <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Wedding Fund</span>
-          <span className="text-sm font-bold text-white mt-0.5 block truncate">
+          <span className="text-sm font-bold text-white mt-1 block truncate">
             {displayAmount(metrics.combinedWeddingFund || 0)}
           </span>
         </div>
-        <div className="app-card-elevated p-3">
+        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0">
           <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Monthly Target</span>
-          <span className="text-sm font-bold mt-0.5 block truncate" style={{ color: 'var(--color-accent)' }}>
+          <span className="text-sm font-bold mt-1 block truncate" style={{ color: 'var(--color-accent)' }}>
             {metrics.monthlyNeededForWedding > 0
               ? `${displayAmount(metrics.monthlyNeededForWedding)}/mo`
               : 'On Track'}
@@ -121,7 +121,7 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
             return (
               <div
                 key={idx}
-                className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                className={`p-3.5 rounded-2xl border flex flex-col gap-1.5 min-w-0 h-full ${
                   isPositive
                     ? 'bg-emerald-500/[0.06] border-emerald-500/20'
                     : isWarning
@@ -129,7 +129,7 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
                     : 'bg-white/[0.03] border-white/[0.08]'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   {isPositive ? (
                     <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" />
                   ) : isWarning ? (
@@ -137,7 +137,7 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
                   ) : (
                     <Info className="w-4 h-4 shrink-0" style={{ color: 'var(--color-accent)' }} />
                   )}
-                  <h4 className="text-xs font-bold text-white">{tip.title}</h4>
+                  <h4 className="text-xs font-bold text-white leading-snug">{tip.title}</h4>
                 </div>
                 <p className="text-xs text-zinc-300 leading-relaxed">{tip.detail}</p>
               </div>

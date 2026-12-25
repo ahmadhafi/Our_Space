@@ -468,36 +468,20 @@ Given their live snapshot:
 Respond in JSON ONLY with this exact schema:
 {"headline": "one warm, encouraging 1-2 sentence summary", "tips": [{"title": "short title", "tone": "positive|warning|info", "detail": "concise 2 sentence actionable advice in English"}]}`;
 
-        const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 8000);
-        try {
-          const gRes = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': process.env.GEMINI_API_KEY
-            },
-            signal: controller.signal,
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: 'application/json', temperature: 0.5 }
-            })
-          });
-          if (gRes.ok) {
-            const gData = await gRes.json();
-            const rawText = gData?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (rawText) {
-              const parsed = JSON.parse(rawText);
-              if (parsed.headline) summaryHeadline = parsed.headline;
-              if (Array.isArray(parsed.tips) && parsed.tips.length > 0) {
-                tips.splice(0, tips.length, ...parsed.tips.slice(0, 4));
-              }
-              aiPowered = true;
-            }
+        const rawText = await callGemini(
+          {
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.5 }
+          },
+          10000
+        );
+        if (rawText) {
+          const parsed = JSON.parse(rawText);
+          if (parsed.headline) summaryHeadline = parsed.headline;
+          if (Array.isArray(parsed.tips) && parsed.tips.length > 0) {
+            tips.splice(0, tips.length, ...parsed.tips.slice(0, 4));
           }
-        } finally {
-          clearTimeout(timer);
+          aiPowered = true;
         }
       } catch (aiErr) {
         console.warn('Gemini AI fallback to built-in analyzer:', aiErr.message);
@@ -529,6 +513,59 @@ Respond in JSON ONLY with this exact schema:
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// Shared Gemini caller: prefers GEMINI_MODEL env or gemini-3.8-flash, with automatic fallback if a model is unavailable
+async function callGemini(payload, timeoutMs = 15000) {
+  const models = Array.from(
+    new Set(
+      [
+        process.env.GEMINI_MODEL,
+        'gemini-3.8-flash',
+        'gemini-2.5-flash',
+        'gemini-flash-latest'
+      ].filter(Boolean)
+    )
+  );
+
+  let lastErr = new Error('No Gemini models available');
+  for (const model of models) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const gRes = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': process.env.GEMINI_API_KEY
+        },
+        signal: controller.signal,
+        body: JSON.stringify(payload)
+      });
+
+      const gData = await gRes.json().catch(() => ({}));
+      if (gRes.ok) {
+        const text = gData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (text) return text;
+        throw new Error('Empty response from Gemini');
+      }
+
+      const msg = gData?.error?.message || `Gemini HTTP ${gRes.status}`;
+      lastErr = new Error(msg);
+      const isModelUnavailable =
+        gRes.status === 404 ||
+        /no longer available|not found|not supported|deprecated/i.test(msg);
+      if (isModelUnavailable) {
+        console.warn(`[Gemini] Model ${model} unavailable (${msg}), trying next fallback...`);
+        continue;
+      }
+      throw lastErr;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastErr;
+}
 
 // POST /api/investments/ai-chat — Interactive in-app conversation with Gemini AI Coach using live couple data
 router.post(
@@ -640,37 +677,16 @@ LIVE COUPLE DATA (${currentMonth}):
         { role: 'user', parts: [{ text: userMessage }] }
       ];
 
-      const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15000);
+      const reply = await callGemini(
+        {
+          systemInstruction: { parts: [{ text: systemContext }] },
+          contents,
+          generationConfig: { temperature: 0.65, maxOutputTokens: 700 }
+        },
+        15000
+      );
 
-      try {
-        const gRes = await fetch(geminiUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': process.env.GEMINI_API_KEY
-          },
-          signal: controller.signal,
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemContext }] },
-            contents,
-            generationConfig: { temperature: 0.65, maxOutputTokens: 700 }
-          })
-        });
-
-        const gData = await gRes.json().catch(() => ({}));
-        if (!gRes.ok) {
-          throw new Error(gData?.error?.message || `Gemini HTTP ${gRes.status}`);
-        }
-
-        const reply = gData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (!reply) throw new Error('Empty response from Gemini');
-
-        return res.json({ aiPowered: true, reply });
-      } finally {
-        clearTimeout(timer);
-      }
+      return res.json({ aiPowered: true, reply });
     } catch (err) {
       console.error('AI chat error:', err.message);
       res.status(500).json({

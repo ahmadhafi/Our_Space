@@ -226,7 +226,7 @@ export default function Layout() {
         {/* Mobile Bottom Navigation (5 clean thumb-friendly tabs) */}
         {!location.pathname.startsWith('/chat/') && (
         <nav
-          className="md:hidden fixed bottom-0 left-0 right-0 z-50 px-1.5 pt-2 bg-[#0e0e11]/92 backdrop-blur-xl border-t border-white/[0.08] grid grid-cols-5 items-center"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-40 px-1.5 pt-2 bg-[#0e0e11]/92 backdrop-blur-xl border-t border-white/[0.08] grid grid-cols-5 items-center"
           style={{ paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))' }}
         >
           {mobileNavItems.map(({ path, label, icon: Icon }) => (

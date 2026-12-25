@@ -716,14 +716,8 @@ function ChecklistTab({ tasks, users, onRefresh, onCelebrate }) {
 
       {/* Edit Task Modal */}
       {editingTask && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
-          onClick={() => setEditingTask(null)}
-        >
-          <div
-            className="w-full max-w-md app-card rounded-b-none sm:rounded-3xl p-5 space-y-3.5"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="modal-overlay" onClick={() => setEditingTask(null)}>
+          <div className="modal-sheet space-y-3.5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
               <h3 className="font-bold text-sm text-zinc-100">Edit Checklist Task</h3>
               <button type="button" onClick={() => setEditingTask(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
@@ -1090,14 +1084,8 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
 
       {/* Edit Vendor Modal */}
       {editingVendor && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
-          onClick={() => setEditingVendor(null)}
-        >
-          <div
-            className="w-full max-w-md app-card rounded-b-none sm:rounded-3xl p-5 space-y-3.5 max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="modal-overlay" onClick={() => setEditingVendor(null)}>
+          <div className="modal-sheet space-y-3.5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
               <h3 className="font-bold text-sm text-zinc-100">Edit Vendor</h3>
               <button type="button" onClick={() => setEditingVendor(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>
@@ -1501,14 +1489,8 @@ function NotesTab({ notes, onRefresh }) {
       )}
 
       {editingNote && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
-          onClick={() => setEditingNote(null)}
-        >
-          <div
-            className="w-full max-w-md app-card rounded-b-none sm:rounded-3xl p-5 space-y-3.5"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="modal-overlay" onClick={() => setEditingNote(null)}>
+          <div className="modal-sheet space-y-3.5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
               <h3 className="font-bold text-sm text-zinc-100">Edit Discussion Note</h3>
               <button type="button" onClick={() => setEditingNote(null)} className="text-zinc-400 hover:text-white text-xs">✕</button>

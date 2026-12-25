@@ -191,7 +191,7 @@ export default function CategoryPickerModal({ currentTab = 'expense', selectedCa
   }).filter(group => group.items.length > 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm animate-fade-in text-white">
+    <div className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm animate-fade-in text-white">
       <div className="w-full max-w-md bg-[#121212] rounded-t-3xl sm:rounded-3xl max-h-[85vh] flex flex-col border border-white/10 shadow-2xl overflow-hidden">
         
         {/* Header */}

@@ -114,26 +114,26 @@ main, .scroll-smooth-area {
   .app-card,
   .glass-card,
   .glass-card-solid {
-    @apply rounded-3xl;
+    @apply rounded-3xl min-w-0;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     box-shadow: 0 10px 32px rgba(0, 0, 0, 0.28);
   }
 
   .app-card-elevated {
-    @apply rounded-2xl;
+    @apply rounded-2xl min-w-0;
     background: var(--color-surface-elevated);
     border: 1px solid var(--color-border);
   }
 
   /* Unified proportional modal overlay & bottom-sheet (mobile) / centered card (desktop) */
   .modal-overlay {
-    @apply fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4;
+    @apply fixed inset-0 z-[90] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain;
     animation: fadeIn 0.2s ease-out;
   }
 
   .modal-sheet {
-    @apply w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 max-h-[90dvh] overflow-y-auto shadow-2xl;
+    @apply w-full min-w-0 sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 max-h-[90dvh] overflow-y-auto shadow-2xl;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     padding-bottom: max(1.25rem, env(safe-area-inset-bottom));

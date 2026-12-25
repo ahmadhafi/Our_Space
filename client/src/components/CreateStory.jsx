@@ -87,7 +87,7 @@ export default function CreateStory({ onClose, onCreated, initialMode = 'camera'
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black flex flex-col animate-slide-up">
+    <div className="fixed inset-0 z-[90] bg-black flex flex-col animate-slide-up">
       {/* Hidden File Inputs: Camera (capture="environment") & Gallery */}
       <input
         type="file"
