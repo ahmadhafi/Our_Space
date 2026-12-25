@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkles, Send, X, RotateCcw } from 'lucide-react';
-import { apiPost } from '../hooks/useApi';
+import { Sparkles, Send, X, RotateCcw, Copy, Check } from 'lucide-react';
+import { apiGet, apiPost } from '../hooks/useApi';
 import { useUi } from './UiProvider';
 
 const QUICK_PROMPTS = [
@@ -22,6 +22,8 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [isGemini, setIsGemini] = useState(true);
+  const [activeModel, setActiveModel] = useState('');
+  const [copiedPro, setCopiedPro] = useState(false);
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -56,15 +58,30 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
         history: historyToSend
       });
       setIsGemini(Boolean(res.aiPowered));
+      if (res.model) setActiveModel(res.model);
       setMessages((prev) => [...prev, { role: 'model', text: res.reply }]);
     } catch (err) {
       toast.error(err.message || 'Could not reach AI Coach');
       setMessages((prev) => [
         ...prev,
-        { role: 'model', text: 'Maaf, aku lagi kesulitan terhubung ke Gemini sebentar. Coba kirim ulang ya.' }
+        { role: 'model', text: 'Maaf, terjadi gangguan koneksi sebentar. Coba kirim ulang ya.' }
       ]);
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleCopyForGeminiPro = async () => {
+    try {
+      const data = await apiGet('/api/investments/ai-context');
+      if (data?.prompt) {
+        await navigator.clipboard.writeText(data.prompt);
+        setCopiedPro(true);
+        toast.success('Copied live snapshot — paste directly into Gemini Pro!');
+        setTimeout(() => setCopiedPro(false), 2500);
+      }
+    } catch {
+      toast.error('Could not copy snapshot');
     }
   };
 
@@ -95,12 +112,24 @@ export default function AiCoachChatModal({ isOpen, onClose }) {
             <div className="min-w-0">
               <h3 className="font-bold text-sm text-white truncate">OurSpace AI Coach</h3>
               <p className="text-[11px] text-zinc-400 truncate">
-                {isGemini ? 'Powered by Gemini · Live Couple Data' : 'Smart Couple Financial Advisor'}
+                {isGemini
+                  ? `Powered by ${activeModel && activeModel !== 'smart-local' ? activeModel : 'Gemini'} · Live Data`
+                  : 'Smart Live Financial Advisor'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyForGeminiPro}
+              className="h-8 px-2.5 rounded-full bg-white/5 hover:bg-white/10 flex items-center gap-1 text-[11px] text-zinc-300 hover:text-white transition-colors"
+              title="Copy live financial & wedding data to paste into your Gemini Pro subscription"
+              aria-label="Copy for Gemini Pro"
+            >
+              {copiedPro ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{copiedPro ? 'Copied' : 'Gemini Pro'}</span>
+            </button>
             <button
               type="button"
               onClick={handleReset}

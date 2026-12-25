@@ -468,7 +468,7 @@ Given their live snapshot:
 Respond in JSON ONLY with this exact schema:
 {"headline": "one warm, encouraging 1-2 sentence summary", "tips": [{"title": "short title", "tone": "positive|warning|info", "detail": "concise 2 sentence actionable advice in English"}]}`;
 
-        const rawText = await callGemini(
+        const { text: rawText } = await callGemini(
           {
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: 'application/json', temperature: 0.5, maxOutputTokens: 1024 }
@@ -594,14 +594,17 @@ async function callGemini(payload, timeoutMs = 30000) {
       result = await runOnce(model, payload);
     }
 
-    if (result.ok) return result.text;
+    if (result.ok) return { text: result.text, model };
 
     lastErr = new Error(result.msg);
     const shouldTryNext =
       result.status === 404 ||
       result.status === 408 ||
+      result.status === 429 ||
+      result.status === 500 ||
+      result.status === 502 ||
       result.status === 503 ||
-      /no longer available|not found|not supported|deprecated|timeout|overloaded/i.test(result.msg);
+      /no longer available|not found|not supported|deprecated|timeout|overloaded|quota|rate/i.test(result.msg);
     if (shouldTryNext) {
       console.warn(`[Gemini] Model ${model} failed (${result.msg}), trying next fallback...`);
       continue;
@@ -610,6 +613,168 @@ async function callGemini(payload, timeoutMs = 30000) {
   }
   throw lastErr;
 }
+
+// Helper to gather live couple financial + wedding snapshot for AI Coach & Gemini Pro export
+async function buildCoupleLiveContext(db, user) {
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  const [
+    monthEntriesRes,
+    investmentsRes,
+    goalsRes,
+    weddingSettingsRes,
+    weddingTxRes,
+    vendorsRes,
+    tasksRes,
+    seserahanRes
+  ] = await Promise.all([
+    db.query('SELECT type, category, amount, split_type FROM finance_entries WHERE date LIKE $1', [`${currentMonth}%`]),
+    db.query('SELECT platform, name, asset_type, invested_amount, current_value, include_in_wedding FROM investments'),
+    db.query('SELECT id, title, target_amount, current_amount FROM finance_goals'),
+    db.query('SELECT * FROM wedding_settings LIMIT 1'),
+    db.query('SELECT type, event_phase, category, amount FROM wedding_transactions'),
+    db.query("SELECT name, category, status, total_price, paid_amount FROM wedding_vendors WHERE status != 'cancelled'"),
+    db.query('SELECT stage, is_completed FROM wedding_tasks'),
+    db.query('SELECT status, estimated_price, actual_price FROM wedding_seserahan')
+  ]);
+
+  const entries = monthEntriesRes.rows;
+  const dailyIncome = entries.filter((e) => e.type === 'income').reduce((s, e) => s + Number(e.amount || 0), 0);
+  const dailyExpense = entries.filter((e) => e.type === 'expense').reduce((s, e) => s + Number(e.amount || 0), 0);
+  const dailySurplus = Math.max(0, dailyIncome - dailyExpense);
+  const catTotals = {};
+  entries.filter((e) => e.type === 'expense').forEach((e) => {
+    catTotals[e.category || 'Other'] = (catTotals[e.category || 'Other'] || 0) + Number(e.amount || 0);
+  });
+  const topCatsArr = Object.entries(catTotals).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const topCats = topCatsArr.map(([k, v]) => `${k}: ${formatRp(v)}`).join(', ');
+
+  const investments = investmentsRes.rows;
+  const totalInv = investments.reduce((s, i) => s + Number(i.current_value || 0), 0);
+  const weddingInv = investments.filter((i) => i.include_in_wedding).reduce((s, i) => s + Number(i.current_value || 0), 0);
+  const invBreakdown = investments
+    .map((i) => `${i.platform} - ${i.name}: ${formatRp(i.current_value)}${i.include_in_wedding ? ' (Wedding)' : ''}`)
+    .join('; ');
+
+  const settings = weddingSettingsRes.rows[0] || {};
+  const lamaranBudget = Number(settings.lamaran_budget || 0);
+  const weddingBudget = Number(settings.target_budget || 0);
+  const totalTarget = lamaranBudget + weddingBudget;
+
+  const wedTx = weddingTxRes.rows;
+  const wedIncome = wedTx.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
+  const wedExpense = wedTx.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
+  const lamaranSpent = wedTx.filter((t) => t.type === 'expense' && t.event_phase === 'lamaran').reduce((s, t) => s + Number(t.amount || 0), 0);
+
+  const linkedGoal = goalsRes.rows.find((g) => g.id === settings.linked_goal_id);
+  const goalSaved = linkedGoal ? Number(linkedGoal.current_amount || 0) : 0;
+  const combinedWeddingFund = goalSaved + weddingInv + wedIncome;
+  const gap = Math.max(0, totalTarget - combinedWeddingFund);
+
+  let monthsToWedding = null;
+  if (settings.wedding_date) {
+    const diffDays = Math.ceil((new Date(`${settings.wedding_date}T00:00:00`) - now) / (1000 * 60 * 60 * 24));
+    monthsToWedding = Math.max(1, Math.ceil(diffDays / 30));
+  }
+  const monthlyNeeded = monthsToWedding && gap > 0 ? Math.ceil(gap / monthsToWedding) : 0;
+
+  const tasksDone = tasksRes.rows.filter((t) => t.is_completed).length;
+  const tasksTotal = tasksRes.rows.length;
+  const seserahanDone = seserahanRes.rows.filter((s) => s.status === 'bought' || s.status === 'wrapped').length;
+  const seserahanTotal = seserahanRes.rows.length;
+
+  const summaryBlock = `LIVE COUPLE DATA (${currentMonth}):
+- Daily Finance (this month): Income ${formatRp(dailyIncome)}, Expense ${formatRp(dailyExpense)}, Surplus ${formatRp(dailySurplus)}. Top daily categories: ${topCats || 'None yet'}.
+- Investment Vault (Bibit/Bareksa/Gold/etc): Total ${formatRp(totalInv)}, allocated to Wedding: ${formatRp(weddingInv)}. Pockets: ${invBreakdown || 'None yet'}.
+- Lamaran Plan: Date ${settings.engagement_date || 'Not set'}, Budget ${formatRp(lamaranBudget)}, Spent ${formatRp(lamaranSpent)}.
+- Wedding Plan (Akad & Resepsi): Date ${settings.wedding_date || 'Not set'}, Budget ${formatRp(weddingBudget)}, Combined Target ${formatRp(totalTarget)}.
+- Separate Wedding Finance Ledger: Total Deposits/Income ${formatRp(wedIncome)}, Total Wedding Expense ${formatRp(wedExpense)}, Cash Left ${formatRp(wedIncome - wedExpense)}.
+- Combined Wedding Fund (Wedding Deposits + Wedding Investments + Linked Goal): ${formatRp(combinedWeddingFund)} / Target ${formatRp(totalTarget)} (Gap: ${formatRp(gap)}${monthlyNeeded > 0 ? `, need ~${formatRp(monthlyNeeded)}/mo` : ''}).
+- Vendors booked/listed: ${vendorsRes.rows.length}. Checklist progress: ${tasksDone}/${tasksTotal} done. Seserahan: ${seserahanDone}/${seserahanTotal} bought/wrapped.`;
+
+  const systemContext = `You are "OurSpace AI Coach", a warm, supportive, practical personal financial & wedding planning advisor for a loving Indonesian couple (${user.display_name || user.username} and their partner) preparing from Lamaran (Engagement) to Wedding (Akad & Resepsi).
+Reply in the SAME language the user writes in (Indonesian or English). Keep answers concise, warm, encouraging, well-structured with short bullet points, and grounded in their REAL live data below:
+
+${summaryBlock}`;
+
+  return {
+    currentMonth,
+    dailyIncome,
+    dailyExpense,
+    dailySurplus,
+    topCatsArr,
+    totalInv,
+    weddingInv,
+    lamaranBudget,
+    lamaranSpent,
+    weddingBudget,
+    totalTarget,
+    wedIncome,
+    wedExpense,
+    combinedWeddingFund,
+    gap,
+    monthsToWedding,
+    monthlyNeeded,
+    tasksDone,
+    tasksTotal,
+    seserahanDone,
+    seserahanTotal,
+    summaryBlock,
+    systemContext
+  };
+}
+
+function buildSmartFallbackReply(userMessage, ctx) {
+  const q = userMessage.toLowerCase();
+  const lines = [`📊 Ringkasan Live Our Space (${ctx.currentMonth}):`];
+
+  if (/hemat|pengeluaran|expense|boros|spend/.test(q)) {
+    lines.push(`• Pemasukan harian: ${formatRp(ctx.dailyIncome)} | Pengeluaran: ${formatRp(ctx.dailyExpense)} (Surplus: ${formatRp(ctx.dailySurplus)})`);
+    if (ctx.topCatsArr.length > 0) {
+      lines.push(`• Pengeluaran terbesar bulan ini: ${ctx.topCatsArr.map(([k, v]) => `${k} (${formatRp(v)})`).join(', ')}.`);
+      const top = ctx.topCatsArr[0];
+      lines.push(`💡 Tips: Jika kategori "${top[0]}" dihemat 15%, kalian bisa tambah ${formatRp(Math.round(top[1] * 0.15))}/bulan langsung ke dana nikah!`);
+    } else {
+      lines.push(`💡 Belum ada pengeluaran harian tercatat bulan ini — terus catat di tab Finance ya!`);
+    }
+  } else if (/bibit|bareksa|invest|emas|rdpu|saham/.test(q)) {
+    lines.push(`• Total Investment Vault: ${formatRp(ctx.totalInv)} (Alokasi Dana Nikah: ${formatRp(ctx.weddingInv)})`);
+    lines.push(`• Sisa target Lamaran & Wedding: ${formatRp(ctx.gap)}.`);
+    lines.push(`💡 Strategi aman untuk dana nikah (< 2 tahun): 70% Reksa Dana Pasar Uang (RDPU) / Deposito agar likuid & minim risiko, 30% Obligasi jangka pendek / Emas untuk menjaga nilai terhadap inflasi.`);
+  } else if (/setoran|bulan|split|hafi|lila|ideal/.test(q)) {
+    if (ctx.monthlyNeeded > 0) {
+      lines.push(`• Sisa target gabungan: ${formatRp(ctx.gap)} dalam ~${ctx.monthsToWedding} bulan.`);
+      lines.push(`• Setoran ideal bersama: ${formatRp(ctx.monthlyNeeded)}/bulan (atau ${formatRp(Math.ceil(ctx.monthlyNeeded / 2))}/orang jika 50:50).`);
+    } else {
+      lines.push(`• Dana Lamaran & Nikah terkumpul: ${formatRp(ctx.combinedWeddingFund)} dari target ${formatRp(ctx.totalTarget)}.`);
+      lines.push(`💡 Atur tanggal & budget Lamaran/Wedding di Wedding Hub → Plan Settings untuk menghitung setoran bulanan otomatis.`);
+    }
+  } else {
+    lines.push(`• Keuangan Harian: Masuk ${formatRp(ctx.dailyIncome)} | Keluar ${formatRp(ctx.dailyExpense)} | Surplus ${formatRp(ctx.dailySurplus)}`);
+    lines.push(`• Investasi (Bibit/Bareksa/dll): ${formatRp(ctx.totalInv)} (${formatRp(ctx.weddingInv)} untuk dana nikah)`);
+    lines.push(`• Dana Lamaran & Nikah: ${formatRp(ctx.combinedWeddingFund)} / Target ${formatRp(ctx.totalTarget)} (Sisa: ${formatRp(ctx.gap)})`);
+    if (ctx.monthlyNeeded > 0) {
+      lines.push(`• Target nabung bulanan: ~${formatRp(ctx.monthlyNeeded)}/bulan (${formatRp(Math.ceil(ctx.monthlyNeeded / 2))}/orang).`);
+    }
+    lines.push(`• Checklist: ${ctx.tasksDone}/${ctx.tasksTotal} selesai · Seserahan: ${ctx.seserahanDone}/${ctx.seserahanTotal} siap.`);
+  }
+
+  return lines.join('\n');
+}
+
+// GET /api/investments/ai-context — Export live couple financial + wedding snapshot for 1-click paste into Gemini Pro
+router.get('/ai-context', async (req, res) => {
+  try {
+    const db = getDb();
+    const ctx = await buildCoupleLiveContext(db, req.user);
+    const promptForGeminiPro = `Act as our personal couple financial & wedding planning coach (from Lamaran to Akad & Resepsi in Indonesia). Analyze our live data below and give us a clear action plan:\n\n${ctx.summaryBlock}\n\nPlease analyze:\n1. Are we on track for Lamaran & Wedding?\n2. Ideal monthly saving split & Bibit/Bareksa allocation\n3. Top 3 actionable next steps for this month.`;
+    res.json({ prompt: promptForGeminiPro });
+  } catch (err) {
+    console.error('AI context export error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 // POST /api/investments/ai-chat — Interactive in-app conversation with Gemini AI Coach using live couple data
 router.post(
@@ -627,86 +792,14 @@ router.post(
       const db = getDb();
       const userMessage = req.body.message.trim();
       const history = Array.isArray(req.body.history) ? req.body.history.slice(-8) : [];
-      const now = new Date();
-      const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-      const [
-        monthEntriesRes,
-        investmentsRes,
-        goalsRes,
-        weddingSettingsRes,
-        weddingTxRes,
-        vendorsRes,
-        tasksRes,
-        seserahanRes
-      ] = await Promise.all([
-        db.query('SELECT type, category, amount, split_type FROM finance_entries WHERE date LIKE $1', [`${currentMonth}%`]),
-        db.query('SELECT platform, name, asset_type, invested_amount, current_value, include_in_wedding FROM investments'),
-        db.query('SELECT id, title, target_amount, current_amount FROM finance_goals'),
-        db.query('SELECT * FROM wedding_settings LIMIT 1'),
-        db.query('SELECT type, event_phase, category, amount FROM wedding_transactions'),
-        db.query("SELECT name, category, status, total_price, paid_amount FROM wedding_vendors WHERE status != 'cancelled'"),
-        db.query('SELECT stage, is_completed FROM wedding_tasks'),
-        db.query('SELECT status, estimated_price, actual_price FROM wedding_seserahan')
-      ]);
-
-      const entries = monthEntriesRes.rows;
-      const dailyIncome = entries.filter((e) => e.type === 'income').reduce((s, e) => s + Number(e.amount || 0), 0);
-      const dailyExpense = entries.filter((e) => e.type === 'expense').reduce((s, e) => s + Number(e.amount || 0), 0);
-      const catTotals = {};
-      entries.filter((e) => e.type === 'expense').forEach((e) => {
-        catTotals[e.category || 'Other'] = (catTotals[e.category || 'Other'] || 0) + Number(e.amount || 0);
-      });
-      const topCats = Object.entries(catTotals)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 4)
-        .map(([k, v]) => `${k}: ${formatRp(v)}`)
-        .join(', ');
-
-      const investments = investmentsRes.rows;
-      const totalInv = investments.reduce((s, i) => s + Number(i.current_value || 0), 0);
-      const weddingInv = investments.filter((i) => i.include_in_wedding).reduce((s, i) => s + Number(i.current_value || 0), 0);
-      const invBreakdown = investments
-        .map((i) => `${i.platform} - ${i.name}: ${formatRp(i.current_value)}${i.include_in_wedding ? ' (Wedding)' : ''}`)
-        .join('; ');
-
-      const settings = weddingSettingsRes.rows[0] || {};
-      const lamaranBudget = Number(settings.lamaran_budget || 0);
-      const weddingBudget = Number(settings.target_budget || 0);
-      const totalTarget = lamaranBudget + weddingBudget;
-
-      const wedTx = weddingTxRes.rows;
-      const wedIncome = wedTx.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
-      const wedExpense = wedTx.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
-      const lamaranSpent = wedTx.filter((t) => t.type === 'expense' && t.event_phase === 'lamaran').reduce((s, t) => s + Number(t.amount || 0), 0);
-
-      const linkedGoal = goalsRes.rows.find((g) => g.id === settings.linked_goal_id);
-      const goalSaved = linkedGoal ? Number(linkedGoal.current_amount || 0) : 0;
-      const combinedWeddingFund = goalSaved + weddingInv + wedIncome;
-
-      const tasksDone = tasksRes.rows.filter((t) => t.is_completed).length;
-      const tasksTotal = tasksRes.rows.length;
-      const seserahanDone = seserahanRes.rows.filter((s) => s.status === 'bought' || s.status === 'wrapped').length;
-      const seserahanTotal = seserahanRes.rows.length;
-
-      const systemContext = `You are "OurSpace AI Coach", a warm, supportive, practical personal financial & wedding planning advisor for a loving Indonesian couple (${req.user.display_name || req.user.username} and their partner) preparing from Lamaran (Engagement) to Wedding (Akad & Resepsi).
-Reply in the SAME language the user writes in (Indonesian or English). Keep answers concise, warm, encouraging, well-structured with short bullet points, and grounded in their REAL live data below:
-
-LIVE COUPLE DATA (${currentMonth}):
-- Daily Finance (this month): Income ${formatRp(dailyIncome)}, Expense ${formatRp(dailyExpense)}, Surplus ${formatRp(Math.max(0, dailyIncome - dailyExpense))}. Top daily categories: ${topCats || 'None yet'}.
-- Investment Vault (Bibit/Bareksa/Gold/etc): Total ${formatRp(totalInv)}, allocated to Wedding: ${formatRp(weddingInv)}. Pockets: ${invBreakdown || 'None yet'}.
-- Lamaran Plan: Date ${settings.engagement_date || 'Not set'}, Budget ${formatRp(lamaranBudget)}, Spent ${formatRp(lamaranSpent)}.
-- Wedding Plan (Akad & Resepsi): Date ${settings.wedding_date || 'Not set'}, Budget ${formatRp(weddingBudget)}, Combined Target ${formatRp(totalTarget)}.
-- Separate Wedding Finance Ledger: Total Deposits/Income ${formatRp(wedIncome)}, Total Wedding Expense ${formatRp(wedExpense)}, Cash Left ${formatRp(wedIncome - wedExpense)}.
-- Combined Wedding Fund (Wedding Deposits + Wedding Investments + Linked Goal): ${formatRp(combinedWeddingFund)} / Target ${formatRp(totalTarget)} (Gap: ${formatRp(Math.max(0, totalTarget - combinedWeddingFund))}).
-- Vendors booked/listed: ${vendorsRes.rows.length}. Checklist progress: ${tasksDone}/${tasksTotal} done. Seserahan: ${seserahanDone}/${seserahanTotal} bought/wrapped.`;
+      const ctx = await buildCoupleLiveContext(db, req.user);
 
       // Fallback reply when GEMINI_API_KEY is not configured or in test mode
       if (!process.env.GEMINI_API_KEY || process.env.NODE_ENV === 'test') {
-        const gap = Math.max(0, totalTarget - combinedWeddingFund);
         return res.json({
           aiPowered: false,
-          reply: `Berdasarkan data live Our Space bulan ${currentMonth}:\n• Pemasukan harian: ${formatRp(dailyIncome)} | Pengeluaran harian: ${formatRp(dailyExpense)}\n• Total Investasi (Bibit/Bareksa/dll): ${formatRp(totalInv)} (${formatRp(weddingInv)} untuk dana nikah)\n• Dana Lamaran & Nikah terkumpul: ${formatRp(combinedWeddingFund)} dari target ${formatRp(totalTarget)} (sisa target: ${formatRp(gap)}).\n\nTips cepat: Fokuskan surplus bulanan ke instrumen rendah risiko (RDPU/Obligasi) dan catat setiap setoran di tab Wedding → Budget agar progres kalian selalu terpantau!`
+          model: 'smart-local',
+          reply: buildSmartFallbackReply(userMessage, ctx)
         });
       }
 
@@ -721,20 +814,29 @@ LIVE COUPLE DATA (${currentMonth}):
         { role: 'user', parts: [{ text: userMessage }] }
       ];
 
-      const reply = await callGemini(
-        {
-          systemInstruction: { parts: [{ text: systemContext }] },
-          contents,
-          generationConfig: { temperature: 0.65, maxOutputTokens: 1200 }
-        },
-        30000
-      );
-
-      return res.json({ aiPowered: true, reply });
+      try {
+        const { text: reply, model } = await callGemini(
+          {
+            systemInstruction: { parts: [{ text: ctx.systemContext }] },
+            contents,
+            generationConfig: { temperature: 0.65, maxOutputTokens: 1200 }
+          },
+          30000
+        );
+        return res.json({ aiPowered: true, model, reply });
+      } catch (geminiErr) {
+        console.warn('Gemini AI chat fallback to smart analyzer:', geminiErr.message);
+        return res.json({
+          aiPowered: false,
+          model: 'smart-local',
+          fallbackReason: geminiErr.message,
+          reply: buildSmartFallbackReply(userMessage, ctx)
+        });
+      }
     } catch (err) {
       console.error('AI chat error:', err.message);
       res.status(500).json({
-        error: `AI Coach sedang sibuk (${err.message}). Coba kirim ulang sebentar lagi ya.`
+        error: 'Could not load couple financial data right now. Please try again.'
       });
     }
   }
