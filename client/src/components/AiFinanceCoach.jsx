@@ -83,28 +83,28 @@ export default function AiFinanceCoach({ insights, loading, hideBalance, onRefre
       </div>
 
       {/* Equal-proportion Key Metrics */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 text-xs">
+        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0 overflow-hidden">
           <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Savings Rate</span>
-          <span className="text-sm font-bold text-emerald-400 mt-1 block">
+          <span className="text-sm font-bold text-emerald-400 mt-1 block tabular-nums">
             {metrics.savingsRatePct ?? 0}%
           </span>
         </div>
-        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0">
+        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0 overflow-hidden">
           <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Investments</span>
-          <span className="text-sm font-bold text-white mt-1 block truncate">
+          <span className="text-xs sm:text-sm font-bold text-white mt-1 block tabular-nums break-words">
             {displayAmount(metrics.totalInvestmentValue || 0)}
           </span>
         </div>
-        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0">
+        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0 overflow-hidden">
           <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Wedding Fund</span>
-          <span className="text-sm font-bold text-white mt-1 block truncate">
+          <span className="text-xs sm:text-sm font-bold text-white mt-1 block tabular-nums break-words">
             {displayAmount(metrics.combinedWeddingFund || 0)}
           </span>
         </div>
-        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0">
+        <div className="app-card-elevated p-3 flex flex-col justify-between min-w-0 overflow-hidden">
           <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Monthly Target</span>
-          <span className="text-sm font-bold mt-1 block truncate" style={{ color: 'var(--color-accent)' }}>
+          <span className="text-xs sm:text-sm font-bold mt-1 block tabular-nums break-words" style={{ color: 'var(--color-accent)' }}>
             {metrics.monthlyNeededForWedding > 0
               ? `${displayAmount(metrics.monthlyNeededForWedding)}/mo`
               : 'On Track'}

@@ -344,25 +344,25 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 text-xs">
-          <div className="app-card-elevated p-3">
-            <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Saved</span>
-            <span className="text-sm sm:text-base font-bold text-emerald-400">{formatRp(savings.saved)}</span>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5 text-xs">
+          <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Saved</span>
+            <span className="text-sm sm:text-base font-bold text-emerald-400 tabular-nums whitespace-nowrap">{formatRp(savings.saved)}</span>
           </div>
-          <div className="app-card-elevated p-3">
-            <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Target</span>
-            <span className="text-sm sm:text-base font-bold text-zinc-100">{formatRp(savings.target)}</span>
+          <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Target</span>
+            <span className="text-sm sm:text-base font-bold text-zinc-100 tabular-nums whitespace-nowrap">{formatRp(savings.target)}</span>
           </div>
-          <div className="app-card-elevated p-3">
-            <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Remaining</span>
-            <span className="text-sm sm:text-base font-bold text-zinc-300">{formatRp(savings.remaining)}</span>
+          <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Remaining</span>
+            <span className="text-sm sm:text-base font-bold text-zinc-300 tabular-nums whitespace-nowrap">{formatRp(savings.remaining)}</span>
           </div>
         </div>
 
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs">
             <span className="text-zinc-400">Funding Progress</span>
-            <span className="font-semibold text-zinc-100">{savings.progressPct}%</span>
+            <span className="font-semibold text-zinc-100 tabular-nums">{savings.progressPct}%</span>
           </div>
           <div className="h-2 w-full rounded-full bg-white/[0.07] overflow-hidden">
             <div
@@ -373,19 +373,19 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
         </div>
 
         {savings.monthlyRequired > 0 && (
-          <div className="rounded-xl p-3.5 bg-white/[0.03] border border-white/[0.07] space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
+          <div className="rounded-xl p-3.5 bg-white/[0.03] border border-white/[0.07] space-y-2.5 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-zinc-400">Monthly Target Needed</span>
-              <span className="text-sm font-bold" style={{ color: 'var(--color-accent)' }}>
+              <span className="text-sm font-bold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
                 {formatRp(savings.monthlyRequired)} / mo
               </span>
             </div>
             {savings.perPersonMonthly?.length > 0 && (
-              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/[0.06]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-3 pt-2 border-t border-white/[0.06]">
                 {savings.perPersonMonthly.map(p => (
-                  <div key={p.id} className="flex items-center justify-between text-xs">
+                  <div key={p.id} className="flex items-center justify-between gap-2 text-xs min-w-0">
                     <span className="text-zinc-400 truncate">{p.display_name} ({p.ratio_percent}%)</span>
-                    <span className="font-semibold text-zinc-200 ml-1 shrink-0">{formatRp(p.monthly_amount)}</span>
+                    <span className="font-semibold text-zinc-200 tabular-nums whitespace-nowrap shrink-0">{formatRp(p.monthly_amount)}</span>
                   </div>
                 ))}
               </div>
@@ -872,23 +872,25 @@ function VendorsTab({ vendors, targetBudget, onRefresh, onCelebrate }) {
 
   return (
     <div className="space-y-4">
-      <div className="app-card p-4 grid grid-cols-3 gap-2.5 text-xs">
-        <div>
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Committed</span>
-          <span className="text-sm sm:text-base font-bold text-zinc-100">{formatRp(totalCommitted)}</span>
-          {targetBudget > 0 && (
-            <span className={`text-[10px] block ${totalCommitted > targetBudget ? 'text-rose-400' : 'text-zinc-500'}`}>
-              of {formatRp(targetBudget)}
-            </span>
-          )}
+      <div className="app-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 text-xs">
+        <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start gap-1.5 min-w-0 overflow-hidden">
+          <div className="min-w-0">
+            <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Committed</span>
+            {targetBudget > 0 && (
+              <span className={`text-[10px] block tabular-nums ${totalCommitted > targetBudget ? 'text-rose-400' : 'text-zinc-500'}`}>
+                of {formatRp(targetBudget)}
+              </span>
+            )}
+          </div>
+          <span className="text-sm sm:text-base font-bold text-zinc-100 tabular-nums whitespace-nowrap">{formatRp(totalCommitted)}</span>
         </div>
-        <div>
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Paid (DP/Full)</span>
-          <span className="text-sm sm:text-base font-bold text-emerald-400">{formatRp(totalPaid)}</span>
+        <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start gap-1.5 min-w-0 overflow-hidden">
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Paid (DP/Full)</span>
+          <span className="text-sm sm:text-base font-bold text-emerald-400 tabular-nums whitespace-nowrap">{formatRp(totalPaid)}</span>
         </div>
-        <div>
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Remaining</span>
-          <span className="text-sm sm:text-base font-bold text-amber-300">{formatRp(totalRemaining)}</span>
+        <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start gap-1.5 min-w-0 overflow-hidden">
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">Remaining</span>
+          <span className="text-sm sm:text-base font-bold text-amber-300 tabular-nums whitespace-nowrap">{formatRp(totalRemaining)}</span>
         </div>
       </div>
 
@@ -1224,22 +1226,22 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
 
   return (
     <div className="space-y-4">
-      <div className="app-card p-4 grid grid-cols-3 gap-2.5 text-xs">
-        <div>
+      <div className="app-card p-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+        <div className="app-card-elevated p-3 min-w-0 overflow-hidden">
           <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Total Pax</span>
-          <span className="text-xl font-bold text-zinc-100">{totalPax}</span>
+          <span className="text-xl font-bold text-zinc-100 tabular-nums">{totalPax}</span>
           <span className="text-[10px] text-zinc-500 block">{guests.length} invites</span>
         </div>
-        <div>
+        <div className="app-card-elevated p-3 min-w-0 overflow-hidden">
           <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Confirmed</span>
-          <span className="text-xl font-bold text-emerald-400">{confirmedPax}</span>
+          <span className="text-xl font-bold text-emerald-400 tabular-nums">{confirmedPax}</span>
         </div>
-        <div>
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">Est. Catering</span>
+        <div className="app-card-elevated p-3 col-span-2 sm:col-span-1 flex items-center justify-between sm:block gap-2 min-w-0 overflow-hidden">
+          <span className="text-[10px] text-zinc-500 uppercase tracking-wider block shrink-0">Est. Catering</span>
           {cateringCostPerPax > 0 ? (
-            <span className="text-sm font-bold text-zinc-100 block mt-1">{formatRp(estCost)}</span>
+            <span className="text-sm font-bold text-zinc-100 sm:block sm:mt-1 tabular-nums whitespace-nowrap">{formatRp(estCost)}</span>
           ) : (
-            <button type="button" onClick={onOpenSettings} className="text-[11px] font-semibold mt-1 hover:underline" style={{ color: 'var(--color-accent)' }}>
+            <button type="button" onClick={onOpenSettings} className="text-[11px] font-semibold sm:mt-1 hover:underline shrink-0" style={{ color: 'var(--color-accent)' }}>
               Set cost/pax →
             </button>
           )}

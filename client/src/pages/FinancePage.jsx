@@ -877,26 +877,26 @@ export default function FinancePage() {
         </div>
 
         {/* Proportional 3-Metric Summary Row */}
-        <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-white/[0.07] text-xs">
-          <div className="app-card-elevated p-3">
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Income</span>
-            <span className="font-bold text-emerald-400 text-xs sm:text-sm block mt-0.5 truncate">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5 pt-3 border-t border-white/[0.07] text-xs">
+          <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">Income</span>
+            <span className="font-bold text-emerald-400 text-sm tabular-nums whitespace-nowrap">
               {displayAmount(data?.summary?.totalIncome || 0)}
             </span>
           </div>
-          <div className="app-card-elevated p-3">
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Expense</span>
-            <span className="font-bold text-rose-400 text-xs sm:text-sm block mt-0.5 truncate">
+          <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">Expense</span>
+            <span className="font-bold text-rose-400 text-sm tabular-nums whitespace-nowrap">
               {displayAmount(data?.summary?.totalExpense || 0)}
             </span>
           </div>
           <button
             type="button"
             onClick={() => setActiveTab('investments')}
-            className="app-card-elevated p-3 text-left hover:border-white/20 transition-colors"
+            className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 text-left hover:border-white/20 transition-colors min-w-0 overflow-hidden"
           >
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Invested</span>
-            <span className="font-bold text-xs sm:text-sm block mt-0.5 truncate" style={{ color: 'var(--color-accent)' }}>
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">Invested</span>
+            <span className="font-bold text-sm tabular-nums whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
               {displayAmount(investmentsData?.summary?.totalValue || 0)}
             </span>
           </button>
@@ -1288,26 +1288,26 @@ export default function FinancePage() {
             </div>
 
             {/* Metrics Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-1">
-              <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5">
-                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5">Total Income</span>
-                <span className="text-sm font-bold text-emerald-400">{displayAmount(data?.summary?.totalIncome || 0)}</span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 text-xs pt-1">
+              <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5 min-w-0 overflow-hidden">
+                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">Total Income</span>
+                <span className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums block break-words">{displayAmount(data?.summary?.totalIncome || 0)}</span>
               </div>
-              <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5">
-                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5">Total Budgeted</span>
-                <span className="text-sm font-bold text-white">{displayAmount(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0)}</span>
+              <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5 min-w-0 overflow-hidden">
+                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">Total Budgeted</span>
+                <span className="text-xs sm:text-sm font-bold text-white tabular-nums block break-words">{displayAmount(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0)}</span>
               </div>
-              <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5">
-                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5">Left to Allocate</span>
-                <span className={`text-sm font-bold ${
+              <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5 min-w-0 overflow-hidden">
+                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">Left to Allocate</span>
+                <span className={`text-xs sm:text-sm font-bold tabular-nums block break-words ${
                   (data?.zeroBasedBudget?.unallocated ?? 0) === 0 ? 'text-emerald-400' : ((data?.zeroBasedBudget?.unallocated ?? 0) > 0 ? 'text-amber-300' : 'text-rose-400')
                 }`}>
                   {displayAmount(data?.zeroBasedBudget?.unallocated ?? (Number(data?.summary?.totalIncome || 0) - Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0)))}
                 </span>
               </div>
-              <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5">
-                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5">Remaining to Spend</span>
-                <span className="text-sm font-bold text-blue-400">
+              <div className="bg-white/[0.02] rounded-xl p-3 border border-white/5 min-w-0 overflow-hidden">
+                <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-0.5 truncate">Remaining to Spend</span>
+                <span className="text-xs sm:text-sm font-bold text-blue-400 tabular-nums block break-words">
                   {displayAmount(Math.max(0, Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0) - Number(data?.summary?.totalExpense || 0)))}
                 </span>
               </div>
@@ -1315,15 +1315,15 @@ export default function FinancePage() {
 
             {/* Pacing Widget */}
             {Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0) > 0 && pacingInfo.daysRemaining > 0 && (
-              <div className="flex items-center justify-between bg-white/[0.03] rounded-xl px-3.5 py-2.5 border border-white/5 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm">📅</span>
-                  <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-white/[0.03] rounded-xl px-3.5 py-2.5 border border-white/5 text-xs overflow-hidden">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm shrink-0">📅</span>
+                  <div className="min-w-0">
                     <span className="text-gray-300 font-medium">Daily Safe-to-Spend:</span>
-                    <span className="text-gray-500 ml-1.5 text-[11px]">({pacingInfo.daysRemaining} days left in month)</span>
+                    <span className="text-gray-500 ml-1.5 text-[11px]">({pacingInfo.daysRemaining} days left)</span>
                   </div>
                 </div>
-                <span className="font-bold text-white text-sm">
+                <span className="font-bold text-white text-xs sm:text-sm tabular-nums whitespace-nowrap">
                   {displayAmount(Math.max(0, Math.floor((Number(data?.zeroBasedBudget?.totalBudgeted || data?.budget || 0) - Number(data?.summary?.totalExpense || 0)) / pacingInfo.daysRemaining)))} / day
                 </span>
               </div>

@@ -191,22 +191,22 @@ export default function WeddingFinanceTab({ financeData, seserahanItems, savings
         </div>
 
         {/* Proportional 3-Metric Summary */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-2.5 text-xs">
-          <div className="app-card-elevated p-2.5 sm:p-3 flex flex-col justify-between min-w-0">
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Income</span>
-            <span className="text-[11px] sm:text-sm font-bold text-emerald-400 block mt-1 truncate">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5 text-xs">
+          <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">Income</span>
+            <span className="text-sm font-bold text-emerald-400 tabular-nums whitespace-nowrap">
               {formatRp(summary.totalIncome)}
             </span>
           </div>
-          <div className="app-card-elevated p-2.5 sm:p-3 flex flex-col justify-between min-w-0">
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Expense</span>
-            <span className="text-[11px] sm:text-sm font-bold text-rose-400 block mt-1 truncate">
+          <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">Expense</span>
+            <span className="text-sm font-bold text-rose-400 tabular-nums whitespace-nowrap">
               {formatRp(summary.totalExpense)}
             </span>
           </div>
-          <div className="app-card-elevated p-2.5 sm:p-3 flex flex-col justify-between min-w-0">
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Cash Left</span>
-            <span className="text-[11px] sm:text-sm font-bold text-white block mt-1 truncate">
+          <div className="app-card-elevated p-3 flex items-center justify-between sm:flex-col sm:items-start sm:justify-between gap-2 min-w-0 overflow-hidden">
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500 shrink-0">Cash Left</span>
+            <span className="text-sm font-bold text-white tabular-nums whitespace-nowrap">
               {formatRp(summary.netBalance)}
             </span>
           </div>
