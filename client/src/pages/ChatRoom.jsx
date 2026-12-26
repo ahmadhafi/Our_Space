@@ -10,7 +10,12 @@ import {
   Paperclip,
   Send,
   Mic,
-  ArrowDown
+  ArrowDown,
+  Phone,
+  Video,
+  Smile,
+  Camera,
+  CalendarPlus
 } from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
@@ -20,6 +25,12 @@ import { compressImage } from '../hooks/useImageCompress';
 import { useUi } from '../components/UiProvider';
 import { useLanguage } from '../i18n';
 import VoiceRecorder from '../components/VoiceRecorder';
+import {
+  ChatAttachmentSheet,
+  ChatEmojiPicker,
+  RichMessageBubble,
+  ChatActionModal
+} from '../components/ChatExtras';
 import useSWR, { useSWRConfig } from 'swr';
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥'];
@@ -64,10 +75,15 @@ export default function ChatRoom() {
 
   // Media preview modal state
   const [pendingMedia, setPendingMedia] = useState(null); // { file, previewUrl, isVideo, caption }
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [actionModal, setActionModal] = useState(null);
 
   const scrollContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
+  const docInputRef = useRef(null);
   const inputRef = useRef(null);
   const lastTypingSentRef = useRef(0);
   const prevLastMsgIdRef = useRef(null);
@@ -330,6 +346,85 @@ export default function ChatRoom() {
     }
   };
 
+  const handleSendRich = async (kind, payload) => {
+    setSending(true);
+    try {
+      const res = await apiPost(`/api/chat/${id}/rich`, { kind, payload });
+      mutate((prev) => ({ ...prev, messages: [...(prev?.messages || []), res.message] }), false);
+      if (kind === 'event') {
+        toast.success(tr('Event sent & saved to Calendar!', 'Event terkirim & otomatis tercatat di Kalender!'));
+      }
+      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+      return res.message;
+    } catch (err) {
+      toast.error(err.message || tr('Failed to send message', 'Gagal mengirim pesan'));
+      return null;
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSendDocument = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSending(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await apiPost(`/api/chat/${id}/document`, fd);
+      mutate((prev) => ({ ...prev, messages: [...(prev?.messages || []), res.message] }), false);
+      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+    } catch (err) {
+      toast.error(err.message || tr('Failed to send document', 'Gagal mengirim dokumen'));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleVotePoll = async (messageId, optionIndex) => {
+    try {
+      const res = await apiPost(`/api/chat/messages/${messageId}/vote`, { optionIndex });
+      mutate(
+        (prev) => ({
+          ...prev,
+          messages: (prev?.messages || []).map((m) =>
+            m.id === messageId ? { ...m, meta_json: res.meta_json } : m
+          )
+        }),
+        false
+      );
+    } catch (err) {
+      toast.error(err.message || tr('Could not record vote', 'Gagal menyimpan suara'));
+    }
+  };
+
+  const handleSaveToCalendar = async (messageId, payload) => {
+    setSending(true);
+    try {
+      await apiPost(`/api/chat/messages/${messageId}/save-to-calendar`, payload);
+      toast.success(tr('Saved to Shared Calendar!', 'Berhasil dicatat ke Kalender Bersama!'));
+    } catch (err) {
+      toast.error(err.message || tr('Could not save to calendar', 'Gagal menyimpan ke kalender'));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleStartCall = async (callType) => {
+    const msg = await handleSendRich('call', { call_type: callType });
+    if (msg?.meta_json?.room_url) {
+      setActionModal({ type: 'call', callType, roomUrl: msg.meta_json.room_url });
+    }
+  };
+
+  const handleAttachSelect = (itemId) => {
+    if (itemId === 'gallery') return fileInputRef.current?.click();
+    if (itemId === 'camera') return cameraInputRef.current?.click();
+    if (itemId === 'document') return docInputRef.current?.click();
+    setActionModal({ type: itemId });
+  };
+
   const scrollToMessage = (messageId) => {
     const el = document.getElementById(`chat-msg-${messageId}`);
     if (el) {
@@ -417,22 +512,44 @@ export default function ChatRoom() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setSearchOpen((v) => !v);
-              if (searchOpen) {
-                setSearchInput('');
-                setSearchQuery('');
-              }
-            }}
-            className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
-              searchOpen ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-white hover:bg-white/10'
-            }`}
-            aria-label={tr('Search messages', 'Cari pesan')}
-          >
-            <Search className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleStartCall('video')}
+              disabled={sending}
+              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50"
+              title={tr('Video Call', 'Panggilan Video')}
+              aria-label={tr('Video Call', 'Panggilan Video')}
+            >
+              <Video className="w-[18px] h-[18px]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStartCall('audio')}
+              disabled={sending}
+              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50"
+              title={tr('Voice Call', 'Panggilan Suara')}
+              aria-label={tr('Voice Call', 'Panggilan Suara')}
+            >
+              <Phone className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((v) => !v);
+                if (searchOpen) {
+                  setSearchInput('');
+                  setSearchQuery('');
+                }
+              }}
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                searchOpen ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-white hover:bg-white/10'
+              }`}
+              aria-label={tr('Search messages', 'Cari pesan')}
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Search Bar */}
@@ -589,6 +706,24 @@ export default function ChatRoom() {
                       >
                         <Pin className="w-4 h-4" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMsgId(null);
+                          setActionModal({
+                            type: 'save_calendar',
+                            messageId: msg.id,
+                            presetTitle: (msg.text || tr('Note from Chat', 'Catatan dari Chat')).slice(0, 80),
+                            presetContent: msg.text || '',
+                            presetDate: msg.created_at ? new Date(msg.created_at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+                            presetCategory: 'reflection'
+                          });
+                        }}
+                        className="p-1.5 rounded-full hover:bg-white/10 text-pink-300 hover:text-pink-200"
+                        title={tr('Save to Calendar', 'Catat ke Kalender')}
+                      >
+                        <CalendarPlus className="w-4 h-4" />
+                      </button>
                       {isMe && (
                         <button
                           type="button"
@@ -682,6 +817,16 @@ export default function ChatRoom() {
                           </div>
                         )}
 
+                        {/* Rich WhatsApp-style card (location, contact, document, poll, event, call) */}
+                        {msg.msg_kind && msg.msg_kind !== 'text' && (
+                          <RichMessageBubble
+                            msg={msg}
+                            isMe={isMe}
+                            currentUserId={currentUser?.id}
+                            onVote={handleVotePoll}
+                          />
+                        )}
+
                         {/* Media */}
                         {msg.media_type === 'image' && !msg.reply_to_story_url && (
                           <img
@@ -719,7 +864,7 @@ export default function ChatRoom() {
 
                         {/* Text & timestamp */}
                         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-0.5">
-                          {msg.text && (
+                          {msg.text && (!msg.msg_kind || msg.msg_kind === 'text') && (
                             <p className="whitespace-pre-wrap break-words text-sm leading-relaxed flex-1 mr-1">
                               {msg.text}
                             </p>
@@ -822,6 +967,21 @@ export default function ChatRoom() {
           </div>
         )}
 
+        {/* Quick Emoji Picker & WhatsApp-style Attachment Sheet */}
+        <ChatEmojiPicker
+          open={emojiOpen}
+          onPick={(em) => {
+            setInputText((prev) => prev + em);
+            inputRef.current?.focus();
+          }}
+          onClose={() => setEmojiOpen(false)}
+        />
+        <ChatAttachmentSheet
+          open={attachOpen}
+          onClose={() => setAttachOpen(false)}
+          onSelect={handleAttachSelect}
+        />
+
         {/* Input Area */}
         <div className="bg-[#131316] border-t border-white/10 p-2 sm:p-4 pb-safe">
           {isRecording ? (
@@ -838,15 +998,60 @@ export default function ChatRoom() {
               </div>
             </div>
           ) : (
-            <form onSubmit={handleSendText} className="flex items-end gap-2">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="p-3 text-zinc-400 hover:text-white rounded-full hover:bg-white/5 flex-shrink-0"
-                aria-label={tr('Attach photo or video', 'Lampirkan foto atau video')}
-              >
-                <Paperclip className="w-5 h-5" />
-              </button>
+            <form onSubmit={handleSendText} className="flex items-end gap-1.5 sm:gap-2">
+              <div className="flex-1 flex items-center bg-[#1c1c22] border border-white/[0.08] rounded-full px-2 py-1 focus-within:border-white/25 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachOpen(false);
+                    setEmojiOpen((v) => !v);
+                  }}
+                  className={`p-2 rounded-full transition-colors shrink-0 ${
+                    emojiOpen ? 'text-pink-300 bg-white/10' : 'text-zinc-400 hover:text-white'
+                  }`}
+                  aria-label={tr('Emoji', 'Emoji')}
+                >
+                  <Smile className="w-5 h-5" />
+                </button>
+
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={inputText}
+                  onChange={handleInputChange}
+                  onFocus={() => {
+                    setAttachOpen(false);
+                  }}
+                  placeholder={tr('Type a message...', 'Tulis pesan...')}
+                  className="flex-1 min-w-0 bg-transparent text-zinc-100 text-base sm:text-sm px-1.5 py-1.5 sm:py-2 focus:outline-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmojiOpen(false);
+                    setAttachOpen((v) => !v);
+                  }}
+                  className={`p-2 rounded-full transition-colors shrink-0 ${
+                    attachOpen ? 'text-pink-300 bg-white/10' : 'text-zinc-400 hover:text-white'
+                  }`}
+                  aria-label={tr('Attachments', 'Lampiran')}
+                >
+                  <Paperclip className="w-5 h-5" />
+                </button>
+
+                {!inputText.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="p-2 text-zinc-400 hover:text-white rounded-full transition-colors shrink-0"
+                    aria-label={tr('Camera', 'Kamera')}
+                  >
+                    <Camera className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+
               <input
                 type="file"
                 ref={fileInputRef}
@@ -854,14 +1059,20 @@ export default function ChatRoom() {
                 accept="image/*,video/*"
                 onChange={handleMediaPicked}
               />
-
               <input
-                ref={inputRef}
-                type="text"
-                value={inputText}
-                onChange={handleInputChange}
-                placeholder={tr('Type a message...', 'Tulis pesan...')}
-                className="flex-1 bg-[#1c1c22] text-zinc-100 text-base sm:text-sm border border-white/[0.08] rounded-full px-4 py-2.5 sm:py-3 focus:outline-none focus:border-white/25"
+                type="file"
+                ref={cameraInputRef}
+                className="hidden"
+                accept="image/*"
+                capture="environment"
+                onChange={handleMediaPicked}
+              />
+              <input
+                type="file"
+                ref={docInputRef}
+                className="hidden"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+                onChange={handleSendDocument}
               />
 
               {inputText.trim() ? (
@@ -888,6 +1099,16 @@ export default function ChatRoom() {
             </form>
           )}
         </div>
+
+        {/* Rich WhatsApp-style Action Modals (Location, Contact, Poll, Event, Save to Calendar, Call Room) */}
+        <ChatActionModal
+          key={actionModal ? `${actionModal.type}-${actionModal.messageId || 'new'}` : 'closed'}
+          modal={actionModal}
+          onClose={() => setActionModal(null)}
+          onSendRich={handleSendRich}
+          onSaveToCalendar={handleSaveToCalendar}
+          sending={sending}
+        />
 
         {/* Media Preview + Caption Modal */}
         {pendingMedia && (

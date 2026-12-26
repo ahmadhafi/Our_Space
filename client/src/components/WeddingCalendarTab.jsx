@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
@@ -19,9 +19,12 @@ import {
   Handshake,
   MessageSquareHeart,
   Star,
-  X
+  X,
+  Paperclip,
+  Upload
 } from 'lucide-react';
 import { apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
+import { getMediaUrl } from '../utils/media';
 import { useLanguage } from '../i18n';
 import { useUi } from './UiProvider';
 
@@ -86,7 +89,7 @@ export default function WeddingCalendarTab({
   onRefresh
 }) {
   const { tr, locale } = useLanguage();
-  const { toast, confirm } = useUi();
+  const { toast, confirm, openLightbox } = useUi();
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const [cursor, setCursor] = useState(() => {
@@ -102,6 +105,9 @@ export default function WeddingCalendarTab({
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState([]);
+  const [uploadingForId, setUploadingForId] = useState(null);
+  const modalFileRef = useRef(null);
   const [form, setForm] = useState({
     title: '',
     event_date: todayIso,
@@ -241,6 +247,7 @@ export default function WeddingCalendarTab({
 
   const openAddModal = (presetCategory = 'moment', presetPinned = false) => {
     setEditing(null);
+    setPendingFiles([]);
     setForm({
       title: '',
       event_date: selectedDay || todayIso,
@@ -253,6 +260,7 @@ export default function WeddingCalendarTab({
 
   const openEditModal = (ce) => {
     setEditing(ce);
+    setPendingFiles([]);
     setForm({
       title: ce.title || '',
       event_date: ce.event_date || todayIso,
@@ -263,18 +271,57 @@ export default function WeddingCalendarTab({
     setModalOpen(true);
   };
 
+  const uploadEventAttachment = async (eventId, file) => {
+    setUploadingForId(eventId);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      await apiPost(`/api/wedding/couple-events/${eventId}/attachments`, fd);
+      toast.success(tr('Proof uploaded!', 'Bukti berhasil diunggah!'));
+      onRefresh?.();
+    } catch (err) {
+      toast.error(err.message || tr('Could not upload proof', 'Gagal mengunggah bukti'));
+    } finally {
+      setUploadingForId(null);
+    }
+  };
+
+  const deleteEventAttachment = async (eventId, url) => {
+    try {
+      const res = await fetch(`/api/wedding/couple-events/${eventId}/attachments?url=${encodeURIComponent(url)}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error('Delete failed');
+      toast.success(tr('Attachment removed', 'Lampiran dihapus'));
+      onRefresh?.();
+    } catch {
+      toast.error(tr('Could not remove attachment', 'Gagal menghapus lampiran'));
+    }
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     if (!form.title.trim()) return;
     setSaving(true);
     try {
+      let targetId = editing?.id;
       if (editing) {
         await apiPut(`/api/wedding/couple-events/${editing.id}`, form);
         toast.success(tr('Journal note updated!', 'Catatan diperbarui!'));
       } else {
-        await apiPost('/api/wedding/couple-events', form);
+        const res = await apiPost('/api/wedding/couple-events', form);
+        targetId = res.event?.id;
         toast.success(tr('Added to our calendar!', 'Ditambahkan ke kalender kita!'));
       }
+      if (targetId && pendingFiles.length > 0) {
+        for (const f of pendingFiles) {
+          const fd = new FormData();
+          fd.append('file', f);
+          await apiPost(`/api/wedding/couple-events/${targetId}/attachments`, fd).catch(() => {});
+        }
+      }
+      setPendingFiles([]);
       setModalOpen(false);
       setSelectedDay(form.event_date);
       onRefresh?.();
@@ -634,6 +681,69 @@ export default function WeddingCalendarTab({
                     {ev.meta && (
                       <p className="text-[11px] opacity-85 mt-0.5 whitespace-pre-line">{ev.meta}</p>
                     )}
+
+                    {/* Screenshot / Proof Attachments */}
+                    {isCouple && ev.raw && (
+                      <div className="mt-2 space-y-1.5">
+                        {Array.isArray(ev.raw.attachments) && ev.raw.attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {ev.raw.attachments.map((att, aIdx) => {
+                              const isImg = /^image\//i.test(att.mime || '') || /\.(png|jpe?g|webp|gif|heic)$/i.test(att.url || '');
+                              const fullUrl = getMediaUrl(att.url);
+                              return (
+                                <div key={`${att.url}-${aIdx}`} className="relative group">
+                                  {isImg ? (
+                                    <img
+                                      src={fullUrl}
+                                      alt={att.name || 'Proof'}
+                                      onClick={() => openLightbox([fullUrl], 0)}
+                                      className="w-14 h-14 object-cover rounded-lg border border-white/20 cursor-zoom-in"
+                                    />
+                                  ) : (
+                                    <a
+                                      href={fullUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/25 text-[10px] hover:bg-black/40 max-w-[140px] truncate"
+                                    >
+                                      <FileText size={11} className="shrink-0" />
+                                      <span className="truncate">{att.name || 'PDF'}</span>
+                                    </a>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteEventAttachment(ev.raw.id, att.url)}
+                                    className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] flex items-center justify-center shadow"
+                                    title={tr('Remove proof', 'Hapus bukti')}
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                        <label className="inline-flex items-center gap-1 text-[10px] font-semibold opacity-80 hover:opacity-100 cursor-pointer px-2 py-1 rounded-lg bg-black/20 hover:bg-black/30">
+                          <Paperclip size={11} />
+                          <span>
+                            {uploadingForId === ev.raw.id
+                              ? tr('Uploading…', 'Mengunggah…')
+                              : tr('Upload Proof / Screenshot', 'Upload Screenshot / Bukti')}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*,application/pdf"
+                            className="hidden"
+                            disabled={uploadingForId === ev.raw.id}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (file) uploadEventAttachment(ev.raw.id, file);
+                            }}
+                          />
+                        </label>
+                      </div>
+                    )}
                   </div>
                   {isCouple && ev.raw && (
                     <div className="flex items-center gap-1 shrink-0">
@@ -787,6 +897,46 @@ export default function WeddingCalendarTab({
                 )}
                 className="input-field w-full text-xs resize-none"
               />
+            </div>
+
+            {/* Attach Screenshot / Proof inside Modal */}
+            <div className="space-y-1.5">
+              <input
+                ref={modalFileRef}
+                type="file"
+                accept="image/*,application/pdf"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []);
+                  e.target.value = '';
+                  if (files.length) setPendingFiles((p) => [...p, ...files].slice(0, 6));
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => modalFileRef.current?.click()}
+                className="w-full py-2 px-3 rounded-xl border border-dashed border-white/20 hover:border-pink-400/50 bg-white/[0.02] text-xs text-zinc-300 flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Upload size={13} />
+                <span>{tr('Attach Screenshot / Chat Proof / PDF', 'Lampirkan Screenshot / Bukti Chat / PDF')}</span>
+              </button>
+              {pendingFiles.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {pendingFiles.map((f, idx) => (
+                    <span key={idx} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-500/15 text-pink-200 text-[10px]">
+                      <span className="max-w-[120px] truncate">{f.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setPendingFiles((p) => p.filter((_, i) => i !== idx))}
+                        className="hover:text-white"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">

@@ -1567,7 +1567,83 @@ test('Our Space Full Application Test Suite', async (t) => {
     const ceTrash = await request('GET', '/api/reports/trash');
     assert.ok(ceTrash.data.items.some((i) => i.entity_type === 'couple_event' && i.label.includes('First Anniversary Dinner')));
 
+    // --- H. Calendar Proof Attachments & WhatsApp-Style Chat (Location, Contact, Poll, Event Auto-Sync, Call, Save-to-Calendar) ---
+    const proofEventRes = await request('POST', '/api/wedding/couple-events', {
+      body: { title: 'Diskusi Jadwal', event_date: '2026-12-26', category: 'reflection', content: 'Kesepakatan bersama' }
+    });
+    assert.equal(proofEventRes.status, 201);
+    const proofEvId = proofEventRes.data.event.id;
+
+    const proofForm = new FormData();
+    proofForm.append('file', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'chat-proof.png');
+    const proofUpRes = await request('POST', `/api/wedding/couple-events/${proofEvId}/attachments`, {
+      body: proofForm,
+      isFormData: true
+    });
+    assert.equal(proofUpRes.status, 201, `Proof upload failed: ${JSON.stringify(proofUpRes.data)}`);
+    assert.equal(proofUpRes.data.event.attachments.length, 1);
+
+    // Find partner id from /api/chat
+    const chatListRes = await request('GET', '/api/chat');
+    assert.equal(chatListRes.status, 200);
+    const partnerId = chatListRes.data.chats[0]?.id;
+    assert.ok(partnerId, 'Need partner user for rich chat tests');
+
+    // Location
+    const locRes = await request('POST', `/api/chat/${partnerId}/rich`, {
+      body: { kind: 'location', payload: { lat: -6.2088, lng: 106.8456, label: 'Jakarta Pusat' } }
+    });
+    assert.equal(locRes.status, 201);
+    assert.equal(locRes.data.message.msg_kind, 'location');
+    assert.ok(locRes.data.message.meta_json.mapsUrl.includes('-6.208800'));
+
+    // Contact
+    const contactRes = await request('POST', `/api/chat/${partnerId}/rich`, {
+      body: { kind: 'contact', payload: { name: 'Vendor Catering', phone: '081234567890' } }
+    });
+    assert.equal(contactRes.status, 201);
+    assert.equal(contactRes.data.message.msg_kind, 'contact');
+
+    // Poll + live vote
+    const pollRes = await request('POST', `/api/chat/${partnerId}/rich`, {
+      body: { kind: 'poll', payload: { question: 'Makan malam?', options: ['Sate', 'Mie'] } }
+    });
+    assert.equal(pollRes.status, 201);
+    const pollId = pollRes.data.message.id;
+    const voteRes = await request('POST', `/api/chat/messages/${pollId}/vote`, {
+      body: { optionIndex: 1 }
+    });
+    assert.equal(voteRes.status, 200);
+    assert.equal(voteRes.data.meta_json.votes['1'].length, 1);
+
+    // Event auto-synced straight into couple_events!
+    const chatEvRes = await request('POST', `/api/chat/${partnerId}/rich`, {
+      body: {
+        kind: 'event',
+        payload: { title: 'Bahas Catering Dari Chat', event_date: '2027-01-10', category: 'promise', content: 'Telpon vendor jam 19:00' }
+      }
+    });
+    assert.equal(chatEvRes.status, 201);
+    assert.ok(chatEvRes.data.message.meta_json.calendar_event_id, 'Chat event must auto-create calendar entry');
+
+    // Call room (audio/video)
+    const callRes = await request('POST', `/api/chat/${partnerId}/rich`, {
+      body: { kind: 'call', payload: { call_type: 'video' } }
+    });
+    assert.equal(callRes.status, 201);
+    assert.ok(callRes.data.message.meta_json.room_url.startsWith('https://meet.jit.si/Ours-'));
+
+    // 1-Tap Save chat message to Calendar
+    const saveCalRes = await request('POST', `/api/chat/messages/${locRes.data.message.id}/save-to-calendar`, {
+      body: { title: 'Titik Ketemu', category: 'moment', event_date: '2027-01-11' }
+    });
+    assert.equal(saveCalRes.status, 201);
+    assert.equal(saveCalRes.data.event.title, 'Titik Ketemu');
+
     // Cleanup test records
+    await getDb().query('DELETE FROM messages WHERE id = ANY($1::int[])', [
+      [locRes.data.message.id, contactRes.data.message.id, pollId, chatEvRes.data.message.id, callRes.data.message.id]
+    ]);
     await getDb().query('DELETE FROM couple_events');
     await getDb().query('DELETE FROM wedding_transactions WHERE id = $1', [giftSync1.data.transaction.id]);
     await getDb().query("DELETE FROM wedding_guests WHERE name IN ('Budi RSVP Test', 'Sari VIP Guest')");

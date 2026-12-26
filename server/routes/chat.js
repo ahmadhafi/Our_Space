@@ -1,4 +1,7 @@
+const crypto = require('crypto');
+const path = require('path');
 const express = require('express');
+const multer = require('multer');
 const router = express.Router();
 const { getDb } = require('../db/connection');
 const { requireAuth } = require('../middleware/auth');
@@ -6,16 +9,49 @@ const { upload, validateFileSizes } = require('../middleware/upload');
 const { sendPushToUser } = require('../services/pushService');
 const { saveMedia } = require('../services/storage');
 
+const ALLOWED_DOC_EXTS = new Set(['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv', '.zip']);
+const ALLOWED_DOC_MIMES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain',
+  'text/csv',
+  'application/zip',
+  'application/x-zip-compressed',
+  'application/octet-stream'
+]);
+
+const chatDocUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ext && ALLOWED_DOC_EXTS.has(ext) && ALLOWED_DOC_MIMES.has(file.mimetype || 'application/octet-stream')) {
+      return cb(null, true);
+    }
+    return cb(new Error('File type not allowed. Permitted: PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP (max 15MB).'));
+  }
+});
+
+const VALID_COUPLE_CATS = new Set(['moment', 'reminder', 'reflection', 'appreciation', 'promise']);
 const ALLOWED_REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥', '🙏', '🥰'];
 
-function parseReactions(raw) {
-  if (!raw) return {};
+function parseJsonSafe(raw, fallback = {}) {
+  if (!raw) return fallback;
   if (typeof raw === 'object') return raw;
   try {
     return JSON.parse(raw);
   } catch {
-    return {};
+    return fallback;
   }
+}
+
+function parseReactions(raw) {
+  return parseJsonSafe(raw, {});
 }
 
 // Get list of recent chats (users we've talked to)
@@ -35,6 +71,7 @@ router.get('/', requireAuth, async (req, res, next) => {
           SELECT json_build_object(
             'text', CASE WHEN m.is_deleted THEN 'This message was unsent' ELSE m.text END,
             'media_type', CASE WHEN m.is_deleted THEN NULL ELSE m.media_type END,
+            'msg_kind', CASE WHEN m.is_deleted THEN 'text' ELSE COALESCE(m.msg_kind, 'text') END,
             'created_at', m.created_at,
             'sender_id', m.sender_id,
             'is_read', m.is_read,
@@ -105,6 +142,8 @@ router.get('/:userId', requireAuth, async (req, res, next) => {
 
     const messages = result.rows.map(row => ({
       ...row,
+      msg_kind: row.msg_kind || 'text',
+      meta_json: parseJsonSafe(row.meta_json, {}),
       reactions: parseReactions(row.reactions)
     }));
 
@@ -131,6 +170,239 @@ router.post('/:userId/typing', requireAuth, async (req, res, next) => {
       [isTyping ? otherId : null, isTyping ? new Date().toISOString() : null, req.user.id]
     );
     res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Send a document attachment (PDF, DOC, XLSX, etc.)
+router.post('/:userId/document', requireAuth, chatDocUpload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No document file uploaded' });
+    const db = getDb();
+    const myId = req.user.id;
+    const otherId = parseInt(req.params.userId, 10);
+    const file_path = await saveMedia('chat', req.file.originalname, req.file.buffer);
+    const meta = {
+      name: String(req.file.originalname || 'Document').slice(0, 140),
+      mime: String(req.file.mimetype || 'application/octet-stream').slice(0, 100),
+      size: Number(req.file.size || 0)
+    };
+    const caption = String(req.body?.text || '').trim();
+    const { rows } = await db.query(
+      `INSERT INTO messages (sender_id, receiver_id, text, media_type, file_path, msg_kind, meta_json)
+       VALUES ($1, $2, $3, 'document', $4, 'document', $5::jsonb)
+       RETURNING *`,
+      [myId, otherId, caption || meta.name, file_path, JSON.stringify(meta)]
+    );
+
+    const avatarUrl = req.user.avatar ? (req.user.avatar.startsWith('http') ? req.user.avatar : `/uploads/${req.user.avatar}`) : '/icon-192.png';
+    sendPushToUser(otherId, {
+      title: `${req.user.display_name || req.user.username}`,
+      body: `📎 ${meta.name}`,
+      icon: avatarUrl,
+      url: `/chat/${myId}`,
+      category: 'chat'
+    }).catch(() => {});
+
+    res.status(201).json({ message: { ...rows[0], meta_json: meta, reactions: {} } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Send rich WhatsApp-style messages: location, contact, poll, event (auto-synced to calendar!), or call
+router.post('/:userId/rich', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const myId = req.user.id;
+    const otherId = parseInt(req.params.userId, 10);
+    const kind = String(req.body?.kind || '').trim();
+    const payload = req.body?.payload || {};
+
+    let text = '';
+    let meta = {};
+    let pushBody = '';
+
+    if (kind === 'location') {
+      const lat = Number(payload.lat);
+      const lng = Number(payload.lng);
+      const label = String(payload.label || '').trim().slice(0, 140);
+      const manualUrl = String(payload.url || '').trim();
+      const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+      const safeManual = /^https?:\/\//i.test(manualUrl) ? manualUrl.slice(0, 400) : '';
+      if (!hasCoords && !safeManual) {
+        return res.status(400).json({ error: 'Valid coordinates or Google Maps URL required' });
+      }
+      const mapsUrl = hasCoords
+        ? `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`
+        : safeManual;
+      meta = { lat: hasCoords ? lat : null, lng: hasCoords ? lng : null, label: label || 'Shared Location', mapsUrl };
+      text = meta.label;
+      pushBody = `📍 ${meta.label}`;
+    } else if (kind === 'contact') {
+      const name = String(payload.name || '').trim().slice(0, 100);
+      const phone = String(payload.phone || '').trim().slice(0, 40);
+      if (!name || !phone) {
+        return res.status(400).json({ error: 'Contact name and phone number are required' });
+      }
+      meta = { name, phone };
+      text = `${name} (${phone})`;
+      pushBody = `👤 ${name}`;
+    } else if (kind === 'poll') {
+      const question = String(payload.question || '').trim().slice(0, 180);
+      const rawOpts = Array.isArray(payload.options) ? payload.options : [];
+      const options = rawOpts
+        .map((o) => String(o || '').trim().slice(0, 80))
+        .filter(Boolean)
+        .slice(0, 6);
+      if (!question || options.length < 2) {
+        return res.status(400).json({ error: 'Poll needs a question and at least 2 options' });
+      }
+      meta = { question, options, votes: {} };
+      text = question;
+      pushBody = `📊 Poll: ${question}`;
+    } else if (kind === 'event') {
+      const title = String(payload.title || '').trim().slice(0, 140);
+      const event_date = String(payload.event_date || '').trim();
+      const category = VALID_COUPLE_CATS.has(payload.category) ? payload.category : 'moment';
+      const content = String(payload.content || '').trim().slice(0, 800);
+      const is_pinned = Boolean(payload.is_pinned || category === 'reminder');
+      if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(event_date)) {
+        return res.status(400).json({ error: 'Event title and YYYY-MM-DD date are required' });
+      }
+      // Auto-sync straight into Shared Couple Calendar!
+      const { rows: evRows } = await db.query(
+        `INSERT INTO couple_events (title, event_date, category, content, is_pinned, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [title, event_date, category, content, is_pinned, myId]
+      );
+      meta = {
+        calendar_event_id: evRows[0].id,
+        title,
+        event_date,
+        category,
+        content,
+        is_pinned
+      };
+      text = `${title} · ${event_date}`;
+      pushBody = `📅 Event: ${title} (${event_date})`;
+    } else if (kind === 'call') {
+      const callType = payload.call_type === 'video' ? 'video' : 'audio';
+      const roomCode = `Ours-${crypto.randomBytes(6).toString('hex')}`;
+      const roomUrl = callType === 'audio'
+        ? `https://meet.jit.si/${roomCode}#config.startWithVideoMuted=true`
+        : `https://meet.jit.si/${roomCode}`;
+      meta = {
+        call_type: callType,
+        room_code: roomCode,
+        room_url: roomUrl,
+        started_by: req.user.display_name || req.user.username
+      };
+      text = callType === 'video' ? 'Video Call' : 'Voice Call';
+      pushBody = callType === 'video'
+        ? `📹 Incoming Video Call from ${meta.started_by}`
+        : `📞 Incoming Voice Call from ${meta.started_by}`;
+    } else {
+      return res.status(400).json({ error: 'Unsupported rich message kind' });
+    }
+
+    const { rows } = await db.query(
+      `INSERT INTO messages (sender_id, receiver_id, text, msg_kind, meta_json)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       RETURNING *`,
+      [myId, otherId, text, kind, JSON.stringify(meta)]
+    );
+
+    const avatarUrl = req.user.avatar ? (req.user.avatar.startsWith('http') ? req.user.avatar : `/uploads/${req.user.avatar}`) : '/icon-192.png';
+    sendPushToUser(otherId, {
+      title: kind === 'call' ? `${meta.started_by} Calling…` : `${req.user.display_name || req.user.username}`,
+      body: pushBody,
+      icon: avatarUrl,
+      url: `/chat/${myId}`,
+      category: 'chat',
+      tag: kind === 'call' ? `call-${Date.now()}` : undefined
+    }).catch(() => {});
+
+    res.status(201).json({
+      message: {
+        ...rows[0],
+        msg_kind: kind,
+        meta_json: meta,
+        reactions: {}
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Live vote on a chat poll
+router.post('/messages/:messageId/vote', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const messageId = parseInt(req.params.messageId, 10);
+    const optionIndex = parseInt(req.body?.optionIndex, 10);
+    const { rows } = await db.query(
+      'SELECT id, sender_id, receiver_id, msg_kind, meta_json FROM messages WHERE id = $1',
+      [messageId]
+    );
+    const msg = rows[0];
+    if (!msg || msg.msg_kind !== 'poll') return res.status(404).json({ error: 'Poll not found' });
+    if (msg.sender_id !== req.user.id && msg.receiver_id !== req.user.id) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+    const meta = parseJsonSafe(msg.meta_json, {});
+    const options = Array.isArray(meta.options) ? meta.options : [];
+    if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= options.length) {
+      return res.status(400).json({ error: 'Invalid poll option' });
+    }
+    const votes = { ...(meta.votes || {}) };
+    const key = String(optionIndex);
+    const myId = req.user.id;
+    // Remove user's previous vote (single-choice poll)
+    for (const k of Object.keys(votes)) {
+      votes[k] = (Array.isArray(votes[k]) ? votes[k] : []).filter((uid) => Number(uid) !== Number(myId));
+    }
+    votes[key] = [...(votes[key] || []), myId];
+    const nextMeta = { ...meta, votes };
+    await db.query('UPDATE messages SET meta_json = $1::jsonb WHERE id = $2', [JSON.stringify(nextMeta), messageId]);
+    res.json({ id: messageId, meta_json: nextMeta });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 1-Tap Save any chat message / important discussion point into Shared Couple Calendar
+router.post('/messages/:messageId/save-to-calendar', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const messageId = parseInt(req.params.messageId, 10);
+    const { rows } = await db.query('SELECT * FROM messages WHERE id = $1', [messageId]);
+    const msg = rows[0];
+    if (!msg || msg.is_deleted) return res.status(404).json({ error: 'Message not found' });
+    if (msg.sender_id !== req.user.id && msg.receiver_id !== req.user.id) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    const title = String(req.body?.title || msg.text || 'Catatan dari Chat').trim().slice(0, 140);
+    const event_date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.event_date || ''))
+      ? String(req.body.event_date)
+      : new Date(msg.created_at || Date.now()).toISOString().slice(0, 10);
+    const category = VALID_COUPLE_CATS.has(req.body?.category) ? req.body.category : 'reflection';
+    const content = String(req.body?.content !== undefined ? req.body.content : (msg.text || '')).trim().slice(0, 1000);
+    const is_pinned = Boolean(req.body?.is_pinned || category === 'reminder');
+
+    const attachments = msg.media_type === 'image' && msg.file_path
+      ? [{ url: msg.file_path, name: 'Chat Screenshot', mime: 'image/jpeg' }]
+      : [];
+
+    const { rows: evRows } = await db.query(
+      `INSERT INTO couple_events (title, event_date, category, content, is_pinned, attachments, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) RETURNING *`,
+      [title, event_date, category, content, is_pinned, JSON.stringify(attachments), req.user.id]
+    );
+    res.status(201).json({ event: evRows[0] });
   } catch (err) {
     next(err);
   }
@@ -175,18 +447,21 @@ router.post('/:userId', requireAuth, upload.single('media'), validateFileSizes, 
     }
 
     // Send push notification
-    const avatarUrl = req.user.avatar ? (req.user.avatar.startsWith('http') ? req.user.avatar : `/uploads/${req.user.avatar}`) : '/app-icon.jpg';
+    const avatarUrl = req.user.avatar ? (req.user.avatar.startsWith('http') ? req.user.avatar : `/uploads/${req.user.avatar}`) : '/icon-192.png';
     sendPushToUser(otherId, {
       title: `${req.user.display_name || req.user.username}`,
       body: text || (media_type ? `Sent a ${media_type}` : 'Sent an attachment'),
       icon: avatarUrl,
-      url: `/chat/${myId}`
+      url: `/chat/${myId}`,
+      category: 'chat'
     }).catch(err => console.error('Chat push notification error:', err));
 
     res.status(201).json({
       message: {
         ...inserted,
         ...replyMeta,
+        msg_kind: inserted.msg_kind || 'text',
+        meta_json: {},
         reactions: {}
       }
     });
@@ -266,7 +541,7 @@ router.delete('/messages/:messageId', requireAuth, async (req, res, next) => {
     }
 
     await db.query(
-      "UPDATE messages SET is_deleted = TRUE, is_pinned = FALSE, text = '', file_path = NULL, media_type = NULL, reactions = '{}' WHERE id = $1",
+      "UPDATE messages SET is_deleted = TRUE, is_pinned = FALSE, text = '', file_path = NULL, media_type = NULL, reactions = '{}', msg_kind = 'text', meta_json = '{}'::jsonb WHERE id = $1",
       [messageId]
     );
     res.json({ id: messageId, deleted: true });

@@ -3064,18 +3064,72 @@ router.patch('/couple-events/:id/pin', [param('id').isInt().toInt()], async (req
   }
 });
 
+router.post('/couple-events/:id/attachments', [param('id').isInt().toInt()], attachmentUpload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT * FROM couple_events WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Entry not found' });
+
+    const relPath = await saveMedia('wedding', req.file.originalname, req.file.buffer);
+    const currentAtts = Array.isArray(curRows[0].attachments) ? curRows[0].attachments : [];
+    const newAtt = {
+      url: relPath,
+      name: String(req.file.originalname || 'Proof').slice(0, 120),
+      mime: String(req.file.mimetype || 'application/octet-stream').slice(0, 80)
+    };
+    const nextAtts = [...currentAtts, newAtt].slice(0, 12);
+
+    const { rows } = await db.query(
+      'UPDATE couple_events SET attachments = $1::jsonb, updated_at = NOW() WHERE id = $2 RETURNING *',
+      [JSON.stringify(nextAtts), req.params.id]
+    );
+    res.status(201).json({ event: rows[0], attachment: newAtt });
+  } catch (err) {
+    console.error('Upload couple event attachment error:', err);
+    res.status(500).json({ error: 'Could not upload proof attachment' });
+  }
+});
+
+router.delete('/couple-events/:id/attachments', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const targetUrl = String(req.body?.url || req.query?.url || '').trim();
+    if (!targetUrl) return res.status(400).json({ error: 'Attachment URL is required' });
+
+    const { rows: curRows } = await db.query('SELECT * FROM couple_events WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Entry not found' });
+
+    const currentAtts = Array.isArray(curRows[0].attachments) ? curRows[0].attachments : [];
+    const nextAtts = currentAtts.filter((a) => a.url !== targetUrl);
+
+    const { rows } = await db.query(
+      'UPDATE couple_events SET attachments = $1::jsonb, updated_at = NOW() WHERE id = $2 RETURNING *',
+      [JSON.stringify(nextAtts), req.params.id]
+    );
+    await deleteMedia(targetUrl).catch(() => {});
+    res.json({ event: rows[0] });
+  } catch (err) {
+    console.error('Delete couple event attachment error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.delete('/couple-events/:id', [param('id').isInt().toInt()], async (req, res) => {
   try {
     const db = getDb();
     const { rows } = await db.query('DELETE FROM couple_events WHERE id = $1 RETURNING *', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Entry not found' });
     const row = rows[0];
+    const atts = Array.isArray(row.attachments) ? row.attachments : [];
+    const mediaPaths = atts.map((a) => a?.url).filter(Boolean);
     await moveToTrash(db, {
       entityType: 'couple_event',
       entityId: row.id,
       label: `${row.title} (${row.event_date})`,
       payload: row,
-      deletedBy: req.user.id
+      deletedBy: req.user.id,
+      mediaPaths
     });
     res.json({ message: 'Entry moved to Trash (recoverable for 7 days)' });
   } catch (err) {

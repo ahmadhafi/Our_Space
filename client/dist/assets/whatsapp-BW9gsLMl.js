@@ -1,0 +1,1 @@
+function r(e,n=""){if(!e)return null;const l=String(e).match(/(\+?[\d][\d\s\-().]{7,}\d)/);if(!l)return null;let t=l[1].replace(/\D/g,"");if(t.length<8||t.length>15)return null;t.startsWith("0")?t=`62${t.slice(1)}`:t.startsWith("8")&&(t=`62${t}`);const i=n?`?text=${encodeURIComponent(n)}`:"";return`https://wa.me/${t}${i}`}export{r as b};
