@@ -9,7 +9,8 @@ import {
   MicOff,
   RefreshCw,
   ChevronLeft,
-  Maximize2
+  Maximize2,
+  Volume2
 } from 'lucide-react';
 import { apiGet, apiPost } from './useApi';
 import { useAuth } from './useAuth';
@@ -71,14 +72,20 @@ export function CallProvider({ children }) {
   const [switchingCam, setSwitchingCam] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [connState, setConnState] = useState('new');
+  const [iceState, setIceState] = useState('new');
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [audioWarning, setAudioWarning] = useState(null); // 'nat' | 'no_audio' | null
+  const [hasRemoteAudio, setHasRemoteAudio] = useState(false);
 
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
+  const remoteAudioStreamRef = useRef(null); // audio-only MediaStream for rock-solid mobile <audio> output
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
   const remoteAudioRef = useRef(null);
   const pollTimerRef = useRef(null);
+  const statsTimerRef = useRef(null);
   const ringTimerRef = useRef(null);
   const timeoutTimerRef = useRef(null);
   const addedCandidatesRef = useRef(new Set());
@@ -88,6 +95,8 @@ export function CallProvider({ children }) {
   const audioCtxRef = useRef(null);
   const callAttemptRef = useRef(0);
   const pushedHistoryRef = useRef(false);
+  const turnConfiguredRef = useRef(false);
+  const connectingStartedAtRef = useRef(0);
 
   useEffect(() => {
     activeCallRef.current = activeCall;
@@ -96,6 +105,48 @@ export function CallProvider({ children }) {
   useEffect(() => {
     minimizedRef.current = minimized;
   }, [minimized]);
+
+  // Helper: safely play remote audio element and flag autoplay blocks for 1-tap recovery
+  const tryPlayRemoteAudio = useCallback(() => {
+    const el = remoteAudioRef.current;
+    if (!el) return;
+    el.muted = false;
+    el.volume = 1.0;
+    const p = el.play?.();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        setAudioBlocked(false);
+      }).catch((err) => {
+        // Show 1-tap "Enable Sound" pill if mobile browser blocked autoplay
+        if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') {
+          setAudioBlocked(true);
+        }
+      });
+    }
+  }, []);
+
+  // Unlock AudioContext + always-mounted <audio> element synchronously inside user tap gesture
+  const unlockMediaOutput = useCallback(() => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (!audioCtxRef.current) audioCtxRef.current = new AC();
+        if (audioCtxRef.current.state === 'suspended') {
+          audioCtxRef.current.resume().catch(() => {});
+        }
+      }
+      const el = remoteAudioRef.current;
+      if (el) {
+        el.muted = false;
+        el.volume = 1.0;
+        // Touch play() inside the gesture so async ontrack won't be blocked by iOS/Android autoplay rules
+        const p = el.play?.();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
   // Unlock AudioContext on first user gesture so mobile ringing plays reliably
   useEffect(() => {
@@ -119,21 +170,22 @@ export function CallProvider({ children }) {
     };
   }, []);
 
-  // Bind streams to video/audio DOM elements whenever activeCall / minimized / connState updates
+  // Bind streams to DOM elements WITHOUT unnecessarily reassigning the same srcObject
+  // (reassigning srcObject interrupts playback on iOS Safari & Android Chrome!)
   useEffect(() => {
-    if (localVideoRef.current && localStreamRef.current) {
+    if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) {
       localVideoRef.current.srcObject = localStreamRef.current;
       localVideoRef.current.play?.().catch(() => {});
     }
-    if (remoteVideoRef.current && remoteStreamRef.current) {
+    if (remoteVideoRef.current && remoteStreamRef.current && remoteVideoRef.current.srcObject !== remoteStreamRef.current) {
       remoteVideoRef.current.srcObject = remoteStreamRef.current;
       remoteVideoRef.current.play?.().catch(() => {});
     }
-    if (remoteAudioRef.current && remoteStreamRef.current) {
-      remoteAudioRef.current.srcObject = remoteStreamRef.current;
-      remoteAudioRef.current.play?.().catch(() => {});
+    if (remoteAudioRef.current && remoteAudioStreamRef.current && remoteAudioRef.current.srcObject !== remoteAudioStreamRef.current) {
+      remoteAudioRef.current.srcObject = remoteAudioStreamRef.current;
+      tryPlayRemoteAudio();
     }
-  }, [activeCall, minimized, connState, facing]);
+  }, [activeCall, minimized, connState, facing, tryPlayRemoteAudio]);
 
   const isCallOpen = Boolean(activeCall);
 
@@ -213,6 +265,10 @@ export function CallProvider({ children }) {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
+    if (statsTimerRef.current) {
+      clearInterval(statsTimerRef.current);
+      statsTimerRef.current = null;
+    }
     if (timeoutTimerRef.current) {
       clearTimeout(timeoutTimerRef.current);
       timeoutTimerRef.current = null;
@@ -222,6 +278,7 @@ export function CallProvider({ children }) {
         pcRef.current.ontrack = null;
         pcRef.current.onicecandidate = null;
         pcRef.current.onconnectionstatechange = null;
+        pcRef.current.oniceconnectionstatechange = null;
         pcRef.current.close();
       } catch {
         // ignore
@@ -233,14 +290,28 @@ export function CallProvider({ children }) {
       localStreamRef.current = null;
     }
     remoteStreamRef.current = null;
+    remoteAudioStreamRef.current = null;
+    if (remoteAudioRef.current) {
+      try {
+        remoteAudioRef.current.pause?.();
+        remoteAudioRef.current.srcObject = null;
+      } catch {
+        // ignore
+      }
+    }
     addedCandidatesRef.current = new Set();
     pendingRemoteCandsRef.current = [];
+    connectingStartedAtRef.current = 0;
     setMuted(false);
     setCamOff(false);
     setSwitchingCam(false);
     minimizedRef.current = false;
     setMinimized(false);
     setConnState('new');
+    setIceState('new');
+    setAudioBlocked(false);
+    setAudioWarning(null);
+    setHasRemoteAudio(false);
     setActiveCall(null);
 
     if (pushedHistoryRef.current) {
@@ -279,22 +350,120 @@ export function CallProvider({ children }) {
   const fetchIceServers = async () => {
     try {
       const d = await apiGet('/api/calls/ice-config');
+      turnConfiguredRef.current = Boolean(d.turnConfigured);
       if (Array.isArray(d.iceServers) && d.iceServers.length) return d.iceServers;
     } catch {
-      // fallback
+      turnConfiguredRef.current = false;
     }
-    return [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+    return [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
   };
 
   const getMedia = async (callType, facingMode = 'user') => {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error(tr('Your browser does not support in-app calls.', 'Browser ini belum mendukung panggilan langsung.'));
     }
-    return navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: callType === 'video' ? { facingMode, width: { ideal: 640 }, height: { ideal: 480 } } : false
     });
+    // Ensure microphone track is explicitly enabled
+    stream.getAudioTracks().forEach((t) => {
+      t.enabled = true;
+    });
+    return stream;
   };
+
+  // Shared helper: route incoming video to muted <video> and incoming audio ONLY to <audio>
+  const attachRemoteTrack = useCallback((event, remoteStream, remoteAudioStream) => {
+    const incomingTracks = event.streams?.[0]?.getTracks() || (event.track ? [event.track] : []);
+    for (const t of incomingTracks) {
+      if (!remoteStream.getTracks().some((x) => x.id === t.id)) {
+        remoteStream.addTrack(t);
+      }
+      if (t.kind === 'audio' && !remoteAudioStream.getTracks().some((x) => x.id === t.id)) {
+        remoteAudioStream.addTrack(t);
+        setHasRemoteAudio(true);
+      }
+    }
+    if (event.track && event.track.kind === 'audio' && !remoteAudioStream.getTracks().some((x) => x.id === event.track.id)) {
+      remoteAudioStream.addTrack(event.track);
+      setHasRemoteAudio(true);
+    }
+
+    if (remoteVideoRef.current && remoteVideoRef.current.srcObject !== remoteStream) {
+      remoteVideoRef.current.srcObject = remoteStream;
+      remoteVideoRef.current.play?.().catch(() => {});
+    }
+    if (remoteAudioRef.current) {
+      if (remoteAudioRef.current.srcObject !== remoteAudioStream) {
+        remoteAudioRef.current.srcObject = remoteAudioStream;
+      }
+      tryPlayRemoteAudio();
+    }
+  }, [tryPlayRemoteAudio]);
+
+  // Monitor ICE connection & RTP audio bytes so silent NAT/CGNAT failures are clearly diagnosed
+  const startStatsMonitor = useCallback((pc) => {
+    if (statsTimerRef.current) clearInterval(statsTimerRef.current);
+    connectingStartedAtRef.current = Date.now();
+    statsTimerRef.current = setInterval(async () => {
+      if (!pc || pc.signalingState === 'closed') return;
+      const st = pc.iceConnectionState;
+      const elapsedMs = Date.now() - (connectingStartedAtRef.current || Date.now());
+      try {
+        const stats = await pc.getStats();
+        let audioBytesIn = 0;
+        let audioBytesOut = 0;
+        stats.forEach((report) => {
+          if (report.type === 'inbound-rtp' && (report.kind === 'audio' || report.mediaType === 'audio')) {
+            audioBytesIn += Number(report.bytesReceived || 0);
+          }
+          if (report.type === 'outbound-rtp' && (report.kind === 'audio' || report.mediaType === 'audio')) {
+            audioBytesOut += Number(report.bytesSent || 0);
+          }
+        });
+        if (audioBytesIn > 0) {
+          setHasRemoteAudio(true);
+          setAudioWarning(null);
+          return;
+        }
+        if (st === 'failed' || st === 'disconnected') {
+          setAudioWarning('nat');
+        } else if ((st === 'checking' || st === 'new') && elapsedMs > 10000) {
+          setAudioWarning('nat');
+        } else if ((st === 'connected' || st === 'completed') && audioBytesIn === 0 && elapsedMs > 7000 && audioBytesOut >= 0) {
+          setAudioWarning('no_audio');
+        }
+      } catch {
+        // non-fatal
+      }
+    }, 2500);
+  }, []);
+
+  const wireConnectionState = useCallback((pc) => {
+    const markConnected = () => {
+      setActiveCall((prev) => (prev ? { ...prev, status: 'connected' } : prev));
+      tryPlayRemoteAudio();
+    };
+    pc.onconnectionstatechange = () => {
+      const st = pc.connectionState;
+      setConnState(st);
+      if (st === 'connected') {
+        markConnected();
+      } else if (st === 'failed') {
+        setAudioWarning('nat');
+      }
+    };
+    pc.oniceconnectionstatechange = () => {
+      const ist = pc.iceConnectionState;
+      setIceState(ist);
+      if (ist === 'connected' || ist === 'completed') {
+        markConnected();
+      } else if (ist === 'failed') {
+        setAudioWarning('nat');
+      }
+    };
+  }, [tryPlayRemoteAudio]);
 
   const flushRemoteCandidates = async (pc) => {
     const queued = pendingRemoteCandsRef.current;
@@ -333,32 +502,15 @@ export function CallProvider({ children }) {
     pcRef.current = pc;
 
     const remoteStream = new MediaStream();
+    const remoteAudioStream = new MediaStream();
     remoteStreamRef.current = remoteStream;
+    remoteAudioStreamRef.current = remoteAudioStream;
 
     localStream.getTracks().forEach((track) => {
       pc.addTrack(track, localStream);
     });
 
-    pc.ontrack = (event) => {
-      const [stream] = event.streams;
-      if (stream) {
-        stream.getTracks().forEach((t) => {
-          if (!remoteStream.getTracks().some((x) => x.id === t.id)) {
-            remoteStream.addTrack(t);
-          }
-        });
-      } else if (event.track) {
-        remoteStream.addTrack(event.track);
-      }
-      if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = remoteStream;
-        remoteVideoRef.current.play?.().catch(() => {});
-      }
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.srcObject = remoteStream;
-        remoteAudioRef.current.play?.().catch(() => {});
-      }
-    };
+    pc.ontrack = (event) => attachRemoteTrack(event, remoteStream, remoteAudioStream);
 
     pc.onicecandidate = (event) => {
       if (event.candidate && callId) {
@@ -366,20 +518,8 @@ export function CallProvider({ children }) {
       }
     };
 
-    pc.onconnectionstatechange = () => {
-      const st = pc.connectionState;
-      setConnState(st);
-      if (st === 'connected') {
-        setActiveCall((prev) => (prev ? { ...prev, status: 'connected' } : prev));
-      } else if (st === 'failed') {
-        toast.error(
-          tr(
-            'Connection failed. Try switching Wi-Fi / mobile data.',
-            'Koneksi gagal. Coba ganti jaringan Wi-Fi / data seluler.'
-          )
-        );
-      }
-    };
+    wireConnectionState(pc);
+    startStatsMonitor(pc);
 
     return pc;
   };
@@ -437,6 +577,9 @@ export function CallProvider({ children }) {
       return null;
     }
 
+    // Unlock audio element & AudioContext synchronously inside user tap gesture
+    unlockMediaOutput();
+
     const attemptId = ++callAttemptRef.current;
 
     try {
@@ -446,11 +589,18 @@ export function CallProvider({ children }) {
         return null;
       }
 
+      if (localStream.getAudioTracks().length === 0) {
+        toast.error(tr('No microphone detected on this device.', 'Mikrofon tidak terdeteksi di perangkat ini.'));
+      }
+
       localStreamRef.current = localStream;
       setFacing('user');
       setMuted(false);
       setCamOff(callType !== 'video');
       setMinimized(false);
+      setAudioWarning(null);
+      setAudioBlocked(false);
+      setHasRemoteAudio(false);
 
       setActiveCall({
         id: null,
@@ -470,27 +620,12 @@ export function CallProvider({ children }) {
       pcRef.current = pc;
 
       const remoteStream = new MediaStream();
+      const remoteAudioStream = new MediaStream();
       remoteStreamRef.current = remoteStream;
+      remoteAudioStreamRef.current = remoteAudioStream;
       localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
 
-      pc.ontrack = (event) => {
-        const [stream] = event.streams;
-        if (stream) {
-          stream.getTracks().forEach((t) => {
-            if (!remoteStream.getTracks().some((x) => x.id === t.id)) remoteStream.addTrack(t);
-          });
-        } else if (event.track) {
-          remoteStream.addTrack(event.track);
-        }
-        if (remoteVideoRef.current) {
-          remoteVideoRef.current.srcObject = remoteStream;
-          remoteVideoRef.current.play?.().catch(() => {});
-        }
-        if (remoteAudioRef.current) {
-          remoteAudioRef.current.srcObject = remoteStream;
-          remoteAudioRef.current.play?.().catch(() => {});
-        }
-      };
+      pc.ontrack = (event) => attachRemoteTrack(event, remoteStream, remoteAudioStream);
 
       const bufferedLocalCandidates = [];
       let callIdRef = null;
@@ -504,20 +639,7 @@ export function CallProvider({ children }) {
         }
       };
 
-      pc.onconnectionstatechange = () => {
-        const st = pc.connectionState;
-        setConnState(st);
-        if (st === 'connected') {
-          setActiveCall((prev) => (prev ? { ...prev, status: 'connected' } : prev));
-        } else if (st === 'failed') {
-          toast.error(
-            tr(
-              'Connection failed. Try switching Wi-Fi / mobile data.',
-              'Koneksi gagal. Coba ganti Wi-Fi / data seluler.'
-            )
-          );
-        }
-      };
+      wireConnectionState(pc);
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
@@ -587,6 +709,7 @@ export function CallProvider({ children }) {
             await pc.setRemoteDescription(new RTCSessionDescription(answer));
             await flushRemoteCandidates(pc);
             setActiveCall((prev) => (prev && prev.status === 'calling' ? { ...prev, status: 'connecting' } : prev));
+            startStatsMonitor(pc);
           }
           await addRemoteCandidates(pc, call.callee_candidates);
         } catch {
@@ -601,11 +724,13 @@ export function CallProvider({ children }) {
       return null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleanupCall, endCall, toast, tr]);
+  }, [cleanupCall, endCall, toast, tr, unlockMediaOutput, attachRemoteTrack, wireConnectionState, startStatsMonitor]);
 
   const acceptCall = useCallback(async () => {
     const inc = incomingCall;
     if (!inc) return;
+    // Unlock audio element & AudioContext synchronously inside user tap gesture
+    unlockMediaOutput();
     setIncomingCall(null);
     const attemptId = ++callAttemptRef.current;
 
@@ -616,11 +741,18 @@ export function CallProvider({ children }) {
         return;
       }
 
+      if (localStream.getAudioTracks().length === 0) {
+        toast.error(tr('No microphone detected on this device.', 'Mikrofon tidak terdeteksi di perangkat ini.'));
+      }
+
       localStreamRef.current = localStream;
       setFacing('user');
       setMuted(false);
       setCamOff(inc.call_type !== 'video');
       setMinimized(false);
+      setAudioWarning(null);
+      setAudioBlocked(false);
+      setHasRemoteAudio(false);
 
       setActiveCall({
         id: inc.id,
@@ -826,9 +958,23 @@ export function CallProvider({ children }) {
     <CallContext.Provider value={{ startCall, endCall, activeCall, incomingCall }}>
       {children}
 
-      {/* Always keep remote audio element mounted whenever there is an active call (even while minimized!) */}
-      {activeCall && createPortal(
-        <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />,
+      {/* Always keep remote audio element mounted (NOT display:none — mobile browsers suspend display:none audio!) */}
+      {createPortal(
+        <audio
+          ref={remoteAudioRef}
+          autoPlay
+          playsInline
+          style={{
+            position: 'fixed',
+            width: '1px',
+            height: '1px',
+            bottom: 0,
+            left: 0,
+            opacity: 0.001,
+            pointerEvents: 'none',
+            zIndex: -1
+          }}
+        />,
         document.body
       )}
 
@@ -947,16 +1093,18 @@ export function CallProvider({ children }) {
         <div className="fixed inset-0 z-[120] bg-[#09090b] flex flex-col justify-between overflow-hidden animate-fade-in">
           {activeCall.callType === 'video' ? (
             <>
+              {/* Muted so ONLY the dedicated audio-only <audio> element outputs sound cleanly without echo/contention */}
               <video
                 ref={remoteVideoRef}
                 autoPlay
                 playsInline
+                muted
                 className="absolute inset-0 w-full h-full object-cover bg-[#09090b]"
               />
               {/* Dark vignette for readable controls */}
               <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/75 pointer-events-none" />
               {/* Local PiP Camera Preview */}
-              <div className="absolute top-16 right-4 z-10 w-24 h-36 sm:w-28 sm:h-40 rounded-2xl overflow-hidden border border-white/25 bg-zinc-900 shadow-2xl">
+              <div className="absolute top-20 right-4 z-10 w-24 h-36 sm:w-28 sm:h-40 rounded-2xl overflow-hidden border border-white/25 bg-zinc-900 shadow-2xl">
                 <video
                   ref={localVideoRef}
                   autoPlay
@@ -1006,17 +1154,85 @@ export function CallProvider({ children }) {
               <h2 className="text-lg sm:text-xl font-bold text-white drop-shadow truncate">
                 {activeCall.partner?.display_name || activeCall.partner?.username}
               </h2>
-              <p className="text-xs text-pink-200 font-medium mt-0.5 tabular-nums drop-shadow">
+              <p className="text-xs text-pink-200 font-medium mt-0.5 tabular-nums drop-shadow inline-flex items-center justify-center gap-1.5">
                 {activeCall.status === 'calling' && tr('Calling…', 'Memanggil…')}
                 {activeCall.status === 'connecting' && tr('Connecting…', 'Menghubungkan…')}
-                {activeCall.status === 'connected' && formatDuration(elapsedSec)}
+                {activeCall.status === 'connected' && (
+                  <>
+                    <span className={`w-2 h-2 rounded-full ${hasRemoteAudio && !audioWarning ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                    {formatDuration(elapsedSec)}
+                  </>
+                )}
               </p>
               <p className="text-[10px] text-white/55 mt-0.5">
                 {tr('Free · Direct In-App Call', 'Gratis · Langsung di Aplikasi')}
               </p>
             </div>
 
-            <div className="w-10 shrink-0" />
+            <button
+              type="button"
+              onClick={() => {
+                unlockMediaOutput();
+                tryPlayRemoteAudio();
+                toast.info(tr('Audio output refreshed', 'Suara diputar ulang'));
+              }}
+              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-white flex items-center justify-center active:scale-95 transition-all shrink-0"
+              aria-label={tr('Refresh sound output', 'Segarkan suara')}
+              title={tr('Refresh sound output', 'Segarkan suara')}
+            >
+              <Volume2 className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Center Recovery Pills (ONLY shown when browser blocks audio or cellular NAT blocks direct P2P) */}
+          <div className="relative z-20 px-6 flex flex-col items-center gap-2 pointer-events-auto">
+            {audioBlocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  unlockMediaOutput();
+                  tryPlayRemoteAudio();
+                }}
+                className="px-4 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold shadow-xl inline-flex items-center gap-2 animate-pulse"
+              >
+                <Volume2 className="w-4 h-4" />
+                {tr('Tap to enable sound', 'Ketuk untuk aktifkan suara')}
+              </button>
+            )}
+
+            {audioWarning === 'nat' && (
+              <div className="max-w-xs rounded-2xl bg-amber-500/20 backdrop-blur-md border border-amber-400/40 px-3.5 py-2.5 text-center space-y-1">
+                <p className="text-[11px] font-bold text-amber-200">
+                  {tr('Audio path blocked by network', 'Suara tertahan oleh jaringan')} ({iceState})
+                </p>
+                <p className="text-[10px] text-amber-50/90 leading-relaxed">
+                  {turnConfiguredRef.current
+                    ? tr('Try switching Wi-Fi / mobile data or redialing.', 'Coba ganti Wi-Fi / data seluler lalu telepon ulang.')
+                    : tr(
+                        'Mobile carrier NAT blocked direct call. Try Wi-Fi on both phones, or add free TURN server env vars (TURN_URL / TURN_USER / TURN_PASS) in cPanel.',
+                        'Jaringan seluler (CGNAT) memblokir koneksi langsung. Coba pakai Wi-Fi di kedua HP, atau isi TURN gratis (TURN_URL / TURN_USER / TURN_PASS) di cPanel.'
+                      )}
+                </p>
+              </div>
+            )}
+
+            {audioWarning === 'no_audio' && !audioBlocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  unlockMediaOutput();
+                  tryPlayRemoteAudio();
+                }}
+                className="max-w-xs rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 px-3.5 py-2 text-center"
+              >
+                <p className="text-[10px] text-zinc-200 leading-relaxed">
+                  {tr(
+                    'Connected, waiting for audio packets… Check microphone permission & volume, or tap to retry sound.',
+                    'Terhubung, menunggu suara masuk… Cek izin mikrofon & volume HP, atau ketuk di sini untuk coba lagi.'
+                  )}
+                </p>
+              </button>
+            )}
           </div>
 
           {/* Bottom Controls */}

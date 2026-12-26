@@ -13,20 +13,32 @@ router.use(authenticateToken);
 
 function getIceServers() {
   const servers = [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }
+    {
+      urls: [
+        'stun:stun.l.google.com:19302',
+        'stun:stun1.l.google.com:19302',
+        'stun:stun2.l.google.com:19302',
+        'stun:stun.cloudflare.com:3478'
+      ]
+    }
   ];
+  let turnConfigured = false;
   if (process.env.TURN_URL) {
     const turnEntry = { urls: process.env.TURN_URL.split(',').map((s) => s.trim()).filter(Boolean) };
     if (process.env.TURN_USER) turnEntry.username = process.env.TURN_USER;
     if (process.env.TURN_PASS) turnEntry.credential = process.env.TURN_PASS;
-    servers.push(turnEntry);
+    if (turnEntry.urls.length) {
+      servers.push(turnEntry);
+      turnConfigured = true;
+    }
   }
-  return servers;
+  return { servers, turnConfigured };
 }
 
 // GET /api/calls/ice-config
 router.get('/ice-config', (req, res) => {
-  res.json({ iceServers: getIceServers() });
+  const { servers, turnConfigured } = getIceServers();
+  res.json({ iceServers: servers, turnConfigured });
 });
 
 // Helper: expire stale ringing calls older than 65 seconds
