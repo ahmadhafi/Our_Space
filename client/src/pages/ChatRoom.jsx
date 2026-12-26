@@ -23,6 +23,7 @@ import { usePageVisible } from '../hooks/usePageVisible';
 import { getMediaUrl } from '../utils/media';
 import { compressImage } from '../hooks/useImageCompress';
 import { useUi } from '../components/UiProvider';
+import { useCall } from '../hooks/useCall';
 import { useLanguage } from '../i18n';
 import VoiceRecorder from '../components/VoiceRecorder';
 import {
@@ -56,6 +57,7 @@ export default function ChatRoom() {
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const { toast, confirm, openLightbox } = useUi();
+  const { startCall } = useCall();
   const { t, tr, locale } = useLanguage();
   const { mutate: globalMutate } = useSWRConfig();
 
@@ -412,9 +414,11 @@ export default function ChatRoom() {
   };
 
   const handleStartCall = async (callType) => {
-    const msg = await handleSendRich('call', { call_type: callType });
-    if (msg?.meta_json?.room_url) {
-      setActionModal({ type: 'call', callType, roomUrl: msg.meta_json.room_url });
+    if (!partnerInfo?.id) return;
+    const msg = await startCall(partnerInfo, callType);
+    if (msg) {
+      mutate((prev) => ({ ...prev, messages: [...(prev?.messages || []), msg] }), false);
+      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
     }
   };
 
@@ -824,6 +828,7 @@ export default function ChatRoom() {
                             isMe={isMe}
                             currentUserId={currentUser?.id}
                             onVote={handleVotePoll}
+                            onCallBack={(type) => handleStartCall(type)}
                           />
                         )}
 

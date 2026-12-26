@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './hooks/useAuth';
 import { ThemeProvider } from './hooks/useTheme';
 import { LanguageProvider, useT } from './i18n';
 import { UiProvider } from './components/UiProvider';
+import { CallProvider } from './hooks/useCall';
 import Layout from './components/Layout';
 import './index.css';
 
@@ -113,7 +114,9 @@ createRoot(document.getElementById('root')).render(
         <LanguageProvider>
           <ThemeProvider>
             <UiProvider>
-              <App />
+              <CallProvider>
+                <App />
+              </CallProvider>
             </UiProvider>
           </ThemeProvider>
         </LanguageProvider>

@@ -98,7 +98,7 @@ export function ChatAttachmentSheet({ open, onClose, onSelect }) {
   );
 }
 
-export function RichMessageBubble({ msg, isMe, currentUserId, onVote }) {
+export function RichMessageBubble({ msg, isMe, currentUserId, onVote, onCallBack }) {
   const { tr } = useLanguage();
   const meta = msg.meta_json || {};
   const kind = msg.msg_kind || 'text';
@@ -273,25 +273,68 @@ export function RichMessageBubble({ msg, isMe, currentUserId, onVote }) {
 
   if (kind === 'call') {
     const isVideo = meta.call_type === 'video';
+    const isInApp = Boolean(meta.in_app);
+    const callStatus = meta.call_status || 'ended';
+    const durationSec = Number(meta.duration_sec || 0);
+    const formatCallDuration = (sec) => {
+      if (!sec || sec <= 0) return '';
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
+    };
+    const isBadStatus = callStatus === 'missed' || callStatus === 'declined';
+    const statusLabel = (() => {
+      if (callStatus === 'ringing') return tr('Calling…', 'Memanggil…');
+      if (callStatus === 'accepted') return tr('Connected', 'Terhubung');
+      if (callStatus === 'missed') return tr('Missed call', 'Tak terjawab');
+      if (callStatus === 'declined') return tr('Declined', 'Ditolak');
+      const dur = formatCallDuration(durationSec);
+      return dur ? `${tr('Ended', 'Selesai')} · ${dur}` : tr('Ended', 'Selesai');
+    })();
+
     return (
       <div
         onClick={(e) => e.stopPropagation()}
         className={`p-2.5 rounded-xl mb-1 border space-y-2 min-w-[210px] ${
-          isMe ? 'bg-black/15 border-black/20 text-[#09090b]' : 'bg-emerald-500/10 border-emerald-400/25 text-zinc-100'
+          isMe
+            ? 'bg-black/15 border-black/20 text-[#09090b]'
+            : isBadStatus
+            ? 'bg-rose-500/10 border-rose-400/25 text-zinc-100'
+            : 'bg-emerald-500/10 border-emerald-400/25 text-zinc-100'
         }`}
       >
         <div className="flex items-center gap-2.5">
-          <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${isMe ? 'bg-black/15' : 'bg-emerald-500/20 text-emerald-300'}`}>
+          <div
+            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+              isMe
+                ? 'bg-black/15'
+                : isBadStatus
+                ? 'bg-rose-500/20 text-rose-300'
+                : 'bg-emerald-500/20 text-emerald-300'
+            }`}
+          >
             {isVideo ? <Video className="w-4 h-4" /> : <Phone className="w-4 h-4" />}
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-bold">
               {isVideo ? tr('Video Call', 'Panggilan Video') : tr('Voice Call', 'Panggilan Suara')}
             </p>
-            <p className="text-[10px] opacity-75">{meta.started_by || ''}</p>
+            <p className="text-[10px] opacity-80 tabular-nums">
+              {isInApp ? statusLabel : (meta.started_by || statusLabel)}
+            </p>
           </div>
         </div>
-        {meta.room_url && (
+        {isInApp && onCallBack ? (
+          <button
+            type="button"
+            onClick={() => onCallBack(isVideo ? 'video' : 'audio')}
+            className={`block w-full text-center py-1.5 rounded-lg text-[11px] font-bold transition-opacity hover:opacity-90 ${
+              isMe ? 'bg-black/20 text-[#09090b]' : 'bg-emerald-500 text-zinc-950'
+            }`}
+          >
+            {tr('Call Back', 'Telepon Balik')}
+          </button>
+        ) : meta.room_url ? (
           <a
             href={meta.room_url}
             target="_blank"
@@ -302,7 +345,7 @@ export function RichMessageBubble({ msg, isMe, currentUserId, onVote }) {
           >
             {tr('Join Call Room', 'Gabung Panggilan')}
           </a>
-        )}
+        ) : null}
       </div>
     );
   }

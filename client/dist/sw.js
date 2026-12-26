@@ -1,5 +1,5 @@
 // Service Worker for Our Space PWA
-const CACHE_NAME = 'ourspace-cache-v25';
+const CACHE_NAME = 'ourspace-cache-v26';
 
 // Install: activate immediately
 self.addEventListener('install', (event) => {

@@ -423,6 +423,25 @@ async function initializeSchema(sql) {
         updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
         FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
       );
+
+      CREATE TABLE IF NOT EXISTS call_sessions (
+        id SERIAL PRIMARY KEY,
+        caller_id INTEGER NOT NULL,
+        callee_id INTEGER NOT NULL,
+        call_type TEXT NOT NULL DEFAULT 'audio' CHECK(call_type IN ('audio', 'video')),
+        status TEXT NOT NULL DEFAULT 'ringing' CHECK(status IN ('ringing', 'accepted', 'declined', 'ended', 'missed')),
+        offer_sdp TEXT DEFAULT NULL,
+        answer_sdp TEXT DEFAULT NULL,
+        caller_candidates JSONB NOT NULL DEFAULT '[]'::jsonb,
+        callee_candidates JSONB NOT NULL DEFAULT '[]'::jsonb,
+        message_id INTEGER DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        answered_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        ended_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (caller_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (callee_id) REFERENCES users(id) ON DELETE CASCADE
+      );
     `);
 
     // 2. Safe Index Creation
@@ -464,7 +483,8 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read, created_at DESC)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_tables_sort ON wedding_tables(sort_order, id)',
       'CREATE INDEX IF NOT EXISTS idx_couple_events_date ON couple_events(event_date DESC)',
-      'CREATE INDEX IF NOT EXISTS idx_couple_events_cat_pin ON couple_events(category, is_pinned)'
+      'CREATE INDEX IF NOT EXISTS idx_couple_events_cat_pin ON couple_events(category, is_pinned)',
+      'CREATE INDEX IF NOT EXISTS idx_call_sessions_callee_status ON call_sessions(callee_id, status, created_at DESC)'
     ];
 
     for (const idxQuery of indexes) {

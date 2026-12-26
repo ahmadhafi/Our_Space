@@ -1640,9 +1640,118 @@ test('Our Space Full Application Test Suite', async (t) => {
     assert.equal(saveCalRes.status, 201);
     assert.equal(saveCalRes.data.event.title, 'Titik Ketemu');
 
+    // --- I. Native In-App WebRTC Call Signaling (/api/calls/*) ---
+    const iceRes = await request('GET', '/api/calls/ice-config');
+    assert.equal(iceRes.status, 200);
+    assert.ok(Array.isArray(iceRes.data.iceServers) && iceRes.data.iceServers.length >= 1, 'Should return STUN servers');
+
+    // Start an in-app video call from current user -> partnerId
+    const startCallRes = await request('POST', '/api/calls/start', {
+      body: {
+        callee_id: partnerId,
+        call_type: 'video',
+        offer_sdp: JSON.stringify({ type: 'offer', sdp: 'v=0\r\nTEST-OFFER' })
+      }
+    });
+    assert.equal(startCallRes.status, 201, `Start call failed: ${JSON.stringify(startCallRes.data)}`);
+    const callId = startCallRes.data.call.id;
+    const callMsgId = startCallRes.data.message.id;
+    assert.equal(startCallRes.data.call.status, 'ringing');
+    assert.equal(startCallRes.data.message.meta_json.in_app, true);
+    assert.equal(startCallRes.data.message.meta_json.call_session_id, callId);
+
+    // Caller should NOT see their own outgoing call as incoming
+    const callerIncRes = await request('GET', '/api/calls/incoming');
+    assert.equal(callerIncRes.status, 200);
+    assert.equal(callerIncRes.data.incoming, null);
+
+    // Caller posts an ICE candidate
+    const callerCandRes = await request('POST', `/api/calls/${callId}/candidate`, {
+      body: { candidate: { candidate: 'candidate:1 1 udp 1234 127.0.0.1 5000 typ host' } }
+    });
+    assert.equal(callerCandRes.status, 200);
+
+    // Sign a partner cookie to test callee-side signaling flow
+    const jwt = require('jsonwebtoken');
+    const partnerRow = (await getDb().query('SELECT id, username, is_admin FROM users WHERE id = $1', [partnerId])).rows[0];
+    const partnerToken = jwt.sign(
+      { id: partnerRow.id, username: partnerRow.username, is_admin: partnerRow.is_admin },
+      process.env.JWT_SECRET,
+      { expiresIn: '5m' }
+    );
+    const partnerCookie = `access_token=${partnerToken}`;
+
+    // Callee polls incoming -> sees ringing call
+    const calleeIncRes = await fetch(`${baseUrl}/api/calls/incoming`, {
+      headers: { Cookie: partnerCookie }
+    });
+    assert.equal(calleeIncRes.status, 200);
+    const calleeIncData = await calleeIncRes.json();
+    assert.equal(calleeIncData.incoming?.id, callId);
+
+    // Caller cannot answer their own call (403)
+    const selfAnsRes = await request('POST', `/api/calls/${callId}/answer`, {
+      body: { answer_sdp: JSON.stringify({ type: 'answer', sdp: 'v=0\r\nBAD' }) }
+    });
+    assert.equal(selfAnsRes.status, 403);
+
+    // Callee answers call with SDP answer
+    const calleeAnsRes = await fetch(`${baseUrl}/api/calls/${callId}/answer`, {
+      method: 'POST',
+      headers: { Cookie: partnerCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answer_sdp: JSON.stringify({ type: 'answer', sdp: 'v=0\r\nTEST-ANSWER' }) })
+    });
+    assert.equal(calleeAnsRes.status, 200);
+    const calleeAnsData = await calleeAnsRes.json();
+    assert.equal(calleeAnsData.call.status, 'accepted');
+
+    // Callee posts ICE candidate
+    const calleeCandRes = await fetch(`${baseUrl}/api/calls/${callId}/candidate`, {
+      method: 'POST',
+      headers: { Cookie: partnerCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ candidate: { candidate: 'candidate:2 1 udp 1234 127.0.0.1 6000 typ host' } })
+    });
+    assert.equal(calleeCandRes.status, 200);
+
+    // Caller polls /:id and sees answer + both candidates
+    const callStateRes = await request('GET', `/api/calls/${callId}`);
+    assert.equal(callStateRes.status, 200);
+    assert.equal(callStateRes.data.call.status, 'accepted');
+    assert.ok(callStateRes.data.call.answer_sdp.includes('TEST-ANSWER'));
+    assert.equal(callStateRes.data.call.caller_candidates.length, 1);
+    assert.equal(callStateRes.data.call.callee_candidates.length, 1);
+
+    // End call -> updates call_sessions and matching chat message meta_json
+    const endCallRes = await request('POST', `/api/calls/${callId}/status`, {
+      body: { status: 'ended' }
+    });
+    assert.equal(endCallRes.status, 200);
+    assert.equal(endCallRes.data.call.status, 'ended');
+    assert.ok(typeof endCallRes.data.duration_sec === 'number' && endCallRes.data.duration_sec >= 0);
+
+    const updatedBubble = (await getDb().query('SELECT meta_json FROM messages WHERE id = $1', [callMsgId])).rows[0];
+    assert.equal(updatedBubble.meta_json.call_status, 'ended');
+
+    // Second call -> callee declines
+    const startCall2Res = await request('POST', '/api/calls/start', {
+      body: { callee_id: partnerId, call_type: 'audio', offer_sdp: JSON.stringify({ type: 'offer', sdp: 'v=0\r\nOFFER2' }) }
+    });
+    assert.equal(startCall2Res.status, 201);
+    const call2Id = startCall2Res.data.call.id;
+    const call2MsgId = startCall2Res.data.message.id;
+    const declineRes = await fetch(`${baseUrl}/api/calls/${call2Id}/status`, {
+      method: 'POST',
+      headers: { Cookie: partnerCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'declined' })
+    });
+    assert.equal(declineRes.status, 200);
+    const declinedBubble = (await getDb().query('SELECT meta_json FROM messages WHERE id = $1', [call2MsgId])).rows[0];
+    assert.equal(declinedBubble.meta_json.call_status, 'declined');
+
     // Cleanup test records
+    await getDb().query('DELETE FROM call_sessions WHERE id = ANY($1::int[])', [[callId, call2Id]]);
     await getDb().query('DELETE FROM messages WHERE id = ANY($1::int[])', [
-      [locRes.data.message.id, contactRes.data.message.id, pollId, chatEvRes.data.message.id, callRes.data.message.id]
+      [locRes.data.message.id, contactRes.data.message.id, pollId, chatEvRes.data.message.id, callRes.data.message.id, callMsgId, call2MsgId]
     ]);
     await getDb().query('DELETE FROM couple_events');
     await getDb().query('DELETE FROM wedding_transactions WHERE id = $1', [giftSync1.data.transaction.id]);
