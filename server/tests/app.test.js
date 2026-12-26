@@ -1668,6 +1668,7 @@ test('Our Space Full Application Test Suite', async (t) => {
     assert.equal(startCallRes.data.call.status, 'ringing');
     assert.equal(startCallRes.data.message.meta_json.in_app, true);
     assert.equal(startCallRes.data.message.meta_json.call_session_id, callId);
+    assert.ok(startCallRes.data.push_info && typeof startCallRes.data.push_info === 'object', 'Should include push_info');
 
     // Caller should NOT see their own outgoing call as incoming
     const callerIncRes = await request('GET', '/api/calls/incoming');

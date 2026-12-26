@@ -1,5 +1,5 @@
 // Service Worker for Our Space PWA
-const CACHE_NAME = 'ourspace-cache-v27';
+const CACHE_NAME = 'ourspace-cache-v28';
 
 // Install: activate immediately
 self.addEventListener('install', (event) => {
@@ -81,19 +81,39 @@ self.addEventListener('push', (event) => {
     data = { body: 'New notification from Our Space' };
   }
 
+  const isCall = Boolean(data.isCall);
   const title = data.title || 'Our Space ✨';
   const options = {
     body: data.body || 'You have a new update',
     icon: data.icon || '/app-icon.jpg',
     badge: data.badge || '/app-icon.jpg',
     data: {
-      url: data.url || '/'
+      url: data.url || '/',
+      isCall,
+      callId: data.callId || null,
+      callType: data.callType || null
     },
     tag: data.tag || `ourspace-${Date.now()}`,
     renotify: true,
-    vibrate: [200, 100, 200],
-    requireInteraction: false
+    silent: false,
+    vibrate: isCall ? [500, 200, 500, 200, 500, 200, 500] : [200, 100, 200],
+    requireInteraction: isCall
   };
+  if (isCall) {
+    options.actions = [
+      { action: 'answer', title: 'Terima' },
+      { action: 'decline', title: 'Tutup' }
+    ];
+  }
+
+  // Wake any open app windows immediately when a call push arrives
+  const wakeClientsPromise = isCall
+    ? clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+        for (const client of windowClients) {
+          client.postMessage({ type: 'INCOMING_CALL', callId: data.callId || null });
+        }
+      }).catch(() => {})
+    : Promise.resolve();
 
   // Set App Icon Badge count on iPhone and Android home screen icons
   const updateBadgePromise = (async () => {
@@ -115,6 +135,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(title, options),
+      wakeClientsPromise,
       updateBadgePromise
     ])
   );
@@ -126,6 +147,10 @@ self.addEventListener('notificationclick', (event) => {
   // Clear or decrement badge count upon clicking notification
   if ('clearAppBadge' in navigator) {
     navigator.clearAppBadge().catch(() => {});
+  }
+
+  if (event.action === 'decline') {
+    return;
   }
 
   const targetPath = event.notification.data?.url || '/';

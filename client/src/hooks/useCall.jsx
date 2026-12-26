@@ -7,7 +7,9 @@ import {
   VideoOff,
   Mic,
   MicOff,
-  RefreshCw
+  RefreshCw,
+  ChevronLeft,
+  Maximize2
 } from 'lucide-react';
 import { apiGet, apiPost } from './useApi';
 import { useAuth } from './useAuth';
@@ -42,7 +44,7 @@ function playRingChime(audioCtxRef) {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + i * 0.16);
       gain.gain.setValueAtTime(0.0001, now + i * 0.16);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.16 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + i * 0.16 + 0.03);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.16 + 0.35);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -62,9 +64,11 @@ export function CallProvider({ children }) {
 
   const [incomingCall, setIncomingCall] = useState(null); // row from /api/calls/incoming
   const [activeCall, setActiveCall] = useState(null); // { id, role: 'caller'|'callee', callType, partner, status: 'calling'|'connecting'|'connected' }
+  const [minimized, setMinimized] = useState(false);
   const [muted, setMuted] = useState(false);
   const [camOff, setCamOff] = useState(false);
   const [facing, setFacing] = useState('user');
+  const [switchingCam, setSwitchingCam] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [connState, setConnState] = useState('new');
 
@@ -80,24 +84,86 @@ export function CallProvider({ children }) {
   const addedCandidatesRef = useRef(new Set());
   const pendingRemoteCandsRef = useRef([]);
   const activeCallRef = useRef(null);
+  const minimizedRef = useRef(false);
   const audioCtxRef = useRef(null);
+  const callAttemptRef = useRef(0);
+  const pushedHistoryRef = useRef(false);
 
   useEffect(() => {
     activeCallRef.current = activeCall;
   }, [activeCall]);
 
-  // Bind streams to video/audio DOM elements whenever activeCall updates
+  useEffect(() => {
+    minimizedRef.current = minimized;
+  }, [minimized]);
+
+  // Unlock AudioContext on first user gesture so mobile ringing plays reliably
+  useEffect(() => {
+    const unlock = () => {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtxRef.current) audioCtxRef.current = new AC();
+        if (audioCtxRef.current.state === 'suspended') {
+          audioCtxRef.current.resume().catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('touchstart', unlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('touchstart', unlock);
+    };
+  }, []);
+
+  // Bind streams to video/audio DOM elements whenever activeCall / minimized / connState updates
   useEffect(() => {
     if (localVideoRef.current && localStreamRef.current) {
       localVideoRef.current.srcObject = localStreamRef.current;
+      localVideoRef.current.play?.().catch(() => {});
     }
     if (remoteVideoRef.current && remoteStreamRef.current) {
       remoteVideoRef.current.srcObject = remoteStreamRef.current;
+      remoteVideoRef.current.play?.().catch(() => {});
     }
     if (remoteAudioRef.current && remoteStreamRef.current) {
       remoteAudioRef.current.srcObject = remoteStreamRef.current;
+      remoteAudioRef.current.play?.().catch(() => {});
     }
-  }, [activeCall, connState]);
+  }, [activeCall, minimized, connState, facing]);
+
+  const isCallOpen = Boolean(activeCall);
+
+  // Android / browser Back button support inside full-screen call room:
+  // Pressing Back minimizes the call into a floating bar instead of trapping the user.
+  useEffect(() => {
+    if (!isCallOpen || minimized) return undefined;
+
+    if (!pushedHistoryRef.current) {
+      try {
+        window.history.pushState({ ...(window.history.state || {}), ourspaceCallOverlay: true }, '');
+        pushedHistoryRef.current = true;
+      } catch {
+        // ignore
+      }
+    }
+
+    const handlePopState = () => {
+      if (activeCallRef.current && !minimizedRef.current) {
+        pushedHistoryRef.current = false;
+        minimizedRef.current = true;
+        setMinimized(true);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [isCallOpen, minimized]);
 
   // Call duration timer when connected
   useEffect(() => {
@@ -120,7 +186,7 @@ export function CallProvider({ children }) {
     playRingChime(audioCtxRef);
     if (incomingCall && !activeCall) {
       try {
-        navigator.vibrate?.([260, 120, 260]);
+        navigator.vibrate?.([350, 150, 350]);
       } catch {
         // ignore
       }
@@ -129,12 +195,12 @@ export function CallProvider({ children }) {
       playRingChime(audioCtxRef);
       if (incomingCall && !activeCall) {
         try {
-          navigator.vibrate?.([220, 120, 220]);
+          navigator.vibrate?.([300, 150, 300]);
         } catch {
           // ignore
         }
       }
-    }, 2800);
+    }, 2600);
     return () => {
       if (ringTimerRef.current) clearInterval(ringTimerRef.current);
       ringTimerRef.current = null;
@@ -142,6 +208,7 @@ export function CallProvider({ children }) {
   }, [incomingCall, activeCall]);
 
   const cleanupCall = useCallback(() => {
+    callAttemptRef.current += 1;
     if (pollTimerRef.current) {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
@@ -170,11 +237,44 @@ export function CallProvider({ children }) {
     pendingRemoteCandsRef.current = [];
     setMuted(false);
     setCamOff(false);
+    setSwitchingCam(false);
+    minimizedRef.current = false;
+    setMinimized(false);
     setConnState('new');
     setActiveCall(null);
+
+    if (pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      try {
+        if (window.history.state?.ourspaceCallOverlay) {
+          window.history.back();
+        }
+      } catch {
+        // ignore
+      }
+    }
   }, []);
 
   useEffect(() => () => cleanupCall(), [cleanupCall]);
+
+  const handleMinimize = useCallback(() => {
+    minimizedRef.current = true;
+    setMinimized(true);
+    if (pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      try {
+        if (window.history.state?.ourspaceCallOverlay) {
+          window.history.back();
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const handleMaximize = useCallback(() => {
+    setMinimized(false);
+  }, []);
 
   const fetchIceServers = async () => {
     try {
@@ -250,8 +350,14 @@ export function CallProvider({ children }) {
       } else if (event.track) {
         remoteStream.addTrack(event.track);
       }
-      if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
-      if (remoteAudioRef.current) remoteAudioRef.current.srcObject = remoteStream;
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = remoteStream;
+        remoteVideoRef.current.play?.().catch(() => {});
+      }
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.srcObject = remoteStream;
+        remoteAudioRef.current.play?.().catch(() => {});
+      }
     };
 
     pc.onicecandidate = (event) => {
@@ -278,7 +384,8 @@ export function CallProvider({ children }) {
     return pc;
   };
 
-  // Poll for incoming calls globally when logged in and not already in a call
+  // Poll for incoming calls globally when logged in and not already in a call,
+  // AND listen for instant Service Worker push wakeup messages.
   useEffect(() => {
     if (!user || activeCall) return undefined;
     let cancelled = false;
@@ -294,11 +401,23 @@ export function CallProvider({ children }) {
       }
     };
 
+    const handleSwMessage = (event) => {
+      if (event.data?.type === 'INCOMING_CALL') {
+        checkIncoming();
+      }
+    };
+
     checkIncoming();
     const timer = setInterval(checkIncoming, isVisible ? 2000 : 8000);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
     return () => {
       cancelled = true;
       clearInterval(timer);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
     };
   }, [user, activeCall, isVisible]);
 
@@ -313,16 +432,25 @@ export function CallProvider({ children }) {
   const startCall = useCallback(async (partner, callType = 'audio') => {
     if (!partner?.id) return null;
     if (activeCallRef.current) {
+      setMinimized(false);
       toast.info(tr('Already in a call', 'Sedang dalam panggilan'));
       return null;
     }
 
+    const attemptId = ++callAttemptRef.current;
+
     try {
       const localStream = await getMedia(callType, 'user');
+      if (callAttemptRef.current !== attemptId) {
+        localStream.getTracks().forEach((t) => t.stop());
+        return null;
+      }
+
       localStreamRef.current = localStream;
       setFacing('user');
       setMuted(false);
       setCamOff(callType !== 'video');
+      setMinimized(false);
 
       setActiveCall({
         id: null,
@@ -333,6 +461,11 @@ export function CallProvider({ children }) {
       });
 
       const iceServers = await fetchIceServers();
+      if (callAttemptRef.current !== attemptId) {
+        localStream.getTracks().forEach((t) => t.stop());
+        return null;
+      }
+
       const pc = new RTCPeerConnection({ iceServers });
       pcRef.current = pc;
 
@@ -349,8 +482,14 @@ export function CallProvider({ children }) {
         } else if (event.track) {
           remoteStream.addTrack(event.track);
         }
-        if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
-        if (remoteAudioRef.current) remoteAudioRef.current.srcObject = remoteStream;
+        if (remoteVideoRef.current) {
+          remoteVideoRef.current.srcObject = remoteStream;
+          remoteVideoRef.current.play?.().catch(() => {});
+        }
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.srcObject = remoteStream;
+          remoteAudioRef.current.play?.().catch(() => {});
+        }
       };
 
       const bufferedLocalCandidates = [];
@@ -383,14 +522,38 @@ export function CallProvider({ children }) {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 
+      if (callAttemptRef.current !== attemptId) {
+        pc.close();
+        localStream.getTracks().forEach((t) => t.stop());
+        return null;
+      }
+
       const started = await apiPost('/api/calls/start', {
         callee_id: partner.id,
         call_type: callType,
         offer_sdp: JSON.stringify(offer)
       });
       const callId = started.call.id;
+
+      // If caller cancelled while /api/calls/start was still in flight, end it immediately
+      if (callAttemptRef.current !== attemptId) {
+        apiPost(`/api/calls/${callId}/status`, { status: 'ended' }).catch(() => {});
+        return null;
+      }
+
       callIdRef = callId;
       setActiveCall((prev) => (prev ? { ...prev, id: callId } : prev));
+
+      // Honest hint if partner doesn't have push notifications active on their phone
+      const pi = started.push_info;
+      if (pi && pi.mutedByPreference) {
+        toast.info(tr('Partner muted chat notifications.', 'Notifikasi chat pasangan sedang dimatikan.'));
+      } else if (pi && !pi.pending && pi.totalSubscriptions === 0) {
+        toast.info(tr(
+          'Calling in-app. Partner has not enabled push notifications yet.',
+          'Memanggil di app. Pasangan belum mengaktifkan notifikasi di HP-nya.'
+        ));
+      }
 
       for (const c of bufferedLocalCandidates) {
         apiPost(`/api/calls/${callId}/candidate`, { candidate: c }).catch(() => {});
@@ -444,13 +607,20 @@ export function CallProvider({ children }) {
     const inc = incomingCall;
     if (!inc) return;
     setIncomingCall(null);
+    const attemptId = ++callAttemptRef.current;
 
     try {
       const localStream = await getMedia(inc.call_type, 'user');
+      if (callAttemptRef.current !== attemptId) {
+        localStream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
       localStreamRef.current = localStream;
       setFacing('user');
       setMuted(false);
       setCamOff(inc.call_type !== 'video');
+      setMinimized(false);
 
       setActiveCall({
         id: inc.id,
@@ -466,6 +636,11 @@ export function CallProvider({ children }) {
       });
 
       const pc = await createPeerConnection(inc.id, localStream);
+      if (callAttemptRef.current !== attemptId) {
+        pc.close();
+        localStream.getTracks().forEach((t) => t.stop());
+        return;
+      }
 
       const { call } = await apiGet(`/api/calls/${inc.id}`);
       if (!call || call.status !== 'ringing') {
@@ -534,31 +709,128 @@ export function CallProvider({ children }) {
     setCamOff(next);
   };
 
+  // Reliable mobile-first camera flip:
+  // Android locks camera hardware so the active video track MUST be stopped before opening the other lens.
   const switchCamera = async () => {
-    if (!pcRef.current || !localStreamRef.current || activeCall?.callType !== 'video') return;
-    const nextFacing = facing === 'user' ? 'environment' : 'user';
+    if (switchingCam || !pcRef.current || !localStreamRef.current || activeCall?.callType !== 'video') return;
+    const prevFacing = facing;
+    const nextFacing = prevFacing === 'user' ? 'environment' : 'user';
+    const pc = pcRef.current;
+    const oldStream = localStreamRef.current;
+    const oldVideoTracks = oldStream.getVideoTracks();
+    const oldDeviceId = oldVideoTracks[0]?.getSettings?.()?.deviceId || null;
+
+    setSwitchingCam(true);
+
+    const tryOpenVideo = async (videoConstraint) => {
+      return navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
+    };
+
     try {
-      const newStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: nextFacing, width: { ideal: 640 }, height: { ideal: 480 } }
-      });
-      const newTrack = newStream.getVideoTracks()[0];
-      const sender = pcRef.current.getSenders().find((s) => s.track && s.track.kind === 'video');
-      if (sender && newTrack) {
-        await sender.replaceTrack(newTrack);
+      // 1. Release current camera hardware FIRST (critical for Android Chrome/Samsung/Xiaomi/Oppo)
+      oldVideoTracks.forEach((t) => t.stop());
+
+      let newVideoStream = null;
+      // 2a. Strict exact facingMode
+      try {
+        newVideoStream = await tryOpenVideo({
+          facingMode: { exact: nextFacing },
+          width: { ideal: 640 },
+          height: { ideal: 480 }
+        });
+      } catch {
+        // 2b. Explicit deviceId switch (pick another videoinput lens)
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const cams = devices.filter((d) => d.kind === 'videoinput');
+          const otherCam = cams.find((d) => d.deviceId && d.deviceId !== oldDeviceId);
+          if (otherCam) {
+            newVideoStream = await tryOpenVideo({
+              deviceId: { exact: otherCam.deviceId },
+              width: { ideal: 640 },
+              height: { ideal: 480 }
+            });
+          }
+        } catch {
+          // continue to soft fallback
+        }
       }
-      localStreamRef.current.getVideoTracks().forEach((t) => t.stop());
-      localStreamRef.current.removeTrack(localStreamRef.current.getVideoTracks()[0]);
-      localStreamRef.current.addTrack(newTrack);
-      if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+
+      // 2c. Soft facingMode fallback
+      if (!newVideoStream) {
+        newVideoStream = await tryOpenVideo({
+          facingMode: nextFacing,
+          width: { ideal: 640 },
+          height: { ideal: 480 }
+        });
+      }
+
+      const newTrack = newVideoStream.getVideoTracks()[0];
+      if (!newTrack) throw new Error('No camera track returned');
+      newTrack.enabled = true;
+
+      // 3. Find video sender robustly (works even if sender.track was null)
+      let videoSender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (!videoSender && typeof pc.getTransceivers === 'function') {
+        const tx = pc.getTransceivers().find(
+          (t) => t.sender?.track?.kind === 'video' || t.receiver?.track?.kind === 'video'
+        );
+        videoSender = tx?.sender || null;
+      }
+      if (videoSender) {
+        await videoSender.replaceTrack(newTrack);
+      }
+
+      // 4. Create a fresh MediaStream so iOS Safari & Android Chrome immediately repaint the PiP preview
+      const combined = new MediaStream([
+        ...oldStream.getAudioTracks(),
+        newTrack
+      ]);
+      localStreamRef.current = combined;
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = combined;
+        localVideoRef.current.play?.().catch(() => {});
+      }
+
+      setCamOff(false);
       setFacing(nextFacing);
     } catch {
-      toast.error(tr('Could not switch camera', 'Gagal mengganti kamera'));
+      // Recover previous lens so user doesn't get stuck with a dead black camera
+      try {
+        const recover = await tryOpenVideo({
+          facingMode: prevFacing,
+          width: { ideal: 640 },
+          height: { ideal: 480 }
+        });
+        const recTrack = recover.getVideoTracks()[0];
+        if (recTrack && pcRef.current) {
+          const videoSender = pcRef.current.getSenders().find((s) => s.track && s.track.kind === 'video');
+          if (videoSender) await videoSender.replaceTrack(recTrack);
+          const recoveredStream = new MediaStream([...oldStream.getAudioTracks(), recTrack]);
+          localStreamRef.current = recoveredStream;
+          if (localVideoRef.current) {
+            localVideoRef.current.srcObject = recoveredStream;
+            localVideoRef.current.play?.().catch(() => {});
+          }
+        }
+      } catch {
+        // non-fatal
+      }
+      toast.error(tr('Could not flip camera on this device.', 'Gagal membalik kamera di perangkat ini.'));
+    } finally {
+      setSwitchingCam(false);
     }
   };
 
   return (
     <CallContext.Provider value={{ startCall, endCall, activeCall, incomingCall }}>
       {children}
+
+      {/* Always keep remote audio element mounted whenever there is an active call (even while minimized!) */}
+      {activeCall && createPortal(
+        <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />,
+        document.body
+      )}
 
       {/* Incoming Call Overlay (works from ANY page inside the app!) */}
       {incomingCall && !activeCall && createPortal(
@@ -614,12 +886,65 @@ export function CallProvider({ children }) {
         document.body
       )}
 
-      {/* Active / Outgoing In-App Call Screen */}
-      {activeCall && createPortal(
-        <div className="fixed inset-0 z-[120] bg-[#09090b] flex flex-col justify-between overflow-hidden animate-fade-in">
-          {/* Always mount remote audio tag for reliable iOS/Android sound */}
-          <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+      {/* Minimized Floating Call Bar (lets user go back & browse chat while staying on the call!) */}
+      {activeCall && minimized && createPortal(
+        <div
+          onClick={handleMaximize}
+          className="fixed top-3 left-3 right-3 max-w-md mx-auto z-[120] rounded-2xl bg-emerald-600/95 backdrop-blur-md border border-emerald-300/30 shadow-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.98] transition-transform"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-full overflow-hidden bg-black/25 border border-white/25 shrink-0">
+              {activeCall.partner?.avatar ? (
+                <img src={getMediaUrl(activeCall.partner.avatar)} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-sm font-bold text-white">
+                  {(activeCall.partner?.display_name || activeCall.partner?.username || '?').charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white truncate">
+                {activeCall.partner?.display_name || activeCall.partner?.username}
+              </p>
+              <p className="text-[10px] text-emerald-50 font-medium tabular-nums">
+                {activeCall.status === 'calling' && tr('Calling… · Tap to return', 'Memanggil… · Ketuk untuk kembali')}
+                {activeCall.status === 'connecting' && tr('Connecting… · Tap to return', 'Menghubungkan… · Ketuk untuk kembali')}
+                {activeCall.status === 'connected' && `${formatDuration(elapsedSec)} · ${tr('Tap to return', 'Ketuk untuk kembali')}`}
+              </p>
+            </div>
+          </div>
 
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleMaximize();
+              }}
+              className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center"
+              aria-label={tr('Expand call', 'Buka layar panggilan')}
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                endCall('ended');
+              }}
+              className="w-8 h-8 rounded-full bg-rose-500 hover:bg-rose-400 text-white flex items-center justify-center"
+              aria-label={tr('End call', 'Akhiri panggilan')}
+            >
+              <PhoneOff className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Active / Outgoing In-App Call Screen */}
+      {activeCall && !minimized && createPortal(
+        <div className="fixed inset-0 z-[120] bg-[#09090b] flex flex-col justify-between overflow-hidden animate-fade-in">
           {activeCall.callType === 'video' ? (
             <>
               <video
@@ -631,7 +956,7 @@ export function CallProvider({ children }) {
               {/* Dark vignette for readable controls */}
               <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/75 pointer-events-none" />
               {/* Local PiP Camera Preview */}
-              <div className="absolute top-5 right-4 z-10 w-24 h-36 sm:w-28 sm:h-40 rounded-2xl overflow-hidden border border-white/25 bg-zinc-900 shadow-2xl">
+              <div className="absolute top-16 right-4 z-10 w-24 h-36 sm:w-28 sm:h-40 rounded-2xl overflow-hidden border border-white/25 bg-zinc-900 shadow-2xl">
                 <video
                   ref={localVideoRef}
                   autoPlay
@@ -665,23 +990,37 @@ export function CallProvider({ children }) {
             </div>
           )}
 
-          {/* Top Info Bar */}
-          <div className="relative z-10 pt-safe px-6 pt-8 text-center">
-            <h2 className="text-xl font-bold text-white drop-shadow">
-              {activeCall.partner?.display_name || activeCall.partner?.username}
-            </h2>
-            <p className="text-xs text-pink-200 font-medium mt-1 tabular-nums drop-shadow">
-              {activeCall.status === 'calling' && tr('Calling…', 'Memanggil…')}
-              {activeCall.status === 'connecting' && tr('Connecting…', 'Menghubungkan…')}
-              {activeCall.status === 'connected' && formatDuration(elapsedSec)}
-            </p>
-            <p className="text-[10px] text-white/50 mt-0.5">
-              {tr('Free · Direct In-App Call', 'Gratis · Langsung di Aplikasi')}
-            </p>
+          {/* Top Info Bar with Back / Minimize button */}
+          <div className="relative z-20 pt-safe px-4 pt-6 flex items-start justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleMinimize}
+              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-white flex items-center justify-center active:scale-95 transition-all shrink-0"
+              aria-label={tr('Back to chat (minimize call)', 'Kembali ke chat (kecilkan panggilan)')}
+              title={tr('Back to chat', 'Kembali ke chat')}
+            >
+              <ChevronLeft className="w-6 h-6" />
+            </button>
+
+            <div className="text-center flex-1 min-w-0 px-2">
+              <h2 className="text-lg sm:text-xl font-bold text-white drop-shadow truncate">
+                {activeCall.partner?.display_name || activeCall.partner?.username}
+              </h2>
+              <p className="text-xs text-pink-200 font-medium mt-0.5 tabular-nums drop-shadow">
+                {activeCall.status === 'calling' && tr('Calling…', 'Memanggil…')}
+                {activeCall.status === 'connecting' && tr('Connecting…', 'Menghubungkan…')}
+                {activeCall.status === 'connected' && formatDuration(elapsedSec)}
+              </p>
+              <p className="text-[10px] text-white/55 mt-0.5">
+                {tr('Free · Direct In-App Call', 'Gratis · Langsung di Aplikasi')}
+              </p>
+            </div>
+
+            <div className="w-10 shrink-0" />
           </div>
 
           {/* Bottom Controls */}
-          <div className="relative z-10 pb-safe px-6 pb-10 flex items-center justify-center gap-4">
+          <div className="relative z-20 pb-safe px-6 pb-10 flex items-center justify-center gap-4">
             <button
               type="button"
               onClick={toggleMute}
@@ -712,10 +1051,12 @@ export function CallProvider({ children }) {
                 <button
                   type="button"
                   onClick={switchCamera}
-                  className="w-12 h-12 flex items-center justify-center rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-md transition-all"
-                  aria-label={tr('Switch camera', 'Ganti kamera')}
+                  disabled={switchingCam}
+                  className="w-12 h-12 flex items-center justify-center rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-md transition-all disabled:opacity-50"
+                  aria-label={tr('Flip camera', 'Balik kamera')}
+                  title={tr('Flip camera', 'Balik kamera')}
                 >
-                  <RefreshCw className="w-5 h-5" />
+                  <RefreshCw className={`w-5 h-5 ${switchingCam ? 'animate-spin' : ''}`} />
                 </button>
               </>
             )}

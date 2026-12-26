@@ -127,7 +127,13 @@ router.post('/start', async (req, res) => {
       [callerId]
     );
 
-    const callerName = req.user.display_name || req.user.username;
+    // Fetch real caller display_name & avatar (auth middleware only sets id, username, is_admin)
+    const { rows: callerRows } = await db.query(
+      'SELECT username, display_name, avatar FROM users WHERE id = $1',
+      [callerId]
+    );
+    const callerProfile = callerRows[0] || {};
+    const callerName = callerProfile.display_name || callerProfile.username || req.user.username;
 
     // Log call bubble in chat history
     const meta = {
@@ -157,19 +163,30 @@ router.post('/start', async (req, res) => {
     const updatedMeta = { ...meta, call_session_id: call.id };
     await db.query('UPDATE messages SET meta_json = $1::jsonb WHERE id = $2', [JSON.stringify(updatedMeta), msgRow.id]);
 
-    // Ring callee via high-urgency push notification
-    const avatarUrl = req.user.avatar ? (req.user.avatar.startsWith('http') ? req.user.avatar : `/uploads/${req.user.avatar}`) : '/icon-192.png';
-    sendPushToUser(calleeId, {
+    // Ring callee via high-urgency push notification (bound wait so slow push never delays call start)
+    const avatarUrl = callerProfile.avatar
+      ? (callerProfile.avatar.startsWith('http') ? callerProfile.avatar : `/uploads/${callerProfile.avatar}`)
+      : '/icon-192.png';
+    const pushPromise = sendPushToUser(calleeId, {
       title: callType === 'video' ? `📹 Video Call · ${callerName}` : `📞 ${callerName} Menelepon`,
       body: callType === 'video' ? 'Ketuk untuk mengangkat panggilan video!' : 'Ketuk untuk mengangkat panggilan suara!',
       icon: avatarUrl,
       url: `/chat/${callerId}`,
       category: 'chat',
-      tag: `incoming-call-${call.id}`
-    }).catch(() => {});
+      tag: `incoming-call-${call.id}`,
+      isCall: true,
+      callId: call.id,
+      callType
+    }).catch(() => ({ sentCount: 0, failCount: 1, totalSubscriptions: 0 }));
+
+    const pushInfo = await Promise.race([
+      pushPromise,
+      new Promise((resolve) => setTimeout(() => resolve({ pending: true }), 1800))
+    ]);
 
     res.status(201).json({
       call,
+      push_info: pushInfo,
       message: { ...msgRow, msg_kind: 'call', meta_json: updatedMeta, reactions: {} }
     });
   } catch (err) {

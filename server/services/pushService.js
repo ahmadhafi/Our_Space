@@ -91,7 +91,7 @@ function inferCategory(url, title, explicitCategory) {
 /**
  * Send push notification to a specific user (and log in the in-app Notification Center)
  */
-async function sendPushToUser(userId, { title, body, icon = '/icon-192.png', url = '/', badge = '/badge-96.png', tag, category, skipInbox = false }) {
+async function sendPushToUser(userId, { title, body, icon = '/icon-192.png', url = '/', badge = '/badge-96.png', tag, category, skipInbox = false, isCall = false, callId = null, callType = null }) {
   if (!userId) return { sentCount: 0, failCount: 0, totalSubscriptions: 0 };
 
   try {
@@ -180,11 +180,14 @@ async function sendPushToUser(userId, { title, body, icon = '/icon-192.png', url
       badge: cleanBadge,
       url,
       tag: tag || `ourspace-${Date.now()}`,
-      badgeCount
+      badgeCount,
+      isCall: Boolean(isCall),
+      callId,
+      callType
     });
 
     const pushOptions = {
-      TTL: 86400, // 24 hours
+      TTL: isCall ? 60 : 86400, // calls expire after 60s
       urgency: 'high',
       headers: {
         'Urgency': 'high'
