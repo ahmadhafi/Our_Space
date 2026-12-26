@@ -54,13 +54,26 @@ router.get('/status', async (req, res) => {
 // Subscribe to push notifications
 router.post('/subscribe', async (req, res) => {
   const subscription = req.body;
-  if (!subscription || !subscription.endpoint) {
-    return res.status(400).json({ error: 'Invalid subscription object' });
+  if (
+    !subscription ||
+    typeof subscription.endpoint !== 'string' ||
+    !subscription.endpoint.startsWith('https://') ||
+    !subscription.keys?.p256dh ||
+    !subscription.keys?.auth
+  ) {
+    return res.status(400).json({ error: 'Invalid push subscription object (requires HTTPS endpoint and encryption keys).' });
   }
 
   try {
     const db = getDb();
-    const subString = JSON.stringify(subscription);
+    const subString = JSON.stringify({
+      endpoint: subscription.endpoint,
+      expirationTime: subscription.expirationTime ?? null,
+      keys: {
+        p256dh: subscription.keys.p256dh,
+        auth: subscription.keys.auth
+      }
+    });
 
     // Cleanly delete any existing record with the exact same endpoint for this user
     const { rows: existing } = await db.query(
@@ -103,7 +116,15 @@ router.post('/test', async (req, res) => {
 
     if (!result || result.totalSubscriptions === 0) {
       return res.status(400).json({
-        error: 'No push subscriptions found in database for this account. Tap "Re-sync this Device" to register your phone.',
+        error: 'No push subscriptions found for this account. Tap "Re-sync Device" to register your phone.',
+        diagnostics: result
+      });
+    }
+
+    if (result.sentCount === 0 && result.failCount > 0) {
+      const firstErr = result.errors?.[0];
+      return res.status(502).json({
+        error: `Push delivery failed on ${result.failCount} device(s)${firstErr ? ` (${firstErr.statusCode || 'err'}: ${firstErr.message})` : ''}. Stale subscriptions were cleaned up — tap "Re-sync Device".`,
         diagnostics: result
       });
     }

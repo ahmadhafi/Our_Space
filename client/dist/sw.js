@@ -1,5 +1,5 @@
 // Service Worker for Our Space PWA
-const CACHE_NAME = 'ourspace-cache-v21';
+const CACHE_NAME = 'ourspace-cache-v22';
 
 // Install: activate immediately
 self.addEventListener('install', (event) => {
@@ -148,5 +148,39 @@ self.addEventListener('notificationclick', (event) => {
         return clients.openWindow(urlToOpen);
       }
     })
+  );
+});
+
+// Automatically re-register if the browser rotates the push subscription token
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const res = await fetch('/api/push/vapid-public-key', { credentials: 'include' });
+        if (!res.ok) return;
+        const { publicKey } = await res.json();
+        if (!publicKey) return;
+
+        const padding = '='.repeat((4 - (publicKey.length % 4)) % 4);
+        const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const raw = atob(base64);
+        const keyBytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) keyBytes[i] = raw.charCodeAt(i);
+
+        const subscription = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: keyBytes
+        });
+
+        await fetch('/api/push/subscribe', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(subscription)
+        });
+      } catch (err) {
+        console.warn('pushsubscriptionchange resync failed:', err);
+      }
+    })()
   );
 });

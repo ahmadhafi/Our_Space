@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const webpush = require('web-push');
 const { getDb } = require('../db/connection');
 
@@ -5,9 +6,47 @@ const { getDb } = require('../db/connection');
 const DEFAULT_VAPID_PUBLIC_KEY = 'BFMWVaZT-_NryxHQgVCXZqJzcRxmrdgdyKqP1rXZmCoa0W4zVQSCb9IJZrRIKPqqYbfjgJLOjOkBwZOe5ng4CmE';
 const DEFAULT_VAPID_PRIVATE_KEY = 'V7q1iERNYgXTuhfYSTud-8gB53qmURaBEYiN7nMEVb8';
 
-const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY;
-const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || DEFAULT_VAPID_PRIVATE_KEY;
-const VAPID_EMAIL = process.env.VAPID_EMAIL || 'mailto:admin@ourspace.app';
+function cleanEnv(val) {
+  if (!val) return '';
+  return String(val).trim().replace(/^['"]|['"]$/g, '').trim();
+}
+
+function isValidVapidPair(pub, priv) {
+  try {
+    const pubBuf = Buffer.from(pub, 'base64url');
+    const privBuf = Buffer.from(priv, 'base64url');
+    if (pubBuf.length !== 65 || pubBuf[0] !== 0x04 || privBuf.length !== 32) {
+      return false;
+    }
+    const ecdh = crypto.createECDH('prime256v1');
+    ecdh.setPrivateKey(privBuf);
+    return ecdh.getPublicKey().equals(pubBuf);
+  } catch {
+    return false;
+  }
+}
+
+const envPub = cleanEnv(process.env.VAPID_PUBLIC_KEY);
+const envPriv = cleanEnv(process.env.VAPID_PRIVATE_KEY);
+const envEmail = cleanEnv(process.env.VAPID_EMAIL);
+
+let VAPID_PUBLIC_KEY = DEFAULT_VAPID_PUBLIC_KEY;
+let VAPID_PRIVATE_KEY = DEFAULT_VAPID_PRIVATE_KEY;
+
+if (envPub && envPriv) {
+  if (isValidVapidPair(envPub, envPriv)) {
+    VAPID_PUBLIC_KEY = envPub;
+    VAPID_PRIVATE_KEY = envPriv;
+  } else {
+    console.warn('[Push] VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY in environment are invalid or mismatched. Falling back to matched default pair.');
+  }
+} else if (envPub || envPriv) {
+  console.warn('[Push] Only one of VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY is set. Both must be set together. Falling back to matched default pair.');
+}
+
+const VAPID_EMAIL = (envEmail && (envEmail.startsWith('mailto:') || envEmail.startsWith('https://')))
+  ? envEmail
+  : (envEmail && envEmail.includes('@') ? `mailto:${envEmail}` : 'mailto:admin@ourverse.my.id');
 
 try {
   webpush.setVapidDetails(VAPID_EMAIL, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
@@ -88,22 +127,25 @@ async function sendPushToUser(userId, { title, body, icon = '/app-icon.jpg', url
       }
     };
 
+    const errors = [];
     const results = await Promise.allSettled(
       subscriptions.map(async (sub) => {
         try {
-          const pushSubscription = typeof sub.subscription === 'string' 
-            ? JSON.parse(sub.subscription) 
+          const pushSubscription = typeof sub.subscription === 'string'
+            ? JSON.parse(sub.subscription)
             : sub.subscription;
           await webpush.sendNotification(pushSubscription, payload, pushOptions);
         } catch (pushErr) {
-          // If subscription is expired, unregistered, or invalid (410, 404, or 400/403 with invalid registration), clean it up from DB
           const statusCode = pushErr.statusCode;
-          const errMsg = pushErr.body || pushErr.message || '';
+          const errMsg = String(pushErr.body || pushErr.message || '');
+          errors.push({ statusCode: statusCode || null, message: errMsg.slice(0, 160) });
+          // Clean up expired, unregistered, or VAPID-mismatched subscriptions
           if (
-            statusCode === 410 || 
-            statusCode === 404 || 
-            (statusCode === 400 && (errMsg.includes('NotRegistered') || errMsg.includes('InvalidRegistration'))) ||
-            (statusCode === 403 && errMsg.includes('Vapid'))
+            statusCode === 410 ||
+            statusCode === 404 ||
+            statusCode === 401 ||
+            (statusCode === 400 && /NotRegistered|InvalidRegistration|VapidPkHashMismatch|BadJwtToken/i.test(errMsg)) ||
+            (statusCode === 403 && /Vapid|mismatch|Unauthorized/i.test(errMsg))
           ) {
             console.warn(`Cleaning up stale/invalid push subscription id ${sub.id}: ${statusCode} - ${errMsg}`);
             await db.query('DELETE FROM push_subscriptions WHERE id = $1', [sub.id]);
@@ -120,7 +162,7 @@ async function sendPushToUser(userId, { title, body, icon = '/app-icon.jpg', url
       sentCount,
       failCount,
       totalSubscriptions: subscriptions.length,
-      results
+      errors
     };
   } catch (err) {
     console.error(`Error sending push notification to user ${userId}:`, err);
@@ -156,5 +198,6 @@ async function sendPushToPartner(senderId, notificationData) {
 module.exports = {
   getVapidPublicKey,
   sendPushToUser,
-  sendPushToPartner
+  sendPushToPartner,
+  isValidVapidPair
 };

@@ -51,35 +51,20 @@ export default function Layout() {
   }, [totalUnread]);
 
   useEffect(() => {
-    if (user && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-      if ('serviceWorker' in navigator && 'PushManager' in window) {
-        navigator.serviceWorker.ready.then(async (reg) => {
-          try {
-            const { apiGet: fetchVapid, apiPost: sendSub } = await import('../hooks/useApi');
-            let sub = await reg.pushManager.getSubscription();
-            if (!sub) {
-              const { publicKey } = await fetchVapid('/api/push/vapid-public-key');
-              if (publicKey) {
-                const padding = '='.repeat((4 - (publicKey.length % 4)) % 4);
-                const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
-                const rawData = window.atob(base64);
-                const keyArray = new Uint8Array(rawData.length);
-                for (let i = 0; i < rawData.length; ++i) keyArray[i] = rawData.charCodeAt(i);
-                sub = await reg.pushManager.subscribe({
-                  userVisibleOnly: true,
-                  applicationServerKey: keyArray
-                });
-              }
-            }
-            if (sub) {
-              await sendSub('/api/push/subscribe', sub).catch(() => {});
-            }
-          } catch (e) {
-            console.warn('Push sync note:', e);
-          }
-        });
+    if (!user || typeof window === 'undefined') return;
+    if (!('serviceWorker' in navigator) || !('Notification' in window) || !('PushManager' in window)) return;
+    if (Notification.permission !== 'granted') return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const { ensurePushSubscription } = await import('../hooks/usePushNotifications');
+        await ensurePushSubscription({ forceRefresh: false });
+      } catch (e) {
+        console.warn('Push sync note:', e?.message || e);
       }
-    }
+    }, 1500);
+
+    return () => clearTimeout(timer);
   }, [user?.id]);
 
   const handleLogout = async () => {
