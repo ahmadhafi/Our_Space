@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
+import { usePageVisible } from '../hooks/usePageVisible';
 import { getMediaUrl } from '../utils/media';
 import { compressImage } from '../hooks/useImageCompress';
 import { useUi } from '../components/UiProvider';
@@ -100,8 +101,10 @@ export default function ChatRoom() {
     ? `/api/chat/${id}?q=${encodeURIComponent(searchQuery)}`
     : `/api/chat/${id}`;
 
+  const isVisible = usePageVisible();
   const { data, mutate } = useSWR(swrKey, apiGet, {
-    refreshInterval: searchQuery ? 0 : 3000
+    refreshInterval: searchQuery || !isVisible ? 0 : 3000,
+    revalidateOnFocus: true
   });
 
   const messages = data?.messages || [];

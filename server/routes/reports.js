@@ -495,4 +495,60 @@ router.post('/backup/restore', backupLimiter, async (req, res) => {
   }
 });
 
+// ── 5. Soft-Delete / Undo Trash Bin (7-Day Recovery) ──
+
+const {
+  listTrash,
+  restoreTrashItem,
+  deleteTrashItemPermanently,
+  emptyTrash
+} = require('../services/trashService');
+
+router.get('/trash', async (req, res) => {
+  try {
+    const db = getDb();
+    const items = await listTrash(db);
+    res.json({ items, retentionDays: 7 });
+  } catch (err) {
+    console.error('List trash error:', err);
+    res.status(500).json({ error: 'Could not load trash bin' });
+  }
+});
+
+router.post('/trash/:id/restore', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid trash item id' });
+  }
+  try {
+    const result = await restoreTrashItem(id);
+    res.json({ message: 'Item restored successfully!', ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message || 'Could not restore item' });
+  }
+});
+
+router.delete('/trash/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid trash item id' });
+  }
+  try {
+    const result = await deleteTrashItemPermanently(id);
+    res.json({ message: 'Item permanently deleted', ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message || 'Could not permanently delete item' });
+  }
+});
+
+router.delete('/trash', async (req, res) => {
+  try {
+    const result = await emptyTrash();
+    res.json({ message: 'Trash bin emptied', ...result });
+  } catch (err) {
+    console.error('Empty trash error:', err);
+    res.status(500).json({ error: 'Could not empty trash bin' });
+  }
+});
+
 module.exports = router;

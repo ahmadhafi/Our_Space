@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { scanReceiptImage } from '../utils/receiptOcr';
 import { apiPost } from '../hooks/useApi';
 import { useLanguage } from '../i18n';
@@ -149,7 +150,7 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
     setIsScanning(false);
   };
 
-  return (
+  return createPortal(
     <div className="modal-overlay text-white" onClick={onClose}>
       <div className="modal-sheet !p-0 flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
         
@@ -459,6 +460,7 @@ export default function ReceiptScannerModal({ isOpen, onClose, onEntrySaved, def
         </div>
 
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

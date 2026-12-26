@@ -4,6 +4,7 @@
  * activity_logs, and push notifications.
  */
 
+const crypto = require('crypto');
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
@@ -12,6 +13,7 @@ const { getDb } = require('../db/connection');
 const { authenticateToken } = require('../middleware/auth');
 const { sendPushToPartner, sendPushToUser } = require('../services/pushService');
 const { saveMedia, deleteMedia } = require('../services/storage');
+const { moveToTrash } = require('../services/trashService');
 const { aiChatLimiter } = require('../middleware/rateLimit');
 
 const ALLOWED_ATTACHMENT_MIMES = new Set([
@@ -680,7 +682,8 @@ router.patch('/tasks/:id/toggle', [param('id').isInt().toInt()], async (req, res
       sendPushToPartner(req.user.id, {
         title: 'Wedding Checklist 💍',
         body: `${req.user.username} completed: ${cur.title}`,
-        url: '/wedding'
+        url: '/wedding',
+        category: 'wedding'
       }).catch(() => {});
     }
 
@@ -694,9 +697,17 @@ router.patch('/tasks/:id/toggle', [param('id').isInt().toInt()], async (req, res
 router.delete('/tasks/:id', [param('id').isInt().toInt()], async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query('DELETE FROM wedding_tasks WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await db.query('DELETE FROM wedding_tasks WHERE id = $1 RETURNING *', [req.params.id]);
     if (rows.length === 0) return res.status(404).json({ error: 'Task not found' });
-    res.json({ message: 'Task deleted' });
+    const row = rows[0];
+    await moveToTrash(db, {
+      entityType: 'task',
+      entityId: row.id,
+      label: `${row.title} (${row.stage})`,
+      payload: row,
+      deletedBy: req.user.id
+    });
+    res.json({ message: 'Task moved to Trash (recoverable for 7 days)' });
   } catch (err) {
     console.error('Delete wedding task error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -886,6 +897,7 @@ async function checkAndSendVendorPaymentReminders(db) {
           title: 'Vendor Payment Reminder 💳',
           body: bodyText,
           url: '/wedding',
+          category: 'reminders',
           tag: `vendor-due-${v.id}-${kind}`
         }).catch(() => {});
       }
@@ -988,9 +1000,17 @@ router.post('/vendors/:id/pay',
 router.delete('/vendors/:id', [param('id').isInt().toInt()], async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query('DELETE FROM wedding_vendors WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await db.query('DELETE FROM wedding_vendors WHERE id = $1 RETURNING *', [req.params.id]);
     if (rows.length === 0) return res.status(404).json({ error: 'Vendor not found' });
-    res.json({ message: 'Vendor deleted' });
+    const row = rows[0];
+    await moveToTrash(db, {
+      entityType: 'vendor',
+      entityId: row.id,
+      label: `${row.name} (${row.category || 'Vendor'})`,
+      payload: row,
+      deletedBy: req.user.id
+    });
+    res.json({ message: 'Vendor moved to Trash (recoverable for 7 days)' });
   } catch (err) {
     console.error('Delete wedding vendor error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -1016,7 +1036,9 @@ router.post('/guests',
     body('side').optional().isIn(VALID_SIDES),
     body('pax').optional().isInt({ min: 1, max: 50 }),
     body('invitation_status').optional().isIn(VALID_INVITE_STATUSES),
-    body('notes').optional().trim().isLength({ max: 300 })
+    body('notes').optional().trim().isLength({ max: 300 }),
+    body('table_name').optional().trim().isLength({ max: 60 }),
+    body('souvenir_count').optional().isInt({ min: 0, max: 50 })
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -1026,10 +1048,10 @@ router.post('/guests',
 
     try {
       const db = getDb();
-      const { name, side = 'mutual', pax = 1, invitation_status = 'planned', notes = '' } = req.body;
+      const { name, side = 'mutual', pax = 1, invitation_status = 'planned', notes = '', table_name = '', souvenir_count = 0 } = req.body;
       const { rows } = await db.query(
-        'INSERT INTO wedding_guests (name, side, pax, invitation_status, notes) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-        [name, side, Number(pax), invitation_status, notes]
+        'INSERT INTO wedding_guests (name, side, pax, invitation_status, notes, table_name, souvenir_count) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
+        [name, side, Number(pax), invitation_status, notes, String(table_name || '').trim(), Number(souvenir_count) || 0]
       );
       res.status(201).json({ guest: rows[0] });
     } catch (err) {
@@ -1046,7 +1068,13 @@ router.put('/guests/:id',
     body('side').optional().isIn(VALID_SIDES),
     body('pax').optional().isInt({ min: 1, max: 50 }),
     body('invitation_status').optional().isIn(VALID_INVITE_STATUSES),
-    body('notes').optional().trim().isLength({ max: 300 })
+    body('notes').optional().trim().isLength({ max: 300 }),
+    body('rsvp_note').optional().trim().isLength({ max: 300 }),
+    body('table_name').optional().trim().isLength({ max: 60 }),
+    body('souvenir_count').optional().isInt({ min: 0, max: 50 }),
+    body('gift_type').optional().isIn(['none', 'cash', 'transfer', 'item']),
+    body('gift_amount').optional().isInt({ min: 0 }),
+    body('gift_note').optional().trim().isLength({ max: 300 })
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -1062,14 +1090,22 @@ router.put('/guests/:id',
 
       const { rows } = await db.query(
         `UPDATE wedding_guests
-         SET name = $1, side = $2, pax = $3, invitation_status = $4, notes = $5
-         WHERE id = $6 RETURNING *`,
+         SET name = $1, side = $2, pax = $3, invitation_status = $4, notes = $5,
+             rsvp_note = $6, table_name = $7, souvenir_count = $8,
+             gift_type = $9, gift_amount = $10, gift_note = $11
+         WHERE id = $12 RETURNING *`,
         [
           req.body.name ?? cur.name,
           req.body.side ?? cur.side,
           req.body.pax !== undefined ? Number(req.body.pax) : cur.pax,
           req.body.invitation_status ?? cur.invitation_status,
           req.body.notes ?? cur.notes,
+          req.body.rsvp_note !== undefined ? req.body.rsvp_note : (cur.rsvp_note || ''),
+          req.body.table_name !== undefined ? String(req.body.table_name || '').trim() : (cur.table_name || ''),
+          req.body.souvenir_count !== undefined ? Number(req.body.souvenir_count) : Number(cur.souvenir_count || 0),
+          req.body.gift_type !== undefined ? req.body.gift_type : (cur.gift_type || 'none'),
+          req.body.gift_amount !== undefined ? Number(req.body.gift_amount) : Number(cur.gift_amount || 0),
+          req.body.gift_note !== undefined ? req.body.gift_note : (cur.gift_note || ''),
           req.params.id
         ]
       );
@@ -1084,9 +1120,17 @@ router.put('/guests/:id',
 router.delete('/guests/:id', [param('id').isInt().toInt()], async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query('DELETE FROM wedding_guests WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await db.query('DELETE FROM wedding_guests WHERE id = $1 RETURNING *', [req.params.id]);
     if (rows.length === 0) return res.status(404).json({ error: 'Guest not found' });
-    res.json({ message: 'Guest deleted' });
+    const row = rows[0];
+    await moveToTrash(db, {
+      entityType: 'guest',
+      entityId: row.id,
+      label: `${row.name} (${row.pax || 1} pax)`,
+      payload: row,
+      deletedBy: req.user.id
+    });
+    res.json({ message: 'Guest moved to Trash (recoverable for 7 days)' });
   } catch (err) {
     console.error('Delete wedding guest error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -1494,13 +1538,20 @@ router.delete('/notes/:id/attachments', [param('id').isInt().toInt()], async (re
 router.delete('/notes/:id', [param('id').isInt().toInt()], async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query('DELETE FROM wedding_notes WHERE id = $1 RETURNING id, attachments', [req.params.id]);
+    const { rows } = await db.query('DELETE FROM wedding_notes WHERE id = $1 RETURNING *', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Note not found' });
-    const atts = Array.isArray(rows[0].attachments) ? rows[0].attachments : [];
-    for (const a of atts) {
-      if (a?.url) await deleteMedia(a.url).catch(() => {});
-    }
-    res.json({ message: 'Note deleted' });
+    const row = rows[0];
+    const atts = Array.isArray(row.attachments) ? row.attachments : [];
+    const mediaPaths = atts.map((a) => a?.url).filter(Boolean);
+    await moveToTrash(db, {
+      entityType: 'note',
+      entityId: row.id,
+      label: row.topic || `Note #${row.id}`,
+      payload: row,
+      deletedBy: req.user.id,
+      mediaPaths
+    });
+    res.json({ message: 'Note moved to Trash (recoverable for 7 days)' });
   } catch (err) {
     console.error('Delete wedding note error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -1559,9 +1610,18 @@ router.post('/finance',
 router.delete('/finance/:id', [param('id').isInt().toInt()], async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query('DELETE FROM wedding_transactions WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await db.query('DELETE FROM wedding_transactions WHERE id = $1 RETURNING *', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Transaction not found' });
-    res.json({ message: 'Wedding transaction deleted' });
+    const row = rows[0];
+    const amt = Number(row.amount || 0).toLocaleString('id-ID');
+    await moveToTrash(db, {
+      entityType: 'wedding_tx',
+      entityId: row.id,
+      label: `${row.type === 'income' ? '+' : '-'}Rp ${amt} (${row.category})`,
+      payload: row,
+      deletedBy: req.user.id
+    });
+    res.json({ message: 'Wedding transaction moved to Trash (recoverable for 7 days)' });
   } catch (err) {
     console.error('Delete wedding finance error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -2292,12 +2352,18 @@ router.delete('/seserahan/:id/photo', [param('id').isInt().toInt()], async (req,
 router.delete('/seserahan/:id', [param('id').isInt().toInt()], async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query('DELETE FROM wedding_seserahan WHERE id = $1 RETURNING id, photo_url', [req.params.id]);
+    const { rows } = await db.query('DELETE FROM wedding_seserahan WHERE id = $1 RETURNING *', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Item not found' });
-    if (rows[0].photo_url) {
-      await deleteMedia(rows[0].photo_url).catch(() => {});
-    }
-    res.json({ message: 'Item deleted' });
+    const row = rows[0];
+    await moveToTrash(db, {
+      entityType: 'seserahan',
+      entityId: row.id,
+      label: `${row.item_name} (${row.section || row.event_phase})`,
+      payload: row,
+      deletedBy: req.user.id,
+      mediaPaths: row.photo_url ? [row.photo_url] : []
+    });
+    res.json({ message: 'Item moved to Trash (recoverable for 7 days)' });
   } catch (err) {
     console.error('Delete seserahan error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -2523,6 +2589,310 @@ router.delete('/rundown/:id', [param('id').isInt().toInt()], async (req, res) =>
     res.json({ message: 'Rundown slot deleted' });
   } catch (err) {
     console.error('Delete rundown slot error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Shared Couple Calendar Export (RFC-5545 .ics) ──
+
+function escapeIcsText(str) {
+  return String(str || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+}
+
+function toIcsDate(iso) {
+  return String(iso || '').replace(/-/g, '').slice(0, 8);
+}
+
+router.get('/calendar.ics', async (req, res) => {
+  try {
+    const db = getDb();
+    const [settingsRes, tasksRes, vendorsRes, notesRes] = await Promise.all([
+      db.query('SELECT title, engagement_date, wedding_date, rsvp_venue FROM wedding_settings ORDER BY id ASC LIMIT 1'),
+      db.query('SELECT id, title, due_date, category, is_completed FROM wedding_tasks WHERE due_date IS NOT NULL'),
+      db.query("SELECT id, name, category, due_date, total_price, paid_amount FROM wedding_vendors WHERE due_date IS NOT NULL AND status != 'cancelled'"),
+      db.query('SELECT id, topic, meeting_date, location FROM wedding_notes WHERE meeting_date IS NOT NULL')
+    ]);
+
+    const settings = settingsRes.rows[0] || {};
+    const dtstamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Ours//Wedding & Couple Planner//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      `X-WR-CALNAME:${escapeIcsText(settings.title || 'Our Wedding')}`
+    ];
+
+    const addEvent = (uid, dateIso, summary, description = '', location = '') => {
+      if (!dateIso || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return;
+      const d = toIcsDate(dateIso);
+      const nextDay = new Date(`${dateIso}T00:00:00Z`);
+      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+      const dEnd = toIcsDate(nextDay.toISOString().slice(0, 10));
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${uid}@ourverse.my.id`,
+        `DTSTAMP:${dtstamp}`,
+        `DTSTART;VALUE=DATE:${d}`,
+        `DTEND;VALUE=DATE:${dEnd}`,
+        `SUMMARY:${escapeIcsText(summary)}`
+      );
+      if (description) lines.push(`DESCRIPTION:${escapeIcsText(description)}`);
+      if (location) lines.push(`LOCATION:${escapeIcsText(location)}`);
+      lines.push('END:VEVENT');
+    };
+
+    if (settings.engagement_date) {
+      addEvent('milestone-lamaran', settings.engagement_date, '💍 Lamaran / Engagement Day', settings.title || 'Our Engagement', settings.rsvp_venue || '');
+    }
+    if (settings.wedding_date) {
+      addEvent('milestone-wedding', settings.wedding_date, `✨ ${settings.title || 'Our Wedding'}`, 'Wedding Day', settings.rsvp_venue || '');
+    }
+    for (const t of tasksRes.rows) {
+      if (!t.is_completed) {
+        addEvent(`task-${t.id}`, t.due_date, `Task: ${t.title}`, `Category: ${t.category || 'Wedding'}`);
+      }
+    }
+    for (const v of vendorsRes.rows) {
+      const rem = Math.max(0, Number(v.total_price || 0) - Number(v.paid_amount || 0));
+      if (rem > 0) {
+        addEvent(`vendor-${v.id}`, v.due_date, `Payment Due: ${v.name}`, `Remaining: Rp ${rem.toLocaleString('id-ID')} (${v.category || 'Vendor'})`);
+      }
+    }
+    for (const n of notesRes.rows) {
+      addEvent(`meeting-${n.id}`, n.meeting_date, `Meeting: ${n.topic}`, 'Recorded in Ours Wedding Notes Hub', n.location || '');
+    }
+
+    lines.push('END:VCALENDAR');
+
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="Ours-Wedding-Calendar.ics"');
+    res.send(lines.join('\r\n'));
+  } catch (err) {
+    console.error('Calendar ICS export error:', err);
+    res.status(500).json({ error: 'Could not export calendar' });
+  }
+});
+
+// ── Public RSVP Link Settings (General + Per-Guest Token) & Angpao / Gift Sync ──
+
+function generateRsvpToken() {
+  return crypto.randomBytes(12).toString('base64url');
+}
+
+router.get('/rsvp-settings', async (req, res) => {
+  try {
+    const db = getDb();
+    const s = await ensureSettingsRow(db);
+    res.json({
+      rsvp: {
+        rsvp_enabled: Boolean(s.rsvp_enabled),
+        rsvp_token: s.rsvp_token || null,
+        rsvp_message: s.rsvp_message || '',
+        rsvp_venue: s.rsvp_venue || '',
+        rsvp_event_time: s.rsvp_event_time || ''
+      }
+    });
+  } catch (err) {
+    console.error('Get RSVP settings error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.put(
+  '/rsvp-settings',
+  [
+    body('rsvp_enabled').optional().isBoolean(),
+    body('regenerate').optional().isBoolean(),
+    body('rsvp_message').optional().trim().isLength({ max: 600 }),
+    body('rsvp_venue').optional().trim().isLength({ max: 200 }),
+    body('rsvp_event_time').optional().trim().isLength({ max: 120 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const cur = await ensureSettingsRow(db);
+      const nextEnabled = req.body.rsvp_enabled !== undefined ? Boolean(req.body.rsvp_enabled) : Boolean(cur.rsvp_enabled);
+      let nextToken = cur.rsvp_token || null;
+      if (req.body.regenerate || (nextEnabled && !nextToken)) {
+        nextToken = generateRsvpToken();
+      }
+      const nextMessage = req.body.rsvp_message !== undefined ? req.body.rsvp_message : (cur.rsvp_message || '');
+      const nextVenue = req.body.rsvp_venue !== undefined ? req.body.rsvp_venue : (cur.rsvp_venue || '');
+      const nextTime = req.body.rsvp_event_time !== undefined ? req.body.rsvp_event_time : (cur.rsvp_event_time || '');
+
+      const { rows } = await db.query(
+        `UPDATE wedding_settings
+         SET rsvp_enabled = $1, rsvp_token = $2, rsvp_message = $3, rsvp_venue = $4, rsvp_event_time = $5, updated_at = NOW()
+         WHERE id = $6
+         RETURNING rsvp_enabled, rsvp_token, rsvp_message, rsvp_venue, rsvp_event_time`,
+        [nextEnabled, nextToken, nextMessage, nextVenue, nextTime, cur.id]
+      );
+      res.json({ rsvp: rows[0] });
+    } catch (err) {
+      console.error('Update RSVP settings error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.post('/guests/:id/rsvp-token', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT * FROM wedding_guests WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Guest not found' });
+    if (curRows[0].rsvp_token && !req.body?.regenerate) {
+      return res.json({ guest: curRows[0], token: curRows[0].rsvp_token });
+    }
+    const token = generateRsvpToken();
+    const { rows } = await db.query(
+      'UPDATE wedding_guests SET rsvp_token = $1 WHERE id = $2 RETURNING *',
+      [token, req.params.id]
+    );
+    res.json({ guest: rows[0], token });
+  } catch (err) {
+    console.error('Generate guest RSVP token error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/guests/:id/sync-gift', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT * FROM wedding_guests WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Guest not found' });
+    const g = curRows[0];
+
+    if (g.gift_synced_tx_id) {
+      const { rows: txCheck } = await db.query('SELECT id FROM wedding_transactions WHERE id = $1', [g.gift_synced_tx_id]);
+      if (txCheck.length > 0) {
+        return res.json({ guest: g, alreadySynced: true, txId: g.gift_synced_tx_id });
+      }
+    }
+
+    const amount = Number(g.gift_amount || 0);
+    if (amount <= 0) {
+      return res.status(400).json({ error: 'Enter a positive gift / angpao amount first before syncing.' });
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const typeLabel = g.gift_type === 'transfer' ? 'Transfer' : 'Angpao / Cash';
+    const note = `Gift (${typeLabel}) from ${g.name}${g.gift_note ? ` — ${g.gift_note}` : ''}`.slice(0, 290);
+
+    const { rows: txRows } = await db.query(
+      `INSERT INTO wedding_transactions (user_id, type, event_phase, category, amount, date, note)
+       VALUES ($1, 'income', 'wedding', 'Angpao / Wedding Gift', $2, $3, $4)
+       RETURNING *`,
+      [req.user.id, amount, today, note]
+    );
+    const tx = txRows[0];
+
+    const { rows: updated } = await db.query(
+      'UPDATE wedding_guests SET gift_synced_tx_id = $1 WHERE id = $2 RETURNING *',
+      [tx.id, g.id]
+    );
+    res.status(201).json({ guest: updated[0], transaction: { ...tx, amount: Number(tx.amount || 0) } });
+  } catch (err) {
+    console.error('Sync guest gift error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Seating Chart / Table Planner ──
+
+router.get('/tables', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('SELECT * FROM wedding_tables ORDER BY sort_order ASC, id ASC');
+    res.json({ tables: rows });
+  } catch (err) {
+    console.error('Get wedding tables error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post(
+  '/tables',
+  [
+    body('name').trim().isLength({ min: 1, max: 60 }).withMessage('Table name is required'),
+    body('zone').optional().trim().isLength({ max: 60 }),
+    body('capacity').optional().isInt({ min: 1, max: 50 }),
+    body('notes').optional().trim().isLength({ max: 300 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const { name, zone = 'Main', capacity = 8, notes = '' } = req.body;
+      const { rows } = await db.query(
+        'INSERT INTO wedding_tables (name, zone, capacity, notes) VALUES ($1, $2, $3, $4) RETURNING *',
+        [name.trim(), zone.trim() || 'Main', Number(capacity) || 8, notes.trim()]
+      );
+      res.status(201).json({ table: rows[0] });
+    } catch (err) {
+      console.error('Create wedding table error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.put(
+  '/tables/:id',
+  [
+    param('id').isInt().toInt(),
+    body('name').optional().trim().isLength({ min: 1, max: 60 }),
+    body('zone').optional().trim().isLength({ max: 60 }),
+    body('capacity').optional().isInt({ min: 1, max: 50 }),
+    body('notes').optional().trim().isLength({ max: 300 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const { rows: curRows } = await db.query('SELECT * FROM wedding_tables WHERE id = $1', [req.params.id]);
+      if (!curRows.length) return res.status(404).json({ error: 'Table not found' });
+      const cur = curRows[0];
+      const nextName = req.body.name !== undefined ? req.body.name.trim() : cur.name;
+      const { rows } = await db.query(
+        'UPDATE wedding_tables SET name = $1, zone = $2, capacity = $3, notes = $4 WHERE id = $5 RETURNING *',
+        [
+          nextName,
+          req.body.zone !== undefined ? req.body.zone.trim() : cur.zone,
+          req.body.capacity !== undefined ? Number(req.body.capacity) : cur.capacity,
+          req.body.notes !== undefined ? req.body.notes.trim() : cur.notes,
+          req.params.id
+        ]
+      );
+      // Keep guests' table_name in sync if table was renamed
+      if (nextName !== cur.name) {
+        await db.query('UPDATE wedding_guests SET table_name = $1 WHERE table_name = $2', [nextName, cur.name]);
+      }
+      res.json({ table: rows[0] });
+    } catch (err) {
+      console.error('Update wedding table error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.delete('/tables/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM wedding_tables WHERE id = $1 RETURNING *', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Table not found' });
+    await db.query("UPDATE wedding_guests SET table_name = '' WHERE table_name = $1", [rows[0].name]);
+    res.json({ message: 'Table deleted' });
+  } catch (err) {
+    console.error('Delete wedding table error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

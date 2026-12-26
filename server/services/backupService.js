@@ -801,6 +801,17 @@ function startSchedulers(getDbFn) {
           console.warn('[VendorReminder] Check note:', err.message);
         }
       }
+
+      // 4. Daily Trash Bin auto-purge (7-day retention)
+      if (state.lastTrashPurgeDate !== todayWib) {
+        try {
+          const { purgeExpiredTrash } = require('./trashService');
+          await purgeExpiredTrash(db);
+          saveSchedulerState({ lastTrashPurgeDate: todayWib });
+        } catch (err) {
+          console.warn('[Trash] Daily purge note:', err.message);
+        }
+      }
     } catch (err) {
       console.warn('[Scheduler] Check note:', err.message);
     }

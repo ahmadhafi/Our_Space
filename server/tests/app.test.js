@@ -1368,7 +1368,182 @@ test('Our Space Full Application Test Suite', async (t) => {
     await getDb().query('DELETE FROM wedding_moodboard');
   });
 
-  await t.test('17. Logout', async () => {
+  await t.test('17. Platform Polish & New Modules (Trash Bin, Notifications/Prefs, Calendar .ics, Public RSVP, Angpao Sync & Seating Tables)', async () => {
+    // --- A. Soft-Delete / Trash Bin (Create -> Delete -> List -> Restore -> Permanent Delete) ---
+    const trashVendorRes = await request('POST', '/api/wedding/vendors', {
+      body: { name: 'Trash Test Florist', category: 'Decor', total_price: 5000000 }
+    });
+    assert.equal(trashVendorRes.status, 201);
+    const trashVendorId = trashVendorRes.data.vendor.id;
+
+    const delToTrashRes = await request('DELETE', `/api/wedding/vendors/${trashVendorId}`);
+    assert.equal(delToTrashRes.status, 200);
+
+    const listTrashRes = await request('GET', '/api/reports/trash');
+    assert.equal(listTrashRes.status, 200);
+    assert.equal(listTrashRes.data.retentionDays, 7);
+    const trashItem = listTrashRes.data.items.find((i) => i.entity_type === 'vendor' && i.label.includes('Trash Test Florist'));
+    assert.ok(trashItem, 'Deleted vendor should appear in Trash Bin');
+
+    const restoreRes = await request('POST', `/api/reports/trash/${trashItem.id}/restore`, { body: {} });
+    assert.equal(restoreRes.status, 200);
+    const restoredVendorId = restoreRes.data.restored?.id;
+    assert.ok(restoredVendorId, 'Vendor should be restored with a valid id');
+
+    // Delete again and permanently purge from Trash
+    await request('DELETE', `/api/wedding/vendors/${restoredVendorId}`);
+    const listTrash2 = await request('GET', '/api/reports/trash');
+    const trashItem2 = listTrash2.data.items.find((i) => i.entity_type === 'vendor' && i.label.includes('Trash Test Florist'));
+    assert.ok(trashItem2);
+    const permDelRes = await request('DELETE', `/api/reports/trash/${trashItem2.id}`);
+    assert.equal(permDelRes.status, 200);
+
+    // --- B. In-App Notifications Inbox & Granular Preferences ---
+    const prefsGet1 = await request('GET', '/api/push/preferences');
+    assert.equal(prefsGet1.status, 200);
+    assert.equal(typeof prefsGet1.data.preferences.chat, 'boolean');
+
+    const prefsPut = await request('PUT', '/api/push/preferences', {
+      body: { stories: false, wedding: true }
+    });
+    assert.equal(prefsPut.status, 200);
+    assert.equal(prefsPut.data.preferences.stories, false);
+    assert.equal(prefsPut.data.preferences.wedding, true);
+
+    const notifList = await request('GET', '/api/push/notifications');
+    assert.equal(notifList.status, 200);
+    assert.ok(Array.isArray(notifList.data.notifications));
+    assert.equal(typeof notifList.data.unreadCount, 'number');
+
+    const readAllRes = await request('POST', '/api/push/notifications/read-all', { body: {} });
+    assert.equal(readAllRes.status, 200);
+
+    // Reset preference back to true
+    await request('PUT', '/api/push/preferences', { body: { stories: true } });
+
+    // --- C. Calendar .ics Export ---
+    await request('PUT', '/api/wedding/settings', {
+      body: { engagement_date: '2027-06-15', wedding_date: '2027-12-20' }
+    });
+    const cookieHeader = getCookieHeader();
+    const icsRes = await fetch(`${baseUrl}/api/wedding/calendar.ics`, { headers: { Cookie: cookieHeader } });
+    assert.equal(icsRes.status, 200);
+    const icsText = await icsRes.text();
+    assert.ok(icsText.includes('BEGIN:VCALENDAR'), 'Should return valid RFC-5545 VCALENDAR');
+    assert.ok(icsText.includes('20271220'), 'Should include wedding date');
+    assert.ok(icsText.includes('20270615'), 'Should include engagement date');
+
+    // --- D. Public RSVP (Both General Event Link + Personalized Guest Token) ---
+    const rsvpSetRes = await request('PUT', '/api/wedding/rsvp-settings', {
+      body: {
+        rsvp_enabled: true,
+        rsvp_venue: 'Grand Ballroom Jakarta',
+        rsvp_event_time: '08:00 - 14:00 WIB',
+        rsvp_message: 'See you on our big day!'
+      }
+    });
+    assert.equal(rsvpSetRes.status, 200);
+    const generalToken = rsvpSetRes.data.rsvp.rsvp_token;
+    assert.ok(generalToken && generalToken.length >= 8, 'Should auto-generate general RSVP token');
+
+    // Unauthenticated GET general RSVP link
+    const pubGenGet = await fetch(`${baseUrl}/api/public/rsvp/${generalToken}`);
+    assert.equal(pubGenGet.status, 200);
+    const pubGenData = await pubGenGet.json();
+    assert.equal(pubGenData.mode, 'general');
+    assert.equal(pubGenData.event.venue, 'Grand Ballroom Jakarta');
+    assert.equal(pubGenData.event.target_budget, undefined, 'Must NOT leak private budget fields');
+
+    // Unauthenticated POST general RSVP submission
+    const pubGenPost = await fetch(`${baseUrl}/api/public/rsvp/${generalToken}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Budi RSVP Test', side: 'mutual', status: 'confirmed', pax: 2, note: 'Congrats!' })
+    });
+    assert.equal(pubGenPost.status, 200);
+    const pubGenPostData = await pubGenPost.json();
+    assert.equal(pubGenPostData.guest.invitation_status, 'confirmed');
+    assert.equal(Number(pubGenPostData.guest.pax), 2);
+
+    // Personalized per-guest token
+    const gCreateRes = await request('POST', '/api/wedding/guests', {
+      body: { name: 'Sari VIP Guest', side: 'family', pax: 3, invitation_status: 'invited' }
+    });
+    assert.equal(gCreateRes.status, 201);
+    const guestId = gCreateRes.data.guest.id;
+
+    const tokRes = await request('POST', `/api/wedding/guests/${guestId}/rsvp-token`, { body: {} });
+    assert.equal(tokRes.status, 200);
+    const guestToken = tokRes.data.token;
+    assert.ok(guestToken && guestToken.length >= 8);
+
+    const pubGuestGet = await fetch(`${baseUrl}/api/public/rsvp/${guestToken}`);
+    assert.equal(pubGuestGet.status, 200);
+    const pubGuestData = await pubGuestGet.json();
+    assert.equal(pubGuestData.mode, 'guest');
+    assert.equal(pubGuestData.guest.name, 'Sari VIP Guest');
+
+    const pubGuestPost = await fetch(`${baseUrl}/api/public/rsvp/${guestToken}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'confirmed', pax: 2, note: 'Pasti hadir!' })
+    });
+    assert.equal(pubGuestPost.status, 200);
+
+    // Invalid token must return 404
+    const badTokRes = await fetch(`${baseUrl}/api/public/rsvp/invalid_nonexistent_token_123`);
+    assert.equal(badTokRes.status, 404);
+
+    // --- E. Angpao / Gift Tracker + 1-Tap Sync to Wedding Ledger ---
+    const giftUpdRes = await request('PUT', `/api/wedding/guests/${guestId}`, {
+      body: { gift_type: 'transfer', gift_amount: 1500000, gift_note: 'BCA transfer', souvenir_count: 2 }
+    });
+    assert.equal(giftUpdRes.status, 200);
+    assert.equal(Number(giftUpdRes.data.guest.gift_amount), 1500000);
+    assert.equal(Number(giftUpdRes.data.guest.souvenir_count), 2);
+
+    const giftSync1 = await request('POST', `/api/wedding/guests/${guestId}/sync-gift`, { body: {} });
+    assert.equal(giftSync1.status, 201);
+    assert.equal(Number(giftSync1.data.transaction.amount), 1500000);
+    assert.equal(giftSync1.data.transaction.type, 'income');
+
+    const giftSync2 = await request('POST', `/api/wedding/guests/${guestId}/sync-gift`, { body: {} });
+    assert.equal(giftSync2.status, 200);
+    assert.equal(giftSync2.data.alreadySynced, true);
+
+    // --- F. Seating Tables CRUD & Guest Assignment ---
+    const tblCreate = await request('POST', '/api/wedding/tables', {
+      body: { name: 'VIP 1', zone: 'Front Stage', capacity: 8 }
+    });
+    assert.equal(tblCreate.status, 201);
+    const tblId = tblCreate.data.table.id;
+
+    const assignRes = await request('PUT', `/api/wedding/guests/${guestId}`, {
+      body: { table_name: 'VIP 1' }
+    });
+    assert.equal(assignRes.status, 200);
+    assert.equal(assignRes.data.guest.table_name, 'VIP 1');
+
+    // Rename table -> guest's table_name follows
+    const tblRename = await request('PUT', `/api/wedding/tables/${tblId}`, {
+      body: { name: 'VIP Utama' }
+    });
+    assert.equal(tblRename.status, 200);
+    const guestsAfterRename = await request('GET', '/api/wedding/guests');
+    const gAfter = guestsAfterRename.data.guests.find((x) => x.id === guestId);
+    assert.equal(gAfter.table_name, 'VIP Utama');
+
+    const tblDel = await request('DELETE', `/api/wedding/tables/${tblId}`);
+    assert.equal(tblDel.status, 200);
+
+    // Cleanup test records
+    await getDb().query('DELETE FROM wedding_transactions WHERE id = $1', [giftSync1.data.transaction.id]);
+    await getDb().query("DELETE FROM wedding_guests WHERE name IN ('Budi RSVP Test', 'Sari VIP Guest')");
+    await getDb().query('DELETE FROM trash_items');
+    await getDb().query("UPDATE wedding_settings SET rsvp_enabled = FALSE, rsvp_token = NULL, rsvp_venue = '', rsvp_event_time = '', rsvp_message = '', engagement_date = NULL, wedding_date = NULL");
+  });
+
+  await t.test('18. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

@@ -9,6 +9,7 @@ const { body, param, query, validationResult } = require('express-validator');
 const { getDb } = require('../db/connection');
 const { authenticateToken } = require('../middleware/auth');
 const { sendPushToPartner } = require('../services/pushService');
+const { moveToTrash } = require('../services/trashService');
 
 const VALID_CATEGORIES = [
   'Food', 'Transport', 'Bills', 'Rent', 'Loan Payment', 'Credit Card', 'Insurance', 'Healthcare',
@@ -295,9 +296,10 @@ router.post('/',
 
       if (split_type === 'shared') {
         sendPushToPartner(req.user.id, {
-          title: 'Our Space 💰',
+          title: 'Ours 💰',
           body: `${req.user.display_name || req.user.username} recorded ${type}: ${formattedAmount} (${category})`,
-          url: '/finance'
+          url: '/finance',
+          category: 'finance'
         }).catch(err => console.error('Finance push error:', err));
       }
 
@@ -317,7 +319,7 @@ router.delete('/:id',
       const db = getDb();
       const entryId = req.params.id;
 
-      const { rows } = await db.query('SELECT id, user_id, amount, type, category FROM finance_entries WHERE id = $1', [entryId]);
+      const { rows } = await db.query('SELECT * FROM finance_entries WHERE id = $1', [entryId]);
       const entry = rows[0];
 
       if (!entry) {
@@ -327,9 +329,17 @@ router.delete('/:id',
         return res.status(403).json({ error: 'You can only delete your own entries unless you are an admin' });
       }
 
+      const formattedAmount = `Rp ${Number(entry.amount || 0).toLocaleString('id-ID')}`;
+      await moveToTrash(db, {
+        entityType: 'finance_entry',
+        entityId: entry.id,
+        label: `${entry.type === 'income' ? '+' : '-'}${formattedAmount} (${entry.category})`,
+        payload: entry,
+        deletedBy: req.user.id
+      });
+
       await db.query('DELETE FROM finance_entries WHERE id = $1', [entryId]);
 
-      const formattedAmount = `Rp ${entry.amount.toLocaleString('id-ID')}`;
       await db.query(
         'INSERT INTO activity_logs (user_id, action_type, description, metadata, created_at) VALUES ($1, $2, $3, $4, $5)',
         [
@@ -341,7 +351,7 @@ router.delete('/:id',
         ]
       );
 
-      res.json({ message: 'Entry deleted' });
+      res.json({ message: 'Entry moved to Trash (recoverable for 7 days)' });
     } catch (err) {
       console.error('Delete finance entry error:', err);
       res.status(500).json({ error: 'Internal server error' });

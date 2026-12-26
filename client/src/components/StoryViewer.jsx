@@ -5,10 +5,12 @@ import { getMediaUrl } from '../utils/media';
 import { useAuth } from '../hooks/useAuth';
 import { apiPost, apiDelete } from '../hooks/useApi';
 import { useLanguage } from '../i18n';
+import { useUi } from './UiProvider';
 
 export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryViewed }) {
   const { user: currentUser } = useAuth();
   const { t, tr, locale } = useLanguage();
+  const { toast, confirm } = useUi();
   const stories = user?.stories || [];
 
   // Start at the first unseen story (like Instagram / WhatsApp), or 0 if all seen
@@ -126,25 +128,35 @@ export default function StoryViewer({ user, onClose, onStoryDeleted, onStoryView
       setPaused(false);
     } catch (err) {
       console.error('Failed to reply', err);
-      alert(tr('Failed to send reply', 'Gagal mengirim balasan'));
+      toast.error(tr('Failed to send reply', 'Gagal mengirim balasan'));
     } finally {
       setSending(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!window.confirm(t('story.deleteConfirm'))) return;
-
     setPaused(true);
+    const ok = await confirm({
+      title: tr('Delete Story?', 'Hapus Cerita?'),
+      message: t('story.deleteConfirm'),
+      confirmText: tr('Delete', 'Hapus'),
+      danger: true
+    });
+    if (!ok) {
+      setPaused(false);
+      return;
+    }
+
     try {
       await apiDelete(`/api/stories/${currentStory.id}`);
       if (onStoryDeleted) {
         onStoryDeleted(currentStory.id);
       }
+      toast.success(tr('Story deleted', 'Cerita dihapus'));
       handleNext();
     } catch (err) {
       console.error('Failed to delete story', err);
-      alert(tr('Failed to delete story', 'Gagal menghapus cerita'));
+      toast.error(tr('Failed to delete story', 'Gagal menghapus cerita'));
       setPaused(false);
     }
   };

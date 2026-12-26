@@ -50,4 +50,14 @@ const backupLimiter = rateLimit({
   keyGenerator
 });
 
-module.exports = { loginLimiter, passwordResetLimiter, aiChatLimiter, backupLimiter };
+const publicRsvpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  skip: skipInTest,
+  message: { error: 'Too many RSVP requests. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator
+});
+
+module.exports = { loginLimiter, passwordResetLimiter, aiChatLimiter, backupLimiter, publicRsvpLimiter };

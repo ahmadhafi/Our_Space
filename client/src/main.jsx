@@ -17,6 +17,7 @@ const ActivityPage = lazy(() => import('./pages/ActivityPage'));
 const ChatList = lazy(() => import('./pages/ChatList'));
 const ChatRoom = lazy(() => import('./pages/ChatRoom'));
 const WeddingPage = lazy(() => import('./pages/WeddingPage'));
+const PublicRsvpPage = lazy(() => import('./pages/PublicRsvpPage'));
 
 function PageLoader() {
   const t = useT();
@@ -82,6 +83,7 @@ function App() {
             </PublicRoute>
           }
         />
+        <Route path="/rsvp/:token" element={<PublicRsvpPage />} />
         <Route
           element={
             <ProtectedRoute>

@@ -1,8 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { useLanguage } from '../i18n';
+import { useUi } from './UiProvider';
 
 export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
   const { t, tr } = useLanguage();
+  const { toast } = useUi();
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   const [audioBlob, setAudioBlob] = useState(null);
@@ -144,7 +146,7 @@ export default function VoiceRecorder({ onRecordingComplete, onCancel }) {
       startVisualization(stream);
     } catch (err) {
       console.error('Microphone access denied:', err);
-      alert(tr('Please allow microphone access to record voice notes.', 'Mohon izinkan akses mikrofon untuk merekam pesan suara.'));
+      toast.error(tr('Please allow microphone access to record voice notes.', 'Mohon izinkan akses mikrofon untuk merekam pesan suara.'));
     }
   };
 

@@ -8,9 +8,11 @@ import {
   BarChart3,
   Mail,
   RefreshCw,
-  CheckCircle2
+  CheckCircle2,
+  Trash2,
+  RotateCcw
 } from 'lucide-react';
-import { apiGet, apiPost } from '../hooks/useApi';
+import { apiGet, apiPost, apiDelete } from '../hooks/useApi';
 import { useUi } from './UiProvider';
 import { useLanguage } from '../i18n';
 import WeeklyReportModal from './WeeklyReportModal';
@@ -26,18 +28,24 @@ export default function DataSafetyVault() {
   const { toast, confirm } = useUi();
   const { tr, locale } = useLanguage();
   const [status, setStatus] = useState(null);
+  const [trashItems, setTrashItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [creatingBackup, setCreatingBackup] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [sendingWeekly, setSendingWeekly] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [trashBusyId, setTrashBusyId] = useState(null);
   const restoreInputRef = useRef(null);
 
   const loadStatus = async () => {
     setLoading(true);
     try {
-      const data = await apiGet('/api/reports/backup/status');
+      const [data, trashRes] = await Promise.all([
+        apiGet('/api/reports/backup/status'),
+        apiGet('/api/reports/trash').catch(() => ({ items: [] }))
+      ]);
       setStatus(data);
+      setTrashItems(trashRes.items || []);
     } catch (err) {
       console.warn('Backup status load note:', err.message);
     } finally {
@@ -48,6 +56,62 @@ export default function DataSafetyVault() {
   useEffect(() => {
     loadStatus();
   }, []);
+
+  const handleRestoreTrash = async (item) => {
+    setTrashBusyId(item.id);
+    try {
+      await apiPost(`/api/reports/trash/${item.id}/restore`, {});
+      toast.success(tr(`Restored "${item.label}"!`, `Berhasil memulihkan "${item.label}"!`));
+      await loadStatus();
+    } catch (err) {
+      toast.error(err.message || tr('Could not restore item', 'Gagal memulihkan item'));
+    } finally {
+      setTrashBusyId(null);
+    }
+  };
+
+  const handleDeleteTrashForever = async (item) => {
+    const ok = await confirm({
+      title: tr('Delete Permanently?', 'Hapus Permanen?'),
+      message: tr(
+        `"${item.label}" cannot be recovered after this.`,
+        `"${item.label}" tidak dapat dipulihkan lagi setelah ini.`
+      ),
+      confirmText: tr('Delete Forever', 'Hapus Permanen'),
+      danger: true
+    });
+    if (!ok) return;
+    setTrashBusyId(item.id);
+    try {
+      await apiDelete(`/api/reports/trash/${item.id}`);
+      toast.success(tr('Deleted permanently', 'Dihapus permanen'));
+      await loadStatus();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setTrashBusyId(null);
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    const ok = await confirm({
+      title: tr('Empty Trash Bin?', 'Kosongkan Tempat Sampah?'),
+      message: tr(
+        `Permanently remove all ${trashItems.length} item(s)?`,
+        `Hapus permanen semua ${trashItems.length} item?`
+      ),
+      confirmText: tr('Empty Trash', 'Kosongkan'),
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await apiDelete('/api/reports/trash');
+      toast.success(tr('Trash bin emptied', 'Tempat sampah dikosongkan'));
+      await loadStatus();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   const handleCreateSnapshot = async () => {
     setCreatingBackup(true);
@@ -337,6 +401,77 @@ export default function DataSafetyVault() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Trash Bin (7-Day Recovery) */}
+      <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 flex items-center gap-1.5">
+            <Trash2 className="w-3.5 h-3.5" />
+            {tr('Trash Bin (7-Day Recovery)', 'Tempat Sampah (Pemulihan 7 Hari)')}
+          </p>
+          {trashItems.length > 0 && (
+            <button
+              type="button"
+              onClick={handleEmptyTrash}
+              className="text-[11px] text-rose-400 hover:text-rose-300 font-medium"
+            >
+              {tr('Empty Trash', 'Kosongkan')}
+            </button>
+          )}
+        </div>
+
+        {trashItems.length === 0 ? (
+          <p className="text-xs text-zinc-500 px-3 py-2.5 rounded-xl bg-white/[0.02] border border-white/[0.05]">
+            {tr(
+              'Trash is empty. Deleted planner items, vendors, tasks, notes, guests, and transactions stay recoverable here for 7 days.',
+              'Tempat sampah kosong. Item planner, vendor, tugas, catatan, tamu, dan transaksi yang dihapus dapat dipulihkan selama 7 hari di sini.'
+            )}
+          </p>
+        ) : (
+          <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+            {trashItems.map((item) => {
+              const daysLeft = Math.max(
+                0,
+                Math.ceil((new Date(item.expires_at).getTime() - Date.now()) / 86400000)
+              );
+              const busy = trashBusyId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-zinc-200 font-medium truncate">{item.label}</p>
+                    <p className="text-[10px] text-zinc-500">
+                      {item.entity_type} · {tr(`${daysLeft}d left`, `${daysLeft}h tersisa`)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRestoreTrash(item)}
+                      className="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 inline-flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      {tr('Restore', 'Pulihkan')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleDeleteTrashForever(item)}
+                      className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300"
+                      title={tr('Delete permanently', 'Hapus permanen')}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

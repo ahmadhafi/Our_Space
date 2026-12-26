@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import CategoryPickerModal, { getCategoryColor, getCategoryLabel } from './CategoryPickerModal';
 import { apiPost } from '../hooks/useApi';
@@ -262,10 +263,11 @@ export default function FinanceForm({ onEntryCreated, onCancel, defaultSplitType
   );
 
   if (asModal) {
-    return (
+    return createPortal(
       <div className="modal-overlay" onClick={onCancel}>
         {content}
-      </div>
+      </div>,
+      document.body
     );
   }
   return content;

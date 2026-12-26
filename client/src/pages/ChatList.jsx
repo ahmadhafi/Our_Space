@@ -1,4 +1,5 @@
 import { apiGet } from '../hooks/useApi';
+import { usePageVisible } from '../hooks/usePageVisible';
 import { getMediaUrl } from '../utils/media';
 import { useLanguage } from '../i18n';
 import { useNavigate } from 'react-router-dom';
@@ -12,8 +13,12 @@ function isOnline(lastSeen) {
 export default function ChatList() {
   const navigate = useNavigate();
   const { t, tr, locale } = useLanguage();
+  const isVisible = usePageVisible();
 
-  const { data, error } = useSWR('/api/chat', apiGet, { refreshInterval: 5000 });
+  const { data, error } = useSWR('/api/chat', apiGet, {
+    refreshInterval: isVisible ? 5000 : 0,
+    revalidateOnFocus: true
+  });
   const chats = data?.chats || [];
   const loading = !data && !error;
 

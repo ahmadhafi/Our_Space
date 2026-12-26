@@ -65,20 +65,84 @@ function getVapidPublicKey() {
  * Normalize image/icon URLs for push notifications
  */
 function formatPushMediaUrl(url) {
-  if (!url) return '/app-icon.jpg';
+  if (!url) return '/icon-192.png';
   if (url.startsWith('http://') || url.startsWith('https://')) return url;
   if (url.startsWith('/')) return url;
   return `/uploads/${url}`;
 }
 
+const VALID_PREF_CATEGORIES = new Set(['chat', 'posts', 'stories', 'finance', 'wedding', 'reminders']);
+
+function inferCategory(url, title, explicitCategory) {
+  if (explicitCategory && (VALID_PREF_CATEGORIES.has(explicitCategory) || explicitCategory === 'system')) {
+    return explicitCategory;
+  }
+  const u = String(url || '').toLowerCase();
+  const t = String(title || '').toLowerCase();
+  if (u.startsWith('/chat') || t.includes('message') || t.includes('chat')) return 'chat';
+  if (t.includes('reminder') || t.includes('due')) return 'reminders';
+  if (u.startsWith('/wedding') || t.includes('wedding') || t.includes('rsvp') || t.includes('vendor')) return 'wedding';
+  if (u.startsWith('/finance') || t.includes('finance') || t.includes('investment')) return 'finance';
+  if (t.includes('story') || t.includes('stories')) return 'stories';
+  if (u.startsWith('/post') || u === '/' || t.includes('post') || t.includes('comment') || t.includes('like')) return 'posts';
+  return 'system';
+}
+
 /**
- * Send push notification to a specific user
+ * Send push notification to a specific user (and log in the in-app Notification Center)
  */
-async function sendPushToUser(userId, { title, body, icon = '/app-icon.jpg', url = '/', badge = '/app-icon.jpg', tag }) {
+async function sendPushToUser(userId, { title, body, icon = '/icon-192.png', url = '/', badge = '/badge-96.png', tag, category, skipInbox = false }) {
   if (!userId) return { sentCount: 0, failCount: 0, totalSubscriptions: 0 };
 
   try {
     const db = getDb();
+    const resolvedCategory = inferCategory(url, title, category);
+
+    // 1. Check user's granular notification preferences (default: all enabled)
+    let pushAllowed = true;
+    if (!skipInbox && VALID_PREF_CATEGORIES.has(resolvedCategory)) {
+      try {
+        const { rows: prefRows } = await db.query(
+          `SELECT "${resolvedCategory}" AS allowed FROM notification_prefs WHERE user_id = $1`,
+          [userId]
+        );
+        if (prefRows.length > 0 && prefRows[0].allowed === false) {
+          pushAllowed = false;
+        }
+      } catch {
+        pushAllowed = true;
+      }
+    }
+
+    // 2. Always persist to the in-app Notification Center unless explicitly skipped (e.g. test ping)
+    if (!skipInbox && pushAllowed) {
+      try {
+        await db.query(
+          `INSERT INTO notifications (user_id, category, title, body, url)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [
+            userId,
+            resolvedCategory,
+            String(title || 'Ours ✨').slice(0, 140),
+            String(body || 'You have a new update').slice(0, 400),
+            String(url || '/').slice(0, 255)
+          ]
+        );
+      } catch (inboxErr) {
+        console.warn('[Push] Notification inbox save note:', inboxErr.message);
+      }
+    }
+
+    if (!pushAllowed) {
+      return {
+        sentCount: 0,
+        failCount: 0,
+        totalSubscriptions: 0,
+        mutedByPreference: true,
+        category: resolvedCategory
+      };
+    }
+
     const { rows: subscriptions } = await db.query(
       'SELECT id, subscription FROM push_subscriptions WHERE user_id = $1',
       [userId]
@@ -110,7 +174,7 @@ async function sendPushToUser(userId, { title, body, icon = '/app-icon.jpg', url
     }
 
     const payload = JSON.stringify({
-      title: title || 'Our Space ✨',
+      title: title || 'Ours ✨',
       body: body || 'You have a new update',
       icon: cleanIcon,
       badge: cleanBadge,

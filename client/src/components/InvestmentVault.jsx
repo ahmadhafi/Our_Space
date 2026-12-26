@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   TrendingUp,
   RefreshCw,
@@ -450,7 +451,7 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
       )}
 
       {/* Unified Proportional Add / Edit Investment Modal */}
-      {modalOpen && (
+      {modalOpen && createPortal(
         <div className="modal-overlay" onClick={() => setModalOpen(false)}>
           <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
@@ -626,7 +627,8 @@ export default function InvestmentVault({ investmentsData, hideBalance, onRefres
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

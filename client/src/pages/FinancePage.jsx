@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   Plus,
@@ -17,14 +18,15 @@ import { apiGet, apiPost, apiPut, apiDelete } from '../hooks/useApi';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import FinanceForm from '../components/FinanceForm';
 import { getCategoryColor, getCategoryLabel } from '../components/CategoryPickerModal';
-import ReceiptScannerModal from '../components/ReceiptScannerModal';
-import InvestmentVault from '../components/InvestmentVault';
 import AiFinanceCoach from '../components/AiFinanceCoach';
-import WeeklyReportModal from '../components/WeeklyReportModal';
 import { HeartBurst } from '../components/LoveAnimations';
 import { useAuth } from '../hooks/useAuth';
 import { useUi } from '../components/UiProvider';
 import { useLanguage } from '../i18n';
+
+const ReceiptScannerModal = lazy(() => import('../components/ReceiptScannerModal'));
+const InvestmentVault = lazy(() => import('../components/InvestmentVault'));
+const WeeklyReportModal = lazy(() => import('../components/WeeklyReportModal'));
 
 const EXPENSE_CATEGORIES = [
   'Food', 'Groceries', 'Restaurant', 'Cafe & Coffee',
@@ -1385,12 +1387,14 @@ export default function FinancePage() {
       {/* TAB 2: INVESTMENTS (Bibit / Bareksa / Gold / Stocks Vault) */}
       {/* ───────────────────────────────────────────────────────────── */}
       {activeTab === 'investments' && (
-        <InvestmentVault
-          investmentsData={investmentsData}
-          hideBalance={hideBalance}
-          onRefresh={fetchData}
-          onCelebrate={triggerHeartBurst}
-        />
+        <Suspense fallback={<div className="py-10 flex justify-center"><div className="spinner !w-6 !h-6" /></div>}>
+          <InvestmentVault
+            investmentsData={investmentsData}
+            hideBalance={hideBalance}
+            onRefresh={fetchData}
+            onCelebrate={triggerHeartBurst}
+          />
+        </Suspense>
       )}
 
       {/* ───────────────────────────────────────────────────────────── */}
@@ -2292,7 +2296,7 @@ export default function FinancePage() {
       })()}
 
       {/* Edit Entry Modal */}
-      {editingEntryId && (
+      {editingEntryId && createPortal(
         <div className="modal-overlay" onClick={() => setEditingEntryId(null)}>
           <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
@@ -2370,11 +2374,12 @@ export default function FinancePage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Edit Savings Goal Modal */}
-      {editingGoalId && (
+      {editingGoalId && createPortal(
         <div className="modal-overlay" onClick={() => setEditingGoalId(null)}>
           <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
@@ -2437,20 +2442,29 @@ export default function FinancePage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Smart Receipt Scanner Modal */}
-      <ReceiptScannerModal
-        isOpen={showScannerModal}
-        defaultSplitType={view === 'shared' ? 'shared' : 'personal'}
-        onClose={() => setShowScannerModal(false)}
-        onEntrySaved={() => {
-          fetchData();
-        }}
-      />
+      {showScannerModal && (
+        <Suspense fallback={<div className="py-10 flex justify-center"><div className="spinner !w-6 !h-6" /></div>}>
+          <ReceiptScannerModal
+            isOpen={showScannerModal}
+            defaultSplitType={view === 'shared' ? 'shared' : 'personal'}
+            onClose={() => setShowScannerModal(false)}
+            onEntrySaved={() => {
+              fetchData();
+            }}
+          />
+        </Suspense>
+      )}
 
-      <WeeklyReportModal isOpen={showWeeklyReport} onClose={() => setShowWeeklyReport(false)} />
+      {showWeeklyReport && (
+        <Suspense fallback={<div className="py-10 flex justify-center"><div className="spinner !w-6 !h-6" /></div>}>
+          <WeeklyReportModal isOpen={showWeeklyReport} onClose={() => setShowWeeklyReport(false)} />
+        </Suspense>
+      )}
 
     </div>
   );

@@ -1,20 +1,25 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
+import { Bell } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
-import { useT } from '../i18n';
+import { usePageVisible } from '../hooks/usePageVisible';
+import { useLanguage } from '../i18n';
 import { updateAppBadge } from '../utils/badging';
 import { getMediaUrl } from '../utils/media';
 import IosInstallPrompt from './IosInstallPrompt';
+import NotificationCenterModal from './NotificationCenterModal';
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const { initTheme } = useTheme();
-  const t = useT();
+  const { t, tr } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
+  const isVisible = usePageVisible();
+  const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -23,9 +28,19 @@ export default function Layout() {
   }, [user?.id, user?.theme_preset, user?.accent_color, user?.bg_color, initTheme]);
 
   const { data: chatData } = useSWR(user ? '/api/chat' : null, apiGet, {
-    refreshInterval: 4000,
+    refreshInterval: isVisible ? 4000 : 0,
     revalidateOnFocus: true
   });
+
+  const { data: notifData, mutate: mutateNotifs } = useSWR(
+    user ? '/api/push/notifications?limit=1' : null,
+    apiGet,
+    {
+      refreshInterval: isVisible ? 20000 : 0,
+      revalidateOnFocus: true
+    }
+  );
+  const unreadNotifCount = notifData?.unreadCount || 0;
 
   const totalUnread = (chatData?.chats || []).reduce(
     (sum, c) => sum + (parseInt(c.unread_count, 10) || 0),
@@ -115,12 +130,26 @@ export default function Layout() {
               )}
             </Link>
             <div>
-              <h1 className="text-zinc-100 font-bold text-[15px] leading-tight tracking-tight">Our Space</h1>
+              <h1 className="text-zinc-100 font-bold text-[15px] leading-tight tracking-tight">Ours</h1>
               <p className="text-zinc-500 text-[10px]">{t('layout.taglineMobile')}</p>
             </div>
           </div>
           
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              className="relative min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 border border-white/[0.08] active:scale-95 transition-all"
+              title={tr('Notifications', 'Notifikasi')}
+              aria-label={tr('Notifications', 'Notifikasi')}
+            >
+              <Bell className="w-4 h-4" />
+              {unreadNotifCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-pink-500 text-zinc-950 text-[9px] font-bold flex items-center justify-center">
+                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                </span>
+              )}
+            </button>
             <Link
               to="/activity"
               className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 border border-white/[0.08] active:scale-95 transition-all"
@@ -144,11 +173,25 @@ export default function Layout() {
         {/* Tablet (Icon Rail) & Desktop (Full) Sidebar Navigation */}
         <aside className="hidden md:flex flex-col md:w-20 lg:w-64 md:px-3 lg:px-5 py-6 border-r border-white/[0.07] bg-[#0e0e11]/90 backdrop-blur-xl h-screen sticky top-0 shrink-0">
           <div className="flex items-center md:justify-center lg:justify-start gap-3 mb-8 px-1">
-            <img src="/app-icon.jpg" alt="Our Space" className="w-9 h-9 rounded-xl border border-white/10 shadow-md shrink-0" />
-            <div className="hidden lg:block">
-              <h1 className="text-zinc-100 font-bold text-base leading-tight tracking-tight">Our Space</h1>
+            <img src="/icon-192.png" alt="Ours" className="w-9 h-9 rounded-xl border border-white/10 shadow-md shrink-0" />
+            <div className="hidden lg:block flex-1 min-w-0">
+              <h1 className="text-zinc-100 font-bold text-base leading-tight tracking-tight">Ours</h1>
               <p className="text-zinc-500 text-[11px]">{t('layout.taglineDesktop')}</p>
             </div>
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              className="hidden lg:flex relative p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 transition-colors shrink-0"
+              title={tr('Notifications', 'Notifikasi')}
+              aria-label={tr('Notifications', 'Notifikasi')}
+            >
+              <Bell className="w-4 h-4" />
+              {unreadNotifCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-pink-500 text-zinc-950 text-[9px] font-bold flex items-center justify-center">
+                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                </span>
+              )}
+            </button>
           </div>
 
           <nav className="space-y-1.5 flex-1">
@@ -250,6 +293,11 @@ export default function Layout() {
         )}
 
         <IosInstallPrompt />
+        <NotificationCenterModal
+          open={notifOpen}
+          onClose={() => setNotifOpen(false)}
+          onUnreadChange={(next) => mutateNotifs((prev) => ({ ...(prev || {}), unreadCount: next }), false)}
+        />
       </div>
     </div>
   );

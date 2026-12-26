@@ -736,6 +736,8 @@ export default function ProfilePage() {
               {pushError}
             </p>
           )}
+
+          <PushPreferencesPanel />
         </div>
       )}
 
@@ -954,6 +956,80 @@ function PartnerLink({ currentUsername }) {
           </button>
         </form>
       )}
+    </div>
+  );
+}
+
+function PushPreferencesPanel() {
+  const { tr } = useLanguage();
+  const [prefs, setPrefs] = useState(null);
+  const [savingKey, setSavingKey] = useState('');
+
+  useEffect(() => {
+    apiGet('/api/push/preferences')
+      .then((d) => {
+        if (d.preferences) setPrefs(d.preferences);
+      })
+      .catch(() => {});
+  }, []);
+
+  if (!prefs) return null;
+
+  const items = [
+    { key: 'chat', label: tr('Chat Messages', 'Pesan Chat') },
+    { key: 'posts', label: tr('Posts & Comments', 'Postingan & Komentar') },
+    { key: 'stories', label: tr('Stories', 'Cerita') },
+    { key: 'finance', label: tr('Shared Finance', 'Keuangan Bersama') },
+    { key: 'wedding', label: tr('Wedding & RSVP', 'Pernikahan & RSVP') },
+    { key: 'reminders', label: tr('Payment Reminders', 'Pengingat Bayar') }
+  ];
+
+  const toggle = async (key) => {
+    const nextVal = !prefs[key];
+    setPrefs((p) => ({ ...p, [key]: nextVal }));
+    setSavingKey(key);
+    try {
+      const res = await apiPut('/api/push/preferences', { [key]: nextVal });
+      if (res.preferences) setPrefs(res.preferences);
+    } catch {
+      setPrefs((p) => ({ ...p, [key]: !nextVal }));
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  return (
+    <div className="pt-3 border-t border-white/5 space-y-2">
+      <p className="text-[11px] font-semibold text-gray-300">
+        {tr('Notification Categories', 'Kategori Notifikasi')}
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {items.map(({ key, label }) => {
+          const enabled = Boolean(prefs[key]);
+          return (
+            <button
+              key={key}
+              type="button"
+              disabled={savingKey === key}
+              onClick={() => toggle(key)}
+              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-xs transition-colors"
+            >
+              <span className="text-gray-200 truncate">{label}</span>
+              <span
+                className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${
+                  enabled ? 'bg-pink-500' : 'bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                    enabled ? 'left-[18px]' : 'left-0.5'
+                  }`}
+                />
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

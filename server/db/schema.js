@@ -363,6 +363,53 @@ async function initializeSchema(sql) {
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
       );
+
+      CREATE TABLE IF NOT EXISTS trash_items (
+        id SERIAL PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        entity_id INTEGER DEFAULT NULL,
+        label TEXT NOT NULL DEFAULT '',
+        payload_json TEXT NOT NULL,
+        media_paths TEXT NOT NULL DEFAULT '[]',
+        deleted_by INTEGER DEFAULT NULL,
+        deleted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT (NOW() + INTERVAL '7 days'),
+        FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        category TEXT NOT NULL DEFAULT 'system',
+        title TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '/',
+        is_read BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS notification_prefs (
+        user_id INTEGER PRIMARY KEY,
+        chat BOOLEAN NOT NULL DEFAULT TRUE,
+        posts BOOLEAN NOT NULL DEFAULT TRUE,
+        stories BOOLEAN NOT NULL DEFAULT TRUE,
+        finance BOOLEAN NOT NULL DEFAULT TRUE,
+        wedding BOOLEAN NOT NULL DEFAULT TRUE,
+        reminders BOOLEAN NOT NULL DEFAULT TRUE,
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS wedding_tables (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        zone TEXT NOT NULL DEFAULT 'Main',
+        capacity INTEGER NOT NULL DEFAULT 8,
+        notes TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
     `);
 
     // 2. Safe Index Creation
@@ -399,7 +446,10 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_wedding_budget_items_phase ON wedding_budget_items(event_phase, sort_order)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_seserahan_phase ON wedding_seserahan(event_phase, section)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_moodboard_phase ON wedding_moodboard(event_phase, category)',
-      'CREATE INDEX IF NOT EXISTS idx_wedding_rundown_phase ON wedding_rundown(event_phase, start_time)'
+      'CREATE INDEX IF NOT EXISTS idx_wedding_rundown_phase ON wedding_rundown(event_phase, start_time)',
+      'CREATE INDEX IF NOT EXISTS idx_trash_expires ON trash_items(expires_at)',
+      'CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_tables_sort ON wedding_tables(sort_order, id)'
     ];
 
     for (const idxQuery of indexes) {
@@ -432,6 +482,21 @@ async function initializeSchema(sql) {
       "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS lamaran_budget BIGINT NOT NULL DEFAULT 0",
       "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS lamaran_budget_mode TEXT NOT NULL DEFAULT 'manual'",
       "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS wedding_budget_mode TEXT NOT NULL DEFAULT 'manual'",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS rsvp_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS rsvp_token TEXT DEFAULT NULL",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS rsvp_message TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS rsvp_venue TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS rsvp_event_time TEXT NOT NULL DEFAULT ''",
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_wedding_settings_rsvp_token ON wedding_settings(rsvp_token) WHERE rsvp_token IS NOT NULL",
+      "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS rsvp_token TEXT DEFAULT NULL",
+      "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS rsvp_note TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS table_name TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS souvenir_count INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS gift_type TEXT NOT NULL DEFAULT 'none'",
+      "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS gift_amount BIGINT NOT NULL DEFAULT 0",
+      "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS gift_note TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS gift_synced_tx_id INTEGER DEFAULT NULL",
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_wedding_guests_rsvp_token ON wedding_guests(rsvp_token) WHERE rsvp_token IS NOT NULL",
       "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS event_phase TEXT NOT NULL DEFAULT 'wedding'",
       "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS pros TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE wedding_vendors ADD COLUMN IF NOT EXISTS cons TEXT NOT NULL DEFAULT ''",

@@ -21,7 +21,21 @@ app.use(compression());
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'same-origin' },
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
-  contentSecurityPolicy: false
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'blob:'],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+      mediaSrc: ["'self'", 'data:', 'blob:', 'https:'],
+      connectSrc: ["'self'", 'https:', 'blob:', 'data:'],
+      workerSrc: ["'self'", 'blob:'],
+      frameAncestors: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"]
+    }
+  }
 }));
 
 // ── Strict CORS Allowlist ──
@@ -141,6 +155,7 @@ app.use('/api/push', require('./routes/push'));
 app.use('/api/wedding', require('./routes/wedding'));
 app.use('/api/investments', require('./routes/investments'));
 app.use('/api/reports', require('./routes/reports'));
+app.use('/api/public/rsvp', require('./routes/publicRsvp'));
 
 // ── Health Check ──
 app.get('/api/health', (req, res) => {
