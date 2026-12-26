@@ -12,7 +12,8 @@ const RESTORABLE_TABLES = {
   note: 'wedding_notes',
   guest: 'wedding_guests',
   finance_entry: 'finance_entries',
-  wedding_tx: 'wedding_transactions'
+  wedding_tx: 'wedding_transactions',
+  couple_event: 'couple_events'
 };
 
 async function moveToTrash(db, { entityType, entityId, label, payload, deletedBy, mediaPaths = [] }) {

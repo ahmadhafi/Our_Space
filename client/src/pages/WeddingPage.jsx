@@ -111,11 +111,34 @@ function getInviteStatusMeta(status, tr) {
 
 export default function WeddingPage() {
   const { t, tr } = useLanguage();
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'budget' | 'seserahan' | 'checklist' | 'vendors' | 'calendar' | 'rundown' | 'moodboard' | 'guests' | 'notes'
+  // 5 calm main tabs (fit 1 phone screen without horizontal scroll)
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'dana' | 'prep' | 'guests' | 'calendar'
+  const [danaSub, setDanaSub] = useState('budget'); // 'budget' | 'seserahan'
+  const [prepSub, setPrepSub] = useState('checklist'); // 'checklist' | 'vendors' | 'rundown' | 'moodboard'
+  const [calSub, setCalSub] = useState('calendar'); // 'calendar' | 'notes'
   const [showSettings, setShowSettings] = useState(false);
   const [showAiCoach, setShowAiCoach] = useState(false);
   const [showWeeklyReport, setShowWeeklyReport] = useState(false);
   const [showBurst, setShowBurst] = useState(false);
+
+  // Seamless routing helper for any shortcut button (keeps all legacy tab IDs working)
+  const switchTo = (tabId) => {
+    if (tabId === 'overview') return setActiveTab('overview');
+    if (tabId === 'budget' || tabId === 'seserahan') {
+      setDanaSub(tabId);
+      return setActiveTab('dana');
+    }
+    if (['checklist', 'vendors', 'rundown', 'moodboard'].includes(tabId)) {
+      setPrepSub(tabId);
+      return setActiveTab('prep');
+    }
+    if (tabId === 'guests') return setActiveTab('guests');
+    if (tabId === 'calendar' || tabId === 'notes') {
+      setCalSub(tabId);
+      return setActiveTab('calendar');
+    }
+    setActiveTab(tabId);
+  };
 
   const triggerBurst = () => {
     setShowBurst(true);
@@ -132,6 +155,7 @@ export default function WeddingPage() {
   const { data: moodboardData, mutate: mutateMoodboard } = useSWR('/api/wedding/moodboard', apiGet);
   const { data: guestsData, mutate: mutateGuests } = useSWR('/api/wedding/guests', apiGet);
   const { data: notesData, mutate: mutateNotes } = useSWR('/api/wedding/notes', apiGet);
+  const { data: coupleEventsData, mutate: mutateCoupleEvents } = useSWR('/api/wedding/couple-events', apiGet);
 
   const refreshAll = async () => {
     await Promise.all([
@@ -144,7 +168,8 @@ export default function WeddingPage() {
       mutateRundown(),
       mutateMoodboard(),
       mutateGuests(),
-      mutateNotes()
+      mutateNotes(),
+      mutateCoupleEvents()
     ]);
   };
 
@@ -158,76 +183,71 @@ export default function WeddingPage() {
   }
 
   return (
-    <div className="animate-fade-in px-3 sm:px-4 pb-6 space-y-4">
+    <div className="animate-fade-in px-3 sm:px-4 pb-6 space-y-3.5">
       <HeartBurst active={showBurst} />
 
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-            <span>{overview?.settings?.title || tr('Our Wedding', 'Pernikahan Kami')}</span>
-            <Heart className="w-4 h-4 animate-heartbeat" style={{ color: 'var(--color-accent)' }} fill="currentColor" />
+      {/* Minimal 1-Row Header */}
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-1.5 truncate">
+            <span className="truncate">{overview?.settings?.title || tr('Our Wedding', 'Pernikahan Kami')}</span>
+            <Heart className="w-4 h-4 animate-heartbeat shrink-0" style={{ color: 'var(--color-accent)' }} fill="currentColor" />
           </h1>
-          <p className="text-xs text-zinc-500">{t('wedding.subtitle')}</p>
+          <p className="text-[11px] text-zinc-500 truncate">{t('wedding.subtitle')}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setShowAiCoach(true)}
-            className="btn-primary text-xs py-2 px-3"
+            className="btn-primary text-[11px] py-2 px-2.5"
+            title={t('wedding.aiCoach')}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{t('wedding.aiCoach')}</span>
+            <span>AI</span>
           </button>
           <button
             type="button"
             onClick={() => setShowWeeklyReport(true)}
-            className="btn-secondary text-xs py-2 px-3"
+            className="btn-secondary text-xs p-2"
+            title={t('wedding.reportExcel')}
+            aria-label={t('wedding.reportExcel')}
           >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>{t('wedding.reportExcel')}</span>
+            <BarChart3 className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => setShowSettings(true)}
-            className="btn-secondary text-xs py-2 px-3"
+            className="btn-secondary text-xs p-2"
             title={t('wedding.settings')}
+            aria-label={t('wedding.settings')}
           >
-            <Settings className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{t('wedding.settings')}</span>
+            <Settings className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Scrollable 10-Tab Navigation */}
-      <div className="flex bg-[#141219] p-1 rounded-2xl border border-white/[0.08] gap-1 overflow-x-auto scrollbar-hide">
+      {/* Clean 5-Tab Bar (fits 100% on mobile screen, zero horizontal scroll) */}
+      <div className="grid grid-cols-5 bg-[#141219] p-1 rounded-2xl border border-white/[0.08] gap-1">
         {[
-          { id: 'overview', label: t('wedding.tabOverview') },
-          { id: 'budget', label: t('wedding.tabBudget') },
-          { id: 'seserahan', label: t('wedding.tabSeserahan') },
-          { id: 'checklist', label: t('wedding.tabChecklist') },
-          { id: 'vendors', label: t('wedding.tabVendors') },
-          { id: 'calendar', label: tr('Calendar', 'Kalender'), icon: CalendarDays },
-          { id: 'rundown', label: t('wedding.tabRundown') },
-          { id: 'moodboard', label: t('wedding.tabMoodboard') },
-          { id: 'guests', label: t('wedding.tabGuests') },
-          { id: 'notes', label: t('wedding.tabNotes') }
-        ].map(tab => {
+          { id: 'overview', label: tr('Home', 'Ringkas') },
+          { id: 'dana', label: tr('Budget', 'Dana') },
+          { id: 'prep', label: tr('Plan', 'Rencana') },
+          { id: 'guests', label: tr('Guests', 'Tamu') },
+          { id: 'calendar', label: tr('Calendar', 'Kalender') }
+        ].map((tab) => {
           const active = activeTab === tab.id;
-          const TabIcon = tab.icon;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 min-w-[74px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-medium transition-all whitespace-nowrap inline-flex items-center justify-center gap-1 ${
-                active ? 'text-[#0b0a0e] font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
+              className={`py-2 px-1 rounded-xl text-[11px] sm:text-xs font-medium transition-all truncate text-center ${
+                active ? 'text-[#0b0a0e] font-bold shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
               }`}
               style={active ? { background: 'var(--color-accent)' } : undefined}
             >
-              {TabIcon && <TabIcon className="w-3.5 h-3.5 shrink-0" />}
-              <span>{tab.label}</span>
+              {tab.label}
             </button>
           );
         })}
@@ -237,80 +257,113 @@ export default function WeddingPage() {
         <OverviewTab
           overview={overview}
           onOpenSettings={() => setShowSettings(true)}
-          onSwitchTab={setActiveTab}
+          onSwitchTab={switchTo}
         />
       )}
 
-      {activeTab === 'budget' && (
-        <Suspense fallback={TAB_FALLBACK}>
-          <WeddingFinanceTab
-            financeData={financeData}
-            budgetData={budgetData}
-            seserahanData={seserahanData}
-            savings={overview?.savings}
-            onRefresh={refreshAll}
-            onCelebrate={triggerBurst}
-            onOpenSeserahan={() => setActiveTab('seserahan')}
-          />
-        </Suspense>
+      {activeTab === 'dana' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 bg-white/[0.04] p-1 rounded-xl border border-white/[0.06] gap-1">
+            {[
+              { id: 'budget', label: tr('Cashflow & Budget', 'Anggaran') },
+              { id: 'seserahan', label: t('wedding.tabSeserahan') }
+            ].map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setDanaSub(sub.id)}
+                className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-all ${
+                  danaSub === sub.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+
+          {danaSub === 'budget' ? (
+            <Suspense fallback={TAB_FALLBACK}>
+              <WeddingFinanceTab
+                financeData={financeData}
+                budgetData={budgetData}
+                seserahanData={seserahanData}
+                savings={overview?.savings}
+                onRefresh={refreshAll}
+                onCelebrate={triggerBurst}
+                onOpenSeserahan={() => setDanaSub('seserahan')}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={TAB_FALLBACK}>
+              <SeserahanPlanner
+                seserahanData={seserahanData}
+                onRefresh={refreshAll}
+                onCelebrate={triggerBurst}
+              />
+            </Suspense>
+          )}
+        </div>
       )}
 
-      {activeTab === 'seserahan' && (
-        <Suspense fallback={TAB_FALLBACK}>
-          <SeserahanPlanner
-            seserahanData={seserahanData}
-            onRefresh={refreshAll}
-            onCelebrate={triggerBurst}
-          />
-        </Suspense>
-      )}
+      {activeTab === 'prep' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-4 bg-white/[0.04] p-1 rounded-xl border border-white/[0.06] gap-1">
+            {[
+              { id: 'checklist', label: tr('Tasks', 'Tugas') },
+              { id: 'vendors', label: tr('Vendors', 'Vendor') },
+              { id: 'rundown', label: tr('Rundown', 'Rundown') },
+              { id: 'moodboard', label: tr('Mood', 'Mood') }
+            ].map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setPrepSub(sub.id)}
+                className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold transition-all truncate ${
+                  prepSub === sub.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
 
-      {activeTab === 'checklist' && (
-        <ChecklistTab
-          tasks={tasksData?.tasks || []}
-          users={overview?.users || []}
-          onRefresh={refreshAll}
-          onCelebrate={triggerBurst}
-        />
-      )}
+          {prepSub === 'checklist' && (
+            <ChecklistTab
+              tasks={tasksData?.tasks || []}
+              users={overview?.users || []}
+              onRefresh={refreshAll}
+              onCelebrate={triggerBurst}
+            />
+          )}
 
-      {activeTab === 'vendors' && (
-        <VendorsTab
-          vendors={vendorsData?.vendors || []}
-          targetBudget={overview?.savings?.target || 0}
-          onRefresh={refreshAll}
-          onCelebrate={triggerBurst}
-        />
-      )}
+          {prepSub === 'vendors' && (
+            <VendorsTab
+              vendors={vendorsData?.vendors || []}
+              targetBudget={overview?.savings?.target || 0}
+              onRefresh={refreshAll}
+              onCelebrate={triggerBurst}
+            />
+          )}
 
-      {activeTab === 'calendar' && (
-        <Suspense fallback={TAB_FALLBACK}>
-          <WeddingCalendarTab
-            overview={overview}
-            tasks={tasksData?.tasks || []}
-            vendors={vendorsData?.vendors || []}
-            notes={notesData?.notes || []}
-          />
-        </Suspense>
-      )}
+          {prepSub === 'rundown' && (
+            <Suspense fallback={TAB_FALLBACK}>
+              <WeddingRundownTab
+                items={rundownData?.items || []}
+                weddingTitle={overview?.settings?.title || tr('Our Wedding', 'Pernikahan Kami')}
+                onRefresh={refreshAll}
+              />
+            </Suspense>
+          )}
 
-      {activeTab === 'rundown' && (
-        <Suspense fallback={TAB_FALLBACK}>
-          <WeddingRundownTab
-            items={rundownData?.items || []}
-            weddingTitle={overview?.settings?.title || tr('Our Wedding', 'Pernikahan Kami')}
-            onRefresh={refreshAll}
-          />
-        </Suspense>
-      )}
-
-      {activeTab === 'moodboard' && (
-        <Suspense fallback={TAB_FALLBACK}>
-          <WeddingMoodboardTab
-            items={moodboardData?.items || []}
-            onRefresh={refreshAll}
-          />
-        </Suspense>
+          {prepSub === 'moodboard' && (
+            <Suspense fallback={TAB_FALLBACK}>
+              <WeddingMoodboardTab
+                items={moodboardData?.items || []}
+                onRefresh={refreshAll}
+              />
+            </Suspense>
+          )}
+        </div>
       )}
 
       {activeTab === 'guests' && (
@@ -322,16 +375,49 @@ export default function WeddingPage() {
         />
       )}
 
-      {activeTab === 'notes' && (
-        <Suspense fallback={TAB_FALLBACK}>
-          <WeddingNotesHub
-            notes={notesData?.notes || []}
-            vendors={vendorsData?.vendors || []}
-            users={overview?.users || []}
-            onRefresh={refreshAll}
-            onCelebrate={triggerBurst}
-          />
-        </Suspense>
+      {activeTab === 'calendar' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 bg-white/[0.04] p-1 rounded-xl border border-white/[0.06] gap-1">
+            {[
+              { id: 'calendar', label: tr('Calendar & Journal', 'Kalender & Buku Kita') },
+              { id: 'notes', label: tr('Meetings & Notes', 'Rapat & Catatan') }
+            ].map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setCalSub(sub.id)}
+                className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-all truncate ${
+                  calSub === sub.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+
+          {calSub === 'calendar' ? (
+            <Suspense fallback={TAB_FALLBACK}>
+              <WeddingCalendarTab
+                overview={overview}
+                tasks={tasksData?.tasks || []}
+                vendors={vendorsData?.vendors || []}
+                notes={notesData?.notes || []}
+                coupleEvents={coupleEventsData?.events || []}
+                onRefresh={refreshAll}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={TAB_FALLBACK}>
+              <WeddingNotesHub
+                notes={notesData?.notes || []}
+                vendors={vendorsData?.vendors || []}
+                users={overview?.users || []}
+                onRefresh={refreshAll}
+                onCelebrate={triggerBurst}
+              />
+            </Suspense>
+          )}
+        </div>
       )}
 
       {showSettings && (

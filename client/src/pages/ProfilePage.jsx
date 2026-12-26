@@ -657,7 +657,7 @@ export default function ProfilePage() {
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2">
             {!isSubscribed ? (
               <button
                 type="button"
@@ -667,7 +667,7 @@ export default function ProfilePage() {
                   if (ok) setPushStatusMsg(tr('Push notifications enabled successfully!', 'Notifikasi push berhasil diaktifkan!'));
                 }}
                 disabled={pushLoading || !isSupported}
-                className="px-4 py-2 rounded-xl bg-white text-black font-semibold text-xs hover:bg-gray-200 transition-colors disabled:opacity-50"
+                className="flex-1 min-w-[140px] px-4 py-2 rounded-xl bg-white text-black font-semibold text-xs hover:bg-gray-200 transition-colors disabled:opacity-50"
               >
                 {pushLoading ? t('common.loading') : t('profile.enablePush')}
               </button>
@@ -719,9 +719,9 @@ export default function ProfilePage() {
             <button
               type="button"
               onClick={() => setShowIosModal(true)}
-              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium transition-colors ml-auto flex items-center gap-1.5 border border-white/5"
+              className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium transition-colors flex items-center gap-1.5 border border-white/5 shrink-0"
             >
-              <span>📱 {t('profile.installIos')}</span>
+              <span>📱 {tr('iOS Guide', 'iPhone / iPad')}</span>
             </button>
           </div>
 
@@ -963,6 +963,7 @@ function PartnerLink({ currentUsername }) {
 function PushPreferencesPanel() {
   const { tr } = useLanguage();
   const [prefs, setPrefs] = useState(null);
+  const [open, setOpen] = useState(false);
   const [savingKey, setSavingKey] = useState('');
 
   useEffect(() => {
@@ -984,6 +985,8 @@ function PushPreferencesPanel() {
     { key: 'reminders', label: tr('Payment Reminders', 'Pengingat Bayar') }
   ];
 
+  const activeCount = items.filter((i) => Boolean(prefs[i.key])).length;
+
   const toggle = async (key) => {
     const nextVal = !prefs[key];
     setPrefs((p) => ({ ...p, [key]: nextVal }));
@@ -999,37 +1002,50 @@ function PushPreferencesPanel() {
   };
 
   return (
-    <div className="pt-3 border-t border-white/5 space-y-2">
-      <p className="text-[11px] font-semibold text-gray-300">
-        {tr('Notification Categories', 'Kategori Notifikasi')}
-      </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {items.map(({ key, label }) => {
-          const enabled = Boolean(prefs[key]);
-          return (
-            <button
-              key={key}
-              type="button"
-              disabled={savingKey === key}
-              onClick={() => toggle(key)}
-              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-xs transition-colors"
-            >
-              <span className="text-gray-200 truncate">{label}</span>
-              <span
-                className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${
-                  enabled ? 'bg-pink-500' : 'bg-zinc-700'
-                }`}
+    <div className="pt-2 border-t border-white/5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between gap-2 py-1.5 text-left text-xs font-semibold text-gray-300 hover:text-white transition-colors"
+      >
+        <span>
+          {tr('Notification Categories', 'Atur Kategori')}
+          <span className="ml-1.5 text-[11px] font-normal text-gray-500">
+            ({activeCount}/{items.length} {tr('on', 'aktif')})
+          </span>
+        </span>
+        <span className={`text-gray-400 text-[10px] transition-transform ${open ? 'rotate-180' : ''}`}>▼</span>
+      </button>
+
+      {open && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2">
+          {items.map(({ key, label }) => {
+            const enabled = Boolean(prefs[key]);
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={savingKey === key}
+                onClick={() => toggle(key)}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-xs transition-colors"
               >
+                <span className="text-gray-200 truncate">{label}</span>
                 <span
-                  className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                    enabled ? 'left-[18px]' : 'left-0.5'
+                  className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${
+                    enabled ? 'bg-pink-500' : 'bg-zinc-700'
                   }`}
-                />
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                >
+                  <span
+                    className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                      enabled ? 'left-[18px]' : 'left-0.5'
+                    }`}
+                  />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

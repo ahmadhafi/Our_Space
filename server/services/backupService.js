@@ -70,6 +70,7 @@ async function exportFullDatabaseSnapshot(db) {
     wedding_notes: await safeQuery('SELECT * FROM wedding_notes ORDER BY id ASC'),
     wedding_moodboard: await safeQuery('SELECT * FROM wedding_moodboard ORDER BY id ASC'),
     wedding_rundown: await safeQuery('SELECT * FROM wedding_rundown ORDER BY id ASC'),
+    couple_events: await safeQuery('SELECT * FROM couple_events ORDER BY id ASC'),
     posts: await safeQuery('SELECT * FROM posts ORDER BY id ASC'),
     post_media: await safeQuery('SELECT * FROM post_media ORDER BY id ASC'),
     comments: await safeQuery('SELECT * FROM comments ORDER BY id ASC'),

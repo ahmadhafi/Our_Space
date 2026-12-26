@@ -410,6 +410,19 @@ async function initializeSchema(sql) {
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
       );
+
+      CREATE TABLE IF NOT EXISTS couple_events (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        event_date TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'moment' CHECK(category IN ('moment', 'reminder', 'reflection', 'appreciation', 'promise')),
+        content TEXT NOT NULL DEFAULT '',
+        is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+        created_by INTEGER DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+      );
     `);
 
     // 2. Safe Index Creation
@@ -449,7 +462,9 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_wedding_rundown_phase ON wedding_rundown(event_phase, start_time)',
       'CREATE INDEX IF NOT EXISTS idx_trash_expires ON trash_items(expires_at)',
       'CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read, created_at DESC)',
-      'CREATE INDEX IF NOT EXISTS idx_wedding_tables_sort ON wedding_tables(sort_order, id)'
+      'CREATE INDEX IF NOT EXISTS idx_wedding_tables_sort ON wedding_tables(sort_order, id)',
+      'CREATE INDEX IF NOT EXISTS idx_couple_events_date ON couple_events(event_date DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_couple_events_cat_pin ON couple_events(category, is_pinned)'
     ];
 
     for (const idxQuery of indexes) {

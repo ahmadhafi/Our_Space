@@ -2610,11 +2610,12 @@ function toIcsDate(iso) {
 router.get('/calendar.ics', async (req, res) => {
   try {
     const db = getDb();
-    const [settingsRes, tasksRes, vendorsRes, notesRes] = await Promise.all([
+    const [settingsRes, tasksRes, vendorsRes, notesRes, coupleRes] = await Promise.all([
       db.query('SELECT title, engagement_date, wedding_date, rsvp_venue FROM wedding_settings ORDER BY id ASC LIMIT 1'),
       db.query('SELECT id, title, due_date, category, is_completed FROM wedding_tasks WHERE due_date IS NOT NULL'),
       db.query("SELECT id, name, category, due_date, total_price, paid_amount FROM wedding_vendors WHERE due_date IS NOT NULL AND status != 'cancelled'"),
-      db.query('SELECT id, topic, meeting_date, location FROM wedding_notes WHERE meeting_date IS NOT NULL')
+      db.query('SELECT id, topic, meeting_date, location FROM wedding_notes WHERE meeting_date IS NOT NULL'),
+      db.query('SELECT id, title, event_date, category, content FROM couple_events')
     ]);
 
     const settings = settingsRes.rows[0] || {};
@@ -2666,6 +2667,9 @@ router.get('/calendar.ics', async (req, res) => {
     }
     for (const n of notesRes.rows) {
       addEvent(`meeting-${n.id}`, n.meeting_date, `Meeting: ${n.topic}`, 'Recorded in Ours Wedding Notes Hub', n.location || '');
+    }
+    for (const c of coupleRes.rows) {
+      addEvent(`couple-${c.id}`, c.event_date, `${c.title}`, c.content || `Ours Journal (${c.category})`);
     }
 
     lines.push('END:VCALENDAR');
@@ -2893,6 +2897,189 @@ router.delete('/tables/:id', [param('id').isInt().toInt()], async (req, res) => 
     res.json({ message: 'Table deleted' });
   } catch (err) {
     console.error('Delete wedding table error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Shared Couple Calendar Journal & Calm Reminders ──
+
+const VALID_COUPLE_EVENT_CATS = ['moment', 'reminder', 'reflection', 'appreciation', 'promise'];
+
+const DEFAULT_CALM_REMINDERS = [
+  {
+    title: 'Kita satu tim, bukan saling melawan',
+    category: 'reminder',
+    content: 'Yang kita lawan adalah masalahnya, bukan pasangan sendiri.',
+    is_pinned: true
+  },
+  {
+    title: 'Jeda 20–30 menit saat emosi sedang naik',
+    category: 'reminder',
+    content: 'Tidak apa-apa minta waktu sebentar untuk tenang, lalu lanjut bicara baik-baik.',
+    is_pinned: true
+  },
+  {
+    title: 'Hindari bahas masalah berat lewat chat panjang',
+    category: 'reminder',
+    content: 'Nada chat mudah disalahpahami — telepon atau bicara langsung jauh lebih menenangkan.',
+    is_pinned: true
+  },
+  {
+    title: 'Mulai dengan "Aku merasa..." bukan menyalahkan',
+    category: 'reminder',
+    content: 'Ceritakan perasaan dan kebutuhan kita tanpa menghakimi niat pasangan.',
+    is_pinned: true
+  }
+];
+
+router.get('/couple-events', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(`
+      SELECT ce.*, COALESCE(u.display_name, u.username, '') AS author_name
+      FROM couple_events ce
+      LEFT JOIN users u ON ce.created_by = u.id
+      ORDER BY ce.is_pinned DESC, ce.event_date DESC, ce.id DESC
+    `);
+    res.json({ events: rows });
+  } catch (err) {
+    console.error('Get couple events error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/couple-events/seed-defaults', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: existing } = await db.query(
+      "SELECT COUNT(*)::int AS count FROM couple_events WHERE category = 'reminder'"
+    );
+    if (existing[0].count > 0) {
+      return res.status(400).json({ error: 'Calm reminders already exist.' });
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    for (const item of DEFAULT_CALM_REMINDERS) {
+      await db.query(
+        `INSERT INTO couple_events (title, event_date, category, content, is_pinned, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [item.title, today, item.category, item.content, item.is_pinned, req.user.id]
+      );
+    }
+    const { rows } = await db.query(
+      "SELECT * FROM couple_events WHERE category = 'reminder' ORDER BY id ASC"
+    );
+    res.status(201).json({ events: rows, count: rows.length });
+  } catch (err) {
+    console.error('Seed couple reminders error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post(
+  '/couple-events',
+  [
+    body('title').trim().isLength({ min: 1, max: 140 }).withMessage('Title is required'),
+    body('event_date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD'),
+    body('category').optional().isIn(VALID_COUPLE_EVENT_CATS),
+    body('content').optional().trim().isLength({ max: 1000 }),
+    body('is_pinned').optional().isBoolean()
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const category = VALID_COUPLE_EVENT_CATS.includes(req.body.category) ? req.body.category : 'moment';
+      const { rows } = await db.query(
+        `INSERT INTO couple_events (title, event_date, category, content, is_pinned, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [
+          req.body.title.trim(),
+          req.body.event_date,
+          category,
+          (req.body.content || '').trim(),
+          Boolean(req.body.is_pinned),
+          req.user.id
+        ]
+      );
+      res.status(201).json({ event: rows[0] });
+    } catch (err) {
+      console.error('Create couple event error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.put(
+  '/couple-events/:id',
+  [
+    param('id').isInt().toInt(),
+    body('title').optional().trim().isLength({ min: 1, max: 140 }),
+    body('event_date').optional().matches(/^\d{4}-\d{2}-\d{2}$/),
+    body('category').optional().isIn(VALID_COUPLE_EVENT_CATS),
+    body('content').optional().trim().isLength({ max: 1000 }),
+    body('is_pinned').optional().isBoolean()
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    try {
+      const db = getDb();
+      const { rows: curRows } = await db.query('SELECT * FROM couple_events WHERE id = $1', [req.params.id]);
+      if (!curRows.length) return res.status(404).json({ error: 'Entry not found' });
+      const cur = curRows[0];
+      const { rows } = await db.query(
+        `UPDATE couple_events
+         SET title = $1, event_date = $2, category = $3, content = $4, is_pinned = $5, updated_at = NOW()
+         WHERE id = $6 RETURNING *`,
+        [
+          req.body.title !== undefined ? req.body.title.trim() : cur.title,
+          req.body.event_date ?? cur.event_date,
+          req.body.category ?? cur.category,
+          req.body.content !== undefined ? req.body.content.trim() : cur.content,
+          req.body.is_pinned !== undefined ? Boolean(req.body.is_pinned) : Boolean(cur.is_pinned),
+          req.params.id
+        ]
+      );
+      res.json({ event: rows[0] });
+    } catch (err) {
+      console.error('Update couple event error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
+
+router.patch('/couple-events/:id/pin', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(
+      'UPDATE couple_events SET is_pinned = NOT is_pinned, updated_at = NOW() WHERE id = $1 RETURNING *',
+      [req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Entry not found' });
+    res.json({ event: rows[0] });
+  } catch (err) {
+    console.error('Pin couple event error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.delete('/couple-events/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM couple_events WHERE id = $1 RETURNING *', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Entry not found' });
+    const row = rows[0];
+    await moveToTrash(db, {
+      entityType: 'couple_event',
+      entityId: row.id,
+      label: `${row.title} (${row.event_date})`,
+      payload: row,
+      deletedBy: req.user.id
+    });
+    res.json({ message: 'Entry moved to Trash (recoverable for 7 days)' });
+  } catch (err) {
+    console.error('Delete couple event error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

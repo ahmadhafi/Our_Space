@@ -1536,7 +1536,39 @@ test('Our Space Full Application Test Suite', async (t) => {
     const tblDel = await request('DELETE', `/api/wedding/tables/${tblId}`);
     assert.equal(tblDel.status, 200);
 
+    // --- G. Shared Couple Calendar Journal & Calm Reminders ---
+    await getDb().query('DELETE FROM couple_events');
+    const seedCalmRes = await request('POST', '/api/wedding/couple-events/seed-defaults', { body: {} });
+    assert.equal(seedCalmRes.status, 201);
+    assert.ok(seedCalmRes.data.count >= 4, 'Should seed calm reminders');
+
+    const ceAddRes = await request('POST', '/api/wedding/couple-events', {
+      body: {
+        title: 'First Anniversary Dinner',
+        event_date: '2027-02-14',
+        category: 'appreciation',
+        content: 'Grateful for every moment together',
+        is_pinned: false
+      }
+    });
+    assert.equal(ceAddRes.status, 201);
+    const ceId = ceAddRes.data.event.id;
+
+    const cePinRes = await request('PATCH', `/api/wedding/couple-events/${ceId}/pin`, { body: {} });
+    assert.equal(cePinRes.status, 200);
+    assert.equal(cePinRes.data.event.is_pinned, true);
+
+    const icsRes2 = await fetch(`${baseUrl}/api/wedding/calendar.ics`, { headers: { Cookie: cookieHeader } });
+    const icsText2 = await icsRes2.text();
+    assert.ok(icsText2.includes('First Anniversary Dinner'), 'ICS export should include couple_events');
+
+    const ceDelRes = await request('DELETE', `/api/wedding/couple-events/${ceId}`);
+    assert.equal(ceDelRes.status, 200);
+    const ceTrash = await request('GET', '/api/reports/trash');
+    assert.ok(ceTrash.data.items.some((i) => i.entity_type === 'couple_event' && i.label.includes('First Anniversary Dinner')));
+
     // Cleanup test records
+    await getDb().query('DELETE FROM couple_events');
     await getDb().query('DELETE FROM wedding_transactions WHERE id = $1', [giftSync1.data.transaction.id]);
     await getDb().query("DELETE FROM wedding_guests WHERE name IN ('Budi RSVP Test', 'Sari VIP Guest')");
     await getDb().query('DELETE FROM trash_items');
