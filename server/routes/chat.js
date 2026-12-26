@@ -159,6 +159,176 @@ router.get('/:userId', requireAuth, async (req, res, next) => {
   }
 });
 
+// Get partner contact profile + all stored chat media, documents, links, voice notes, pinned, calls & events
+router.get('/:userId/profile-media', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const myId = req.user.id;
+    const otherId = parseInt(req.params.userId, 10);
+    if (!Number.isInteger(otherId) || otherId <= 0) {
+      return res.status(400).json({ error: 'Invalid user id' });
+    }
+
+    const { rows: partnerRows } = await db.query(
+      `SELECT id, username, display_name, avatar, bio, link, join_date, last_seen,
+              (typing_to = $1 AND typing_at > NOW() - INTERVAL '6 seconds') AS is_typing
+       FROM users WHERE id = $2`,
+      [myId, otherId]
+    );
+    if (!partnerRows.length) {
+      return res.status(404).json({ error: 'Partner not found' });
+    }
+
+    const { rows: allRows } = await db.query(
+      `SELECT id, sender_id, receiver_id, text, media_type, file_path,
+              is_pinned, msg_kind, meta_json, created_at
+       FROM messages
+       WHERE ((sender_id = $1 AND receiver_id = $2)
+           OR (sender_id = $2 AND receiver_id = $1))
+         AND is_deleted = FALSE
+       ORDER BY created_at DESC`,
+      [myId, otherId]
+    );
+
+    const media = [];
+    const voice = [];
+    const docs = [];
+    const links = [];
+    const pinned = [];
+    const calls = [];
+    const events = [];
+    const seenLinkKeys = new Set();
+    const urlRegex = /https?:\/\/[^\s<>"')]+/gi;
+
+    for (const row of allRows) {
+      const meta = parseJsonSafe(row.meta_json, {});
+      const kind = row.msg_kind || 'text';
+
+      if (row.file_path && (row.media_type === 'image' || row.media_type === 'video')) {
+        if (media.length < 180) {
+          media.push({
+            id: row.id,
+            media_type: row.media_type,
+            file_path: row.file_path,
+            text: row.text || '',
+            sender_id: row.sender_id,
+            created_at: row.created_at
+          });
+        }
+      } else if (row.file_path && row.media_type === 'audio') {
+        if (voice.length < 100) {
+          voice.push({
+            id: row.id,
+            file_path: row.file_path,
+            sender_id: row.sender_id,
+            created_at: row.created_at
+          });
+        }
+      } else if (row.file_path && (row.media_type === 'document' || kind === 'document')) {
+        if (docs.length < 100) {
+          docs.push({
+            id: row.id,
+            file_path: row.file_path,
+            name: meta.name || row.text || 'Document',
+            mime: meta.mime || '',
+            size: Number(meta.size || 0),
+            sender_id: row.sender_id,
+            created_at: row.created_at
+          });
+        }
+      }
+
+      if (row.is_pinned) {
+        pinned.push({
+          id: row.id,
+          text: row.text || '',
+          media_type: row.media_type,
+          msg_kind: kind,
+          sender_id: row.sender_id,
+          created_at: row.created_at
+        });
+      }
+
+      if (kind === 'call' && calls.length < 60) {
+        calls.push({
+          id: row.id,
+          meta_json: meta,
+          sender_id: row.sender_id,
+          created_at: row.created_at
+        });
+      }
+
+      if (kind === 'event' && events.length < 60) {
+        events.push({
+          id: row.id,
+          meta_json: meta,
+          sender_id: row.sender_id,
+          created_at: row.created_at
+        });
+      }
+
+      if (kind === 'location' && meta.mapsUrl && /^https?:\/\//i.test(meta.mapsUrl)) {
+        const key = `${row.id}:${meta.mapsUrl}`;
+        if (!seenLinkKeys.has(key) && links.length < 120) {
+          seenLinkKeys.add(key);
+          links.push({
+            id: row.id,
+            url: meta.mapsUrl,
+            label: meta.label || 'Google Maps',
+            kind: 'location',
+            sender_id: row.sender_id,
+            created_at: row.created_at
+          });
+        }
+      }
+
+      if (row.text && typeof row.text === 'string' && kind !== 'call') {
+        const matches = row.text.match(urlRegex);
+        if (matches) {
+          for (const rawUrl of matches) {
+            const cleanUrl = rawUrl.replace(/[.,;!?]+$/, '');
+            const key = `${row.id}:${cleanUrl}`;
+            if (!seenLinkKeys.has(key) && links.length < 120) {
+              seenLinkKeys.add(key);
+              links.push({
+                id: row.id,
+                url: cleanUrl,
+                label: row.text.slice(0, 120),
+                kind: 'link',
+                sender_id: row.sender_id,
+                created_at: row.created_at
+              });
+            }
+          }
+        }
+      }
+    }
+
+    res.json({
+      partner: partnerRows[0],
+      stats: {
+        totalMessages: allRows.length,
+        mediaCount: media.length,
+        audioCount: voice.length,
+        docsCount: docs.length,
+        linksCount: links.length,
+        pinnedCount: pinned.length,
+        callsCount: calls.length,
+        eventsCount: events.length
+      },
+      media,
+      voice,
+      docs,
+      links,
+      pinned,
+      calls,
+      events
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Send typing heartbeat
 router.post('/:userId/typing', requireAuth, async (req, res, next) => {
   try {

@@ -32,6 +32,7 @@ import {
   RichMessageBubble,
   ChatActionModal
 } from '../components/ChatExtras';
+import ChatPartnerProfileModal from '../components/ChatPartnerProfileModal';
 import useSWR, { useSWRConfig } from 'swr';
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥'];
@@ -80,6 +81,7 @@ export default function ChatRoom() {
   const [attachOpen, setAttachOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [actionModal, setActionModal] = useState(null);
+  const [partnerProfileOpen, setPartnerProfileOpen] = useState(false);
 
   const scrollContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -469,7 +471,7 @@ export default function ChatRoom() {
       <div className="flex flex-col h-full w-full max-w-3xl bg-[#09090B] md:border-x md:border-white/10 shadow-2xl relative">
         {/* Header */}
         <div className="bg-[#131316]/95 backdrop-blur-md border-b border-white/10 px-3 sm:px-4 pb-3 pt-safe flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => navigate(-1)}
@@ -480,7 +482,12 @@ export default function ChatRoom() {
             </button>
 
             {partnerInfo && (
-              <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setPartnerProfileOpen(true)}
+                className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-xl px-1.5 py-1 -my-1 hover:bg-white/[0.06] active:scale-[0.98] transition-all"
+                aria-label={tr('Open partner profile & shared media', 'Buka profil pasangan & media bersama')}
+              >
                 <div className="relative shrink-0">
                   <div className="w-10 h-10 rounded-full overflow-hidden bg-zinc-800 border border-white/10">
                     {partnerInfo.avatar ? (
@@ -512,7 +519,7 @@ export default function ChatRoom() {
                     {formatPresence(partnerInfo, tr, locale)}
                   </p>
                 </div>
-              </div>
+              </button>
             )}
           </div>
 
@@ -1113,6 +1120,18 @@ export default function ChatRoom() {
           onSendRich={handleSendRich}
           onSaveToCalendar={handleSaveToCalendar}
           sending={sending}
+        />
+
+        {/* WhatsApp-style Partner Contact Info & Shared Media Sheet */}
+        <ChatPartnerProfileModal
+          open={partnerProfileOpen}
+          partnerId={parseInt(id, 10)}
+          initialPartner={partnerInfo}
+          currentUserId={currentUser?.id}
+          onClose={() => setPartnerProfileOpen(false)}
+          onStartCall={(callType) => handleStartCall(callType)}
+          onOpenSearch={() => setSearchOpen(true)}
+          onJumpToMessage={(msgId) => scrollToMessage(msgId)}
         />
 
         {/* Media Preview + Caption Modal */}

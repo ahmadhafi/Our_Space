@@ -1640,6 +1640,15 @@ test('Our Space Full Application Test Suite', async (t) => {
     assert.equal(saveCalRes.status, 201);
     assert.equal(saveCalRes.data.event.title, 'Titik Ketemu');
 
+    // WhatsApp-style Partner Profile & Stored Chat Media/Links/Calls/Events
+    const profMediaRes = await request('GET', `/api/chat/${partnerId}/profile-media`);
+    assert.equal(profMediaRes.status, 200, `profile-media failed: ${JSON.stringify(profMediaRes.data)}`);
+    assert.equal(profMediaRes.data.partner.id, partnerId);
+    assert.ok(profMediaRes.data.stats.totalMessages >= 4);
+    assert.ok(profMediaRes.data.links.some((l) => l.kind === 'location'));
+    assert.ok(profMediaRes.data.events.length >= 1);
+    assert.ok(profMediaRes.data.calls.length >= 1);
+
     // --- I. Native In-App WebRTC Call Signaling (/api/calls/*) ---
     const iceRes = await request('GET', '/api/calls/ice-config');
     assert.equal(iceRes.status, 200);
