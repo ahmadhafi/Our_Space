@@ -79,7 +79,9 @@ export function CallProvider({ children }) {
 
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
+  const localVideoStreamRef = useRef(null); // video-only MediaStream for smooth local PiP preview
   const remoteStreamRef = useRef(null);
+  const remoteVideoStreamRef = useRef(null); // video-only MediaStream for reliable remote video repaint
   const remoteAudioStreamRef = useRef(null); // audio-only MediaStream for rock-solid mobile <audio> output
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
@@ -123,6 +125,15 @@ export function CallProvider({ children }) {
         }
       });
     }
+  }, []);
+
+  // Helper: safely bind & play a video element with a video-only MediaStream
+  const bindVideoEl = useCallback((el, stream) => {
+    if (!el || !stream) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    el.play?.().catch(() => {});
   }, []);
 
   // Unlock AudioContext + always-mounted <audio> element synchronously inside user tap gesture
@@ -170,22 +181,30 @@ export function CallProvider({ children }) {
     };
   }, []);
 
-  // Bind streams to DOM elements WITHOUT unnecessarily reassigning the same srcObject
+  // Bind video-only & audio-only streams WITHOUT unnecessarily reassigning the same srcObject
   // (reassigning srcObject interrupts playback on iOS Safari & Android Chrome!)
   useEffect(() => {
-    if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) {
-      localVideoRef.current.srcObject = localStreamRef.current;
-      localVideoRef.current.play?.().catch(() => {});
-    }
-    if (remoteVideoRef.current && remoteStreamRef.current && remoteVideoRef.current.srcObject !== remoteStreamRef.current) {
-      remoteVideoRef.current.srcObject = remoteStreamRef.current;
-      remoteVideoRef.current.play?.().catch(() => {});
-    }
+    bindVideoEl(localVideoRef.current, localVideoStreamRef.current);
+    bindVideoEl(remoteVideoRef.current, remoteVideoStreamRef.current);
     if (remoteAudioRef.current && remoteAudioStreamRef.current && remoteAudioRef.current.srcObject !== remoteAudioStreamRef.current) {
       remoteAudioRef.current.srcObject = remoteAudioStreamRef.current;
       tryPlayRemoteAudio();
     }
-  }, [activeCall, minimized, connState, facing, tryPlayRemoteAudio]);
+  }, [activeCall, minimized, connState, facing, bindVideoEl, tryPlayRemoteAudio]);
+
+  // Resume paused video/audio immediately when returning to the app/tab during a call
+  useEffect(() => {
+    if (!activeCall) return undefined;
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        localVideoRef.current?.play?.().catch(() => {});
+        remoteVideoRef.current?.play?.().catch(() => {});
+        tryPlayRemoteAudio();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [activeCall, tryPlayRemoteAudio]);
 
   const isCallOpen = Boolean(activeCall);
 
@@ -290,7 +309,23 @@ export function CallProvider({ children }) {
       localStreamRef.current = null;
     }
     remoteStreamRef.current = null;
+    localVideoStreamRef.current = null;
+    remoteVideoStreamRef.current = null;
     remoteAudioStreamRef.current = null;
+    if (localVideoRef.current) {
+      try {
+        localVideoRef.current.srcObject = null;
+      } catch {
+        // ignore
+      }
+    }
+    if (remoteVideoRef.current) {
+      try {
+        remoteVideoRef.current.srcObject = null;
+      } catch {
+        // ignore
+      }
+    }
     if (remoteAudioRef.current) {
       try {
         remoteAudioRef.current.pause?.();
@@ -364,35 +399,76 @@ export function CallProvider({ children }) {
     }
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: callType === 'video' ? { facingMode, width: { ideal: 640 }, height: { ideal: 480 } } : false
+      video: callType === 'video'
+        ? {
+            facingMode,
+            width: { ideal: 480, max: 720 },
+            height: { ideal: 640, max: 720 },
+            frameRate: { ideal: 24, max: 30 }
+          }
+        : false
     });
-    // Ensure microphone track is explicitly enabled
+    // Ensure microphone & video tracks are explicitly enabled
     stream.getAudioTracks().forEach((t) => {
+      t.enabled = true;
+    });
+    stream.getVideoTracks().forEach((t) => {
       t.enabled = true;
     });
     return stream;
   };
 
-  // Shared helper: route incoming video to muted <video> and incoming audio ONLY to <audio>
+  // Cap mobile video bitrate & prefer smooth framerate so video doesn't freeze on 4G/5G/weak Wi-Fi
+  const tuneVideoSender = useCallback(async (pc) => {
+    if (!pc || typeof pc.getSenders !== 'function') return;
+    try {
+      const videoSender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (!videoSender || typeof videoSender.getParameters !== 'function') return;
+      const params = videoSender.getParameters();
+      if (!params.encodings || params.encodings.length === 0) {
+        params.encodings = [{}];
+      }
+      params.encodings[0].maxBitrate = 550000; // ~550 kbps — crisp on mobile without choking
+      params.encodings[0].maxFramerate = 24;
+      params.degradationPreference = 'maintain-framerate';
+      await videoSender.setParameters(params).catch(() => {});
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  // Shared helper: route incoming video to muted <video> (video-only stream!) and audio ONLY to <audio>
   const attachRemoteTrack = useCallback((event, remoteStream, remoteAudioStream) => {
     const incomingTracks = event.streams?.[0]?.getTracks() || (event.track ? [event.track] : []);
+    let addedVideo = false;
     for (const t of incomingTracks) {
       if (!remoteStream.getTracks().some((x) => x.id === t.id)) {
         remoteStream.addTrack(t);
+        if (t.kind === 'video') addedVideo = true;
       }
       if (t.kind === 'audio' && !remoteAudioStream.getTracks().some((x) => x.id === t.id)) {
         remoteAudioStream.addTrack(t);
         setHasRemoteAudio(true);
       }
     }
-    if (event.track && event.track.kind === 'audio' && !remoteAudioStream.getTracks().some((x) => x.id === event.track.id)) {
-      remoteAudioStream.addTrack(event.track);
-      setHasRemoteAudio(true);
+    if (event.track) {
+      if (event.track.kind === 'audio' && !remoteAudioStream.getTracks().some((x) => x.id === event.track.id)) {
+        remoteAudioStream.addTrack(event.track);
+        setHasRemoteAudio(true);
+      }
+      if (event.track.kind === 'video') {
+        addedVideo = true;
+      }
     }
 
-    if (remoteVideoRef.current && remoteVideoRef.current.srcObject !== remoteStream) {
-      remoteVideoRef.current.srcObject = remoteStream;
-      remoteVideoRef.current.play?.().catch(() => {});
+    // Build fresh video-only MediaStream when a new video track arrives so mobile browsers repaint immediately
+    if (addedVideo || !remoteVideoStreamRef.current) {
+      const videoTracks = remoteStream.getVideoTracks();
+      if (videoTracks.length > 0) {
+        const freshVideoStream = new MediaStream(videoTracks);
+        remoteVideoStreamRef.current = freshVideoStream;
+        bindVideoEl(remoteVideoRef.current, freshVideoStream);
+      }
     }
     if (remoteAudioRef.current) {
       if (remoteAudioRef.current.srcObject !== remoteAudioStream) {
@@ -400,7 +476,7 @@ export function CallProvider({ children }) {
       }
       tryPlayRemoteAudio();
     }
-  }, [tryPlayRemoteAudio]);
+  }, [bindVideoEl, tryPlayRemoteAudio]);
 
   // Monitor ICE connection & RTP audio bytes so silent NAT/CGNAT failures are clearly diagnosed
   const startStatsMonitor = useCallback((pc) => {
@@ -444,6 +520,7 @@ export function CallProvider({ children }) {
     const markConnected = () => {
       setActiveCall((prev) => (prev ? { ...prev, status: 'connected' } : prev));
       tryPlayRemoteAudio();
+      tuneVideoSender(pc);
     };
     pc.onconnectionstatechange = () => {
       const st = pc.connectionState;
@@ -463,7 +540,7 @@ export function CallProvider({ children }) {
         setAudioWarning('nat');
       }
     };
-  }, [tryPlayRemoteAudio]);
+  }, [tryPlayRemoteAudio, tuneVideoSender]);
 
   const flushRemoteCandidates = async (pc) => {
     const queued = pendingRemoteCandsRef.current;
@@ -509,6 +586,7 @@ export function CallProvider({ children }) {
     localStream.getTracks().forEach((track) => {
       pc.addTrack(track, localStream);
     });
+    tuneVideoSender(pc);
 
     pc.ontrack = (event) => attachRemoteTrack(event, remoteStream, remoteAudioStream);
 
@@ -594,6 +672,9 @@ export function CallProvider({ children }) {
       }
 
       localStreamRef.current = localStream;
+      localVideoStreamRef.current = localStream.getVideoTracks().length
+        ? new MediaStream(localStream.getVideoTracks())
+        : null;
       setFacing('user');
       setMuted(false);
       setCamOff(callType !== 'video');
@@ -624,6 +705,7 @@ export function CallProvider({ children }) {
       remoteStreamRef.current = remoteStream;
       remoteAudioStreamRef.current = remoteAudioStream;
       localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+      tuneVideoSender(pc);
 
       pc.ontrack = (event) => attachRemoteTrack(event, remoteStream, remoteAudioStream);
 
@@ -724,7 +806,7 @@ export function CallProvider({ children }) {
       return null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleanupCall, endCall, toast, tr, unlockMediaOutput, attachRemoteTrack, wireConnectionState, startStatsMonitor]);
+  }, [cleanupCall, endCall, toast, tr, unlockMediaOutput, attachRemoteTrack, wireConnectionState, startStatsMonitor, tuneVideoSender]);
 
   const acceptCall = useCallback(async () => {
     const inc = incomingCall;
@@ -746,6 +828,9 @@ export function CallProvider({ children }) {
       }
 
       localStreamRef.current = localStream;
+      localVideoStreamRef.current = localStream.getVideoTracks().length
+        ? new MediaStream(localStream.getVideoTracks())
+        : null;
       setFacing('user');
       setMuted(false);
       setCamOff(inc.call_type !== 'video');
@@ -867,8 +952,9 @@ export function CallProvider({ children }) {
       try {
         newVideoStream = await tryOpenVideo({
           facingMode: { exact: nextFacing },
-          width: { ideal: 640 },
-          height: { ideal: 480 }
+          width: { ideal: 480, max: 720 },
+          height: { ideal: 640, max: 720 },
+          frameRate: { ideal: 24, max: 30 }
         });
       } catch {
         // 2b. Explicit deviceId switch (pick another videoinput lens)
@@ -879,8 +965,9 @@ export function CallProvider({ children }) {
           if (otherCam) {
             newVideoStream = await tryOpenVideo({
               deviceId: { exact: otherCam.deviceId },
-              width: { ideal: 640 },
-              height: { ideal: 480 }
+              width: { ideal: 480, max: 720 },
+              height: { ideal: 640, max: 720 },
+              frameRate: { ideal: 24, max: 30 }
             });
           }
         } catch {
@@ -892,8 +979,9 @@ export function CallProvider({ children }) {
       if (!newVideoStream) {
         newVideoStream = await tryOpenVideo({
           facingMode: nextFacing,
-          width: { ideal: 640 },
-          height: { ideal: 480 }
+          width: { ideal: 480, max: 720 },
+          height: { ideal: 640, max: 720 },
+          frameRate: { ideal: 24, max: 30 }
         });
       }
 
@@ -912,17 +1000,17 @@ export function CallProvider({ children }) {
       if (videoSender) {
         await videoSender.replaceTrack(newTrack);
       }
+      tuneVideoSender(pc);
 
-      // 4. Create a fresh MediaStream so iOS Safari & Android Chrome immediately repaint the PiP preview
+      // 4. Keep combined stream for WebRTC bookkeeping AND dedicated video-only stream for smooth PiP repaint
       const combined = new MediaStream([
         ...oldStream.getAudioTracks(),
         newTrack
       ]);
+      const previewOnly = new MediaStream([newTrack]);
       localStreamRef.current = combined;
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = combined;
-        localVideoRef.current.play?.().catch(() => {});
-      }
+      localVideoStreamRef.current = previewOnly;
+      bindVideoEl(localVideoRef.current, previewOnly);
 
       setCamOff(false);
       setFacing(nextFacing);
@@ -931,19 +1019,20 @@ export function CallProvider({ children }) {
       try {
         const recover = await tryOpenVideo({
           facingMode: prevFacing,
-          width: { ideal: 640 },
-          height: { ideal: 480 }
+          width: { ideal: 480, max: 720 },
+          height: { ideal: 640, max: 720 },
+          frameRate: { ideal: 24, max: 30 }
         });
         const recTrack = recover.getVideoTracks()[0];
         if (recTrack && pcRef.current) {
           const videoSender = pcRef.current.getSenders().find((s) => s.track && s.track.kind === 'video');
           if (videoSender) await videoSender.replaceTrack(recTrack);
+          tuneVideoSender(pcRef.current);
           const recoveredStream = new MediaStream([...oldStream.getAudioTracks(), recTrack]);
+          const recoveredPreview = new MediaStream([recTrack]);
           localStreamRef.current = recoveredStream;
-          if (localVideoRef.current) {
-            localVideoRef.current.srcObject = recoveredStream;
-            localVideoRef.current.play?.().catch(() => {});
-          }
+          localVideoStreamRef.current = recoveredPreview;
+          bindVideoEl(localVideoRef.current, recoveredPreview);
         }
       } catch {
         // non-fatal
@@ -1099,12 +1188,20 @@ export function CallProvider({ children }) {
                 autoPlay
                 playsInline
                 muted
+                onClick={() => {
+                  remoteVideoRef.current?.play?.().catch(() => {});
+                  localVideoRef.current?.play?.().catch(() => {});
+                  tryPlayRemoteAudio();
+                }}
                 className="absolute inset-0 w-full h-full object-cover bg-[#09090b]"
               />
               {/* Dark vignette for readable controls */}
               <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/75 pointer-events-none" />
               {/* Local PiP Camera Preview */}
-              <div className="absolute top-20 right-4 z-10 w-24 h-36 sm:w-28 sm:h-40 rounded-2xl overflow-hidden border border-white/25 bg-zinc-900 shadow-2xl">
+              <div
+                onClick={() => localVideoRef.current?.play?.().catch(() => {})}
+                className="absolute top-20 right-4 z-10 w-24 h-36 sm:w-28 sm:h-40 rounded-2xl overflow-hidden border border-white/25 bg-zinc-900 shadow-2xl"
+              >
                 <video
                   ref={localVideoRef}
                   autoPlay
