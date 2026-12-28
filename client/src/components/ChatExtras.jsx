@@ -116,7 +116,7 @@ export function RichMessageBubble({ msg, isMe, currentUserId, onVote, onCallBack
         }`}
       >
         <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isMe ? 'bg-black/15' : 'bg-emerald-500/20 text-emerald-300'}`}>
-          <MapPin className="w-4.5 h-4.5" />
+          <MapPin className="w-[18px] h-[18px]" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold truncate">{meta.label || tr('Shared Location', 'Lokasi Dibagikan')}</p>
@@ -183,7 +183,7 @@ export function RichMessageBubble({ msg, isMe, currentUserId, onVote, onCallBack
         }`}
       >
         <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isMe ? 'bg-black/15' : 'bg-indigo-500/20 text-indigo-300'}`}>
-          <FileText className="w-4.5 h-4.5" />
+          <FileText className="w-[18px] h-[18px]" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold truncate">{meta.name || msg.text}</p>

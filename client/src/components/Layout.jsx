@@ -110,40 +110,43 @@ export default function Layout() {
     <div className="min-h-screen flex justify-center w-full" style={{ backgroundColor: 'var(--color-bg)' }}>
       <div className="w-full max-w-7xl min-h-screen relative flex flex-col md:flex-row">
         
-        {/* Mobile Top App Bar */}
+        {/* Mobile Top App Bar (solid opaque background prevents iOS 26/27 PWA top-edge blur & tap blocking) */}
         {!location.pathname.startsWith('/chat/') && (
         <header
-          className="md:hidden fixed top-0 left-0 right-0 z-40 px-4 pb-3 flex items-center justify-between bg-[#09090b]/85 backdrop-blur-xl border-b border-white/[0.08]"
-          style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+          className="md:hidden fixed top-0 left-0 right-0 z-50 px-4 pb-3 flex items-center justify-between bg-[#0b0a0e] border-b border-white/[0.08]"
+          style={{
+            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
+            transform: 'translate3d(0, 0, 0)'
+          }}
         >
-          <div className="flex items-center gap-3">
-            <Link to="/profile" className="flex items-center gap-2 active:scale-95 transition-transform">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link to="/profile" className="flex items-center gap-2.5 active:scale-95 transition-transform min-h-[40px] cursor-pointer">
               {user?.avatar ? (
-                <img src={getMediaUrl(user.avatar)} alt="" className="w-9 h-9 rounded-full object-cover border border-white/15" />
+                <img src={getMediaUrl(user.avatar)} alt="" className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0" />
               ) : (
                 <div
-                  className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-[#09090b]"
+                  className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-[#09090b] shrink-0"
                   style={{ background: 'var(--color-accent)' }}
                 >
                   {user?.username?.charAt(0).toUpperCase()}
                 </div>
               )}
+              <div className="min-w-0">
+                <h1 className="text-zinc-100 font-bold text-[15px] leading-tight tracking-tight truncate">Ours</h1>
+                <p className="text-zinc-500 text-[10px] truncate">{t('layout.taglineMobile')}</p>
+              </div>
             </Link>
-            <div>
-              <h1 className="text-zinc-100 font-bold text-[15px] leading-tight tracking-tight">Ours</h1>
-              <p className="text-zinc-500 text-[10px]">{t('layout.taglineMobile')}</p>
-            </div>
           </div>
           
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setNotifOpen(true)}
-              className="relative min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 border border-white/[0.08] active:scale-95 transition-all"
+              className="relative min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
               title={tr('Notifications', 'Notifikasi')}
               aria-label={tr('Notifications', 'Notifikasi')}
             >
-              <Bell className="w-4 h-4" />
+              <Bell className="w-[18px] h-[18px]" />
               {unreadNotifCount > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-pink-500 text-zinc-950 text-[9px] font-bold flex items-center justify-center">
                   {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
@@ -152,19 +155,20 @@ export default function Layout() {
             </button>
             <Link
               to="/activity"
-              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 border border-white/[0.08] active:scale-95 transition-all"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
               title={t('layout.activityLog')}
               aria-label={t('layout.activityLog')}
             >
-              <ClockIcon className="w-4.5 h-4.5" />
+              <ClockIcon className="w-[18px] h-[18px]" />
             </Link>
             <button
+              type="button"
               onClick={handleLogout}
-              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 border border-white/[0.08] active:scale-95 transition-all"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-rose-500/15 text-zinc-300 hover:text-rose-400 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
               title={t('common.logout')}
               aria-label={t('common.logout')}
             >
-              <LogoutIcon className="w-4.5 h-4.5" />
+              <LogoutIcon className="w-[18px] h-[18px]" />
             </button>
           </div>
         </header>
@@ -247,7 +251,7 @@ export default function Layout() {
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 w-full min-w-0 relative pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-10 pt-[calc(4.5rem+env(safe-area-inset-top))] md:pt-8 px-0 sm:px-4 md:px-6 lg:px-8">
+        <main className="flex-1 w-full min-w-0 relative pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-10 pt-[calc(5rem+env(safe-area-inset-top))] md:pt-8 px-0 sm:px-4 md:px-6 lg:px-8">
           <div className="max-w-2xl lg:max-w-3xl mx-auto h-full">
             <Outlet />
           </div>

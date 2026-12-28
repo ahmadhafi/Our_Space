@@ -149,7 +149,7 @@ export default function ChatPartnerProfileModal({
     <div className="fixed inset-0 z-[90] bg-[#09090B] flex justify-center animate-slide-up">
       <div className="flex flex-col w-full max-w-3xl h-[100dvh] bg-[#09090B] md:border-x md:border-white/10 overflow-hidden">
         {/* Top Header */}
-        <div className="bg-[#131316]/95 backdrop-blur-md border-b border-white/10 px-3 sm:px-4 pb-3 pt-safe flex items-center gap-2 shrink-0">
+        <div className="bg-[#131316] border-b border-white/10 px-3 sm:px-4 pb-3 pt-safe flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}

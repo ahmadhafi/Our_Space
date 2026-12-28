@@ -25,7 +25,7 @@
 html {
   scroll-behavior: smooth;
   min-height: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-text-size-adjust: 100%;
   background-color: var(--color-bg);
 }
@@ -35,7 +35,7 @@ body {
   background-color: var(--color-bg);
   color: var(--color-text);
   min-height: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
@@ -64,9 +64,9 @@ button, a, [role="button"], input, select, textarea {
   }
 }
 
-/* Safe area helpers for iOS notch / home indicator */
+/* Safe area helpers for iOS notch / Dynamic Island / home indicator */
 .pt-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
 }
 
 .pb-safe {

@@ -469,8 +469,8 @@ export default function ChatRoom() {
   return (
     <div className="h-[100dvh] bg-[#09090B] fixed inset-0 z-50 flex justify-center animate-slide-up">
       <div className="flex flex-col h-full w-full max-w-3xl bg-[#09090B] md:border-x md:border-white/10 shadow-2xl relative">
-        {/* Header */}
-        <div className="bg-[#131316]/95 backdrop-blur-md border-b border-white/10 px-3 sm:px-4 pb-3 pt-safe flex items-center justify-between gap-2">
+        {/* Header (solid opaque for iOS 26/27 PWA clarity & hit-testing) */}
+        <div className="bg-[#131316] border-b border-white/10 px-3 sm:px-4 pb-3 pt-safe flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
