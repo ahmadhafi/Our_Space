@@ -1936,7 +1936,129 @@ test('Our Space Full Application Test Suite', async (t) => {
     await getDb().query('UPDATE wedding_settings SET wo_share_enabled = FALSE, wo_share_token = NULL');
   });
 
-  await t.test('19. Logout', async () => {
+  await t.test('19. Fase 2 Super-App (Custom Couple Stickers, Daily Couple Mood & Server-Locked Time Capsules)', async () => {
+    await getDb().query('DELETE FROM chat_stickers');
+    await getDb().query('DELETE FROM time_capsules');
+
+    // --- A. Daily Couple Mood ---
+    const moodPutRes = await request('PUT', '/api/profile/mood', {
+      body: { mood_emoji: '🥰', mood_text: 'Lagi kangen sambil kerja' }
+    });
+    assert.equal(moodPutRes.status, 200, `Mood update failed: ${JSON.stringify(moodPutRes.data)}`);
+    assert.equal(moodPutRes.data.mood.mood_emoji, '🥰');
+
+    const moodGetRes = await request('GET', '/api/profile/mood');
+    assert.equal(moodGetRes.status, 200);
+    const meMood = moodGetRes.data.moods.find((m) => m.is_me);
+    assert.equal(meMood?.mood_emoji, '🥰');
+    assert.equal(meMood?.mood_text, 'Lagi kangen sambil kerja');
+
+    // Clear mood
+    const moodClearRes = await request('PUT', '/api/profile/mood', {
+      body: { mood_emoji: null, mood_text: '' }
+    });
+    assert.equal(moodClearRes.status, 200);
+    assert.equal(moodClearRes.data.mood.mood_emoji, null);
+
+    // --- B. Custom Couple Stickers (Upload -> List -> Send in Chat -> Partner Profile Media -> Delete) ---
+    const stForm = new FormData();
+    stForm.append('sticker', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'peluk.png');
+    stForm.append('label', 'Peluk');
+
+    const stUpRes = await request('POST', '/api/chat/stickers', {
+      body: stForm,
+      isFormData: true
+    });
+    assert.equal(stUpRes.status, 201, `Sticker upload failed: ${JSON.stringify(stUpRes.data)}`);
+    const stickerId = stUpRes.data.sticker.id;
+    assert.ok(stUpRes.data.sticker.file_path);
+
+    const stListRes = await request('GET', '/api/chat/stickers');
+    assert.equal(stListRes.status, 200);
+    assert.ok(stListRes.data.stickers.some((s) => s.id === stickerId));
+
+    const chatListRes = await request('GET', '/api/chat');
+    const partnerId = chatListRes.data.chats[0]?.id;
+    assert.ok(partnerId);
+
+    const sendStRes = await request('POST', `/api/chat/${partnerId}/rich`, {
+      body: { kind: 'sticker', payload: { sticker_id: stickerId } }
+    });
+    assert.equal(sendStRes.status, 201, `Send sticker failed: ${JSON.stringify(sendStRes.data)}`);
+    assert.equal(sendStRes.data.message.msg_kind, 'sticker');
+    assert.equal(sendStRes.data.message.meta_json.file_path, stUpRes.data.sticker.file_path);
+
+    const profRes = await request('GET', `/api/chat/${partnerId}/profile-media`);
+    assert.equal(profRes.status, 200);
+    assert.ok(profRes.data.stats.stickersCount >= 1);
+    assert.ok(profRes.data.stickers.some((s) => s.file_path === stUpRes.data.sticker.file_path));
+
+    const stDelRes = await request('DELETE', `/api/chat/stickers/${stickerId}`);
+    assert.equal(stDelRes.status, 200);
+
+    // --- C. Time Capsule Letters (Strict Server-Side Lock + Unlock + Trash Restore) ---
+    const futureDate = new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0];
+    const pastDate = new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0];
+
+    const lockedCreate = await request('POST', '/api/wedding/capsules', {
+      body: {
+        title: 'Surat Hari Akad',
+        content: 'RAHASIA MASA DEPAN TIDAK BOLEH BOCOR',
+        unlock_date: futureDate
+      }
+    });
+    assert.equal(lockedCreate.status, 201, `Create locked capsule failed: ${JSON.stringify(lockedCreate.data)}`);
+    const lockedId = lockedCreate.data.capsule.id;
+    assert.equal(lockedCreate.data.capsule.is_locked, true);
+    assert.equal(lockedCreate.data.capsule.content, null, 'Locked capsule creation must NOT return content');
+
+    const unlockedCreate = await request('POST', '/api/wedding/capsules', {
+      body: {
+        title: 'Surat Sudah Terbuka',
+        content: 'Selamat membuka surat cinta kita!',
+        unlock_date: pastDate
+      }
+    });
+    assert.equal(unlockedCreate.status, 201);
+    const unlockedId = unlockedCreate.data.capsule.id;
+
+    // List capsules: locked capsule must withhold content over the wire; unlocked must show it
+    const capListRes = await request('GET', '/api/wedding/capsules');
+    assert.equal(capListRes.status, 200);
+    const lockedItem = capListRes.data.capsules.find((c) => c.id === lockedId);
+    const unlockedItem = capListRes.data.capsules.find((c) => c.id === unlockedId);
+    assert.equal(lockedItem.is_locked, true);
+    assert.equal(lockedItem.content, null, 'Locked capsule content MUST remain null until unlock_date');
+    assert.ok(!JSON.stringify(capListRes.data).includes('RAHASIA MASA DEPAN TIDAK BOLEH BOCOR'));
+    assert.equal(unlockedItem.is_locked, false);
+    assert.equal(unlockedItem.content, 'Selamat membuka surat cinta kita!');
+
+    // Attempt to open locked capsule early -> must be rejected with 403
+    const earlyOpen = await request('POST', `/api/wedding/capsules/${lockedId}/open`, { body: {} });
+    assert.equal(earlyOpen.status, 403);
+
+    // Open unlocked capsule -> 200 + sets opened_at
+    const okOpen = await request('POST', `/api/wedding/capsules/${unlockedId}/open`, { body: {} });
+    assert.equal(okOpen.status, 200);
+    assert.ok(okOpen.data.capsule.opened_at);
+
+    // Delete -> 7-day Trash -> Restore
+    const capDelRes = await request('DELETE', `/api/wedding/capsules/${unlockedId}`);
+    assert.equal(capDelRes.status, 200);
+    const trashList = await request('GET', '/api/reports/trash');
+    const capTrash = trashList.data.items.find((i) => i.entity_type === 'time_capsule' && i.label.includes('Surat Sudah Terbuka'));
+    assert.ok(capTrash, 'Deleted time_capsule should appear in 7-day Trash');
+    const capRestore = await request('POST', `/api/reports/trash/${capTrash.id}/restore`, { body: {} });
+    assert.equal(capRestore.status, 200);
+
+    // Cleanup Fase 2 test data
+    await getDb().query('DELETE FROM messages WHERE id = $1', [sendStRes.data.message.id]);
+    await getDb().query('DELETE FROM chat_stickers');
+    await getDb().query('DELETE FROM time_capsules');
+    await getDb().query('DELETE FROM trash_items');
+  });
+
+  await t.test('20. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

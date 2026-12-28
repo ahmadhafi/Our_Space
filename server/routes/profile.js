@@ -10,14 +10,94 @@ const { getDb } = require('../db/connection');
 const { authenticateToken } = require('../middleware/auth');
 const { upload, validateFileSizes } = require('../middleware/upload');
 const { saveMedia, deleteMedia } = require('../services/storage');
+const { sendPushToUser } = require('../services/pushService');
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcrypt');
 
 const VALID_PRESETS = ['sakura', 'lavender', 'mint', 'twilight', 'cute', 'custom'];
 const USERNAME_CHANGE_COOLDOWN_DAYS = 30;
+const MOOD_TTL_MS = 24 * 60 * 60 * 1000;
 
 router.use(authenticateToken);
+
+// GET /api/profile/mood — daily couple mood status (auto-clears display after 24h)
+router.get('/mood', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(
+      'SELECT id, username, display_name, avatar, mood_emoji, mood_text, mood_updated_at FROM users ORDER BY id ASC'
+    );
+    const now = Date.now();
+    const moods = rows.map((u) => {
+      const updatedMs = u.mood_updated_at ? new Date(u.mood_updated_at).getTime() : 0;
+      const isFresh = Boolean(u.mood_emoji) && updatedMs > 0 && now - updatedMs <= MOOD_TTL_MS;
+      return {
+        id: u.id,
+        username: u.username,
+        display_name: u.display_name || u.username,
+        avatar: u.avatar,
+        is_me: u.id === req.user.id,
+        mood_emoji: isFresh ? u.mood_emoji : null,
+        mood_text: isFresh ? (u.mood_text || '') : '',
+        mood_updated_at: isFresh ? u.mood_updated_at : null
+      };
+    });
+    res.json({ moods });
+  } catch (err) {
+    console.error('Get couple mood error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// PUT /api/profile/mood — update or clear own daily mood
+router.put(
+  '/mood',
+  [
+    body('mood_emoji').optional({ nullable: true }).isString().isLength({ max: 16 }),
+    body('mood_text').optional({ nullable: true }).isString().isLength({ max: 80 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+
+    try {
+      const db = getDb();
+      const emoji = req.body.mood_emoji ? String(req.body.mood_emoji).trim().slice(0, 16) : null;
+      const text = emoji ? String(req.body.mood_text || '').trim().slice(0, 80) : '';
+      const updatedAt = emoji ? new Date().toISOString() : null;
+
+      await db.query(
+        'UPDATE users SET mood_emoji = $1, mood_text = $2, mood_updated_at = $3 WHERE id = $4',
+        [emoji, text, updatedAt, req.user.id]
+      );
+
+      if (emoji) {
+        const { rows: others } = await db.query('SELECT id FROM users WHERE id != $1', [req.user.id]);
+        for (const other of others) {
+          sendPushToUser(other.id, {
+            title: `${req.user.display_name || req.user.username} ${emoji}`,
+            body: text || 'Updated their daily mood',
+            url: '/',
+            category: 'stories'
+          }).catch(() => {});
+        }
+      }
+
+      res.json({
+        mood: {
+          id: req.user.id,
+          mood_emoji: emoji,
+          mood_text: text,
+          mood_updated_at: updatedAt
+        }
+      });
+    } catch (err) {
+      console.error('Update mood error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
 
 // GET /api/profile/:username
 router.get('/:username',

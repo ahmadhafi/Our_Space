@@ -16,6 +16,7 @@ import {
 import { apiGet, apiPost, apiDelete } from '../hooks/useApi';
 import { useUi } from './UiProvider';
 import { useLanguage } from '../i18n';
+import { markLocalBackupNow, isWeeklyBackupDue, getLastLocalBackupAt } from '../utils/appLock';
 import WeeklyReportModal from './WeeklyReportModal';
 
 function formatBytes(bytes) {
@@ -37,6 +38,7 @@ export default function DataSafetyVault() {
   const [reportOpen, setReportOpen] = useState(false);
   const [trashBusyId, setTrashBusyId] = useState(null);
   const [openSection, setOpenSection] = useState(null); // null | 'reports' | 'backup' | 'trash'
+  const [lastLocalBackup, setLastLocalBackup] = useState(() => getLastLocalBackupAt());
   const restoreInputRef = useRef(null);
 
   const toggleSection = (key) => setOpenSection((cur) => (cur === key ? null : key));
@@ -59,6 +61,9 @@ export default function DataSafetyVault() {
 
   useEffect(() => {
     loadStatus();
+    const onBackup = () => setLastLocalBackup(getLastLocalBackupAt());
+    window.addEventListener('ourspace-backup-changed', onBackup);
+    return () => window.removeEventListener('ourspace-backup-changed', onBackup);
   }, []);
 
   const handleRestoreTrash = async (item) => {
@@ -121,6 +126,7 @@ export default function DataSafetyVault() {
     setCreatingBackup(true);
     try {
       await apiPost('/api/reports/backup/create', {});
+      markLocalBackupNow();
       toast.success(tr('Fail-safe server snapshot saved!', 'Cuplikan cadangan server tersimpan!'));
       await loadStatus();
     } catch (err) {
@@ -131,6 +137,7 @@ export default function DataSafetyVault() {
   };
 
   const handleDownloadFile = (url, label) => {
+    markLocalBackupNow();
     toast.info(tr('Downloading {label}...', 'Mengunduh {label}...', { label }));
     window.location.href = url;
   };
@@ -200,6 +207,11 @@ export default function DataSafetyVault() {
 
   const snapCount = status?.backups?.length ?? 0;
   const maxSnap = status?.maxRetention ?? 14;
+  const latestServerSnap = status?.backups?.[0]?.createdAt || null;
+  const backupDue = !loading && isWeeklyBackupDue(latestServerSnap);
+  const lastBackupLabel = lastLocalBackup
+    ? new Date(lastLocalBackup).toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+    : null;
 
   return (
     <div className="app-card p-4 space-y-2.5">
@@ -226,14 +238,41 @@ export default function DataSafetyVault() {
             </h3>
             <p className="text-[11px] text-zinc-400 truncate">
               {tr(`${snapCount}/${maxSnap} snapshots · Trash: ${trashItems.length}`, `${snapCount}/${maxSnap} cadangan · Sampah: ${trashItems.length}`)}
+              {lastBackupLabel ? tr(` · Downloaded ${lastBackupLabel}`, ` · Diunduh ${lastBackupLabel}`) : ''}
             </p>
           </div>
         </div>
-        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 font-semibold inline-flex items-center gap-1 shrink-0">
+        <span
+          className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold inline-flex items-center gap-1 shrink-0 ${
+            backupDue
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
+          }`}
+        >
           <CheckCircle2 className="w-3 h-3" />
-          {tr('Safe', 'Aman')}
+          {backupDue ? tr('Backup Due', 'Waktunya Backup') : tr('Safe', 'Aman')}
         </span>
       </div>
+
+      {/* Gentle Weekly Backup Reminder Strip */}
+      {backupDue && (
+        <div className="rounded-xl p-3 bg-amber-500/10 border border-amber-400/25 flex items-center justify-between gap-2.5">
+          <p className="text-[11px] text-amber-100 leading-snug">
+            {tr(
+              'Weekly reminder: download a fresh backup copy to keep your wedding data extra safe.',
+              'Pengingat mingguan: unduh salinan backup agar data pernikahan tetap ekstra aman.'
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => handleDownloadFile('/api/reports/backup/download', tr('Full Backup (.json)', 'Backup Penuh (.json)'))}
+            className="px-2.5 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 text-[11px] font-bold shrink-0 inline-flex items-center gap-1"
+          >
+            <Download className="w-3 h-3" />
+            <span>{tr('Backup', 'Unduh')}</span>
+          </button>
+        </div>
+      )}
 
       {/* Accordion 1: Reports & Excel */}
       <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] overflow-hidden">

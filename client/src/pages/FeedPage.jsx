@@ -8,6 +8,7 @@ import StoryTray from '../components/StoryTray';
 import StoryViewer from '../components/StoryViewer';
 import CreateStory from '../components/CreateStory';
 import WeddingBanner from '../components/WeddingBanner';
+import CoupleMoodBar from '../components/CoupleMoodBar';
 
 export default function FeedPage() {
   const { mutate } = useSWRConfig();
@@ -86,6 +87,9 @@ export default function FeedPage() {
         onStoryClick={(user) => setViewingStoryUser(user)}
         onCreateClick={(mode = 'camera') => setStoryCreationMode(mode)}
       />
+
+      {/* Compact Daily Couple Mood Bar */}
+      <CoupleMoodBar />
 
       {viewingStoryUser && (
         <StoryViewer

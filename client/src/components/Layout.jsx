@@ -12,6 +12,7 @@ import { getMediaUrl } from '../utils/media';
 import IosInstallPrompt from './IosInstallPrompt';
 import NotificationCenterModal from './NotificationCenterModal';
 import GlobalSearchModal from './GlobalSearchModal';
+import AppLockGate from './AppLockGate';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -340,6 +341,7 @@ export default function Layout() {
           onUnreadChange={(next) => mutateNotifs((prev) => ({ ...(prev || {}), unreadCount: next }), false)}
         />
         <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+        <AppLockGate />
       </div>
     </div>
   );

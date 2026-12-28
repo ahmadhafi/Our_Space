@@ -19,7 +19,8 @@ import {
   Play,
   ArrowUpRight,
   Globe,
-  Clock
+  Clock,
+  Sparkles
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { useLanguage } from '../i18n';
@@ -87,6 +88,7 @@ export default function ChatPartnerProfileModal({
   const partner = data?.partner || initialPartner;
   const stats = data?.stats || {};
   const media = useMemo(() => data?.media || [], [data?.media]);
+  const stickers = data?.stickers || [];
   const voice = data?.voice || [];
   const docs = data?.docs || [];
   const links = data?.links || [];
@@ -118,6 +120,7 @@ export default function ChatPartnerProfileModal({
 
   const tabs = [
     { id: 'media', label: tr('Media', 'Media'), count: stats.mediaCount ?? media.length, Icon: ImageIcon },
+    { id: 'stickers', label: tr('Stickers', 'Stiker'), count: stats.stickersCount ?? stickers.length, Icon: Sparkles },
     { id: 'docs', label: tr('Docs', 'Dokumen'), count: stats.docsCount ?? docs.length, Icon: FileText },
     { id: 'links', label: tr('Links', 'Tautan'), count: stats.linksCount ?? links.length, Icon: Link2 },
     { id: 'voice', label: tr('Voice', 'Suara'), count: stats.audioCount ?? voice.length, Icon: Mic },
@@ -404,6 +407,45 @@ export default function ChatPartnerProfileModal({
                           >
                             <ArrowUpRight className="w-3 h-3" />
                           </button>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                )}
+
+                {/* STICKERS TAB */}
+                {activeTab === 'stickers' && (
+                  stickers.length === 0 ? (
+                    <EmptyState text={tr('No custom stickers yet. Upload yours in the chat emoji/sticker tray!', 'Belum ada stiker khusus. Upload stiker kalian di menu emoji/stiker chat!')} />
+                  ) : (
+                    <div className="grid grid-cols-4 gap-2">
+                      {stickers.map((st) => (
+                        <div
+                          key={st.id}
+                          className="relative aspect-square rounded-2xl bg-[#131316] border border-white/[0.06] p-2 flex items-center justify-center group"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openLightbox([{ url: getMediaUrl(st.file_path), caption: st.label || tr('Couple Sticker', 'Stiker Kita') }], 0)}
+                            className="w-full h-full flex items-center justify-center"
+                          >
+                            <img
+                              src={getMediaUrl(st.file_path)}
+                              alt={st.label || 'Sticker'}
+                              className="w-full h-full object-contain group-hover:scale-105 transition-transform"
+                              loading="lazy"
+                            />
+                          </button>
+                          {st.message_id && (
+                            <button
+                              type="button"
+                              onClick={() => handleJump(st.message_id)}
+                              className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white/85 hover:text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                              title={tr('Show in chat', 'Lihat di chat')}
+                            >
+                              <ArrowUpRight className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>

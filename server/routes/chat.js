@@ -7,7 +7,21 @@ const { getDb } = require('../db/connection');
 const { requireAuth } = require('../middleware/auth');
 const { upload, validateFileSizes } = require('../middleware/upload');
 const { sendPushToUser } = require('../services/pushService');
-const { saveMedia } = require('../services/storage');
+const { saveMedia, deleteMedia } = require('../services/storage');
+
+const ALLOWED_STICKER_EXTS = new Set(['.png', '.webp', '.gif', '.jpg', '.jpeg']);
+const stickerUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mime = String(file.mimetype || '').toLowerCase();
+    if ((ext && ALLOWED_STICKER_EXTS.has(ext)) || mime.startsWith('image/')) {
+      return cb(null, true);
+    }
+    return cb(new Error('Only image/GIF/WebP stickers are allowed (max 5MB).'));
+  }
+});
 
 const ALLOWED_DOC_EXTS = new Set(['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv', '.zip']);
 const ALLOWED_DOC_MIMES = new Set([
@@ -53,6 +67,59 @@ function parseJsonSafe(raw, fallback = {}) {
 function parseReactions(raw) {
   return parseJsonSafe(raw, {});
 }
+
+// ─── Custom Couple Stickers Library ────────────────────────────────────────
+router.get('/stickers', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(
+      `SELECT s.*, COALESCE(u.display_name, u.username, '') AS uploaded_by_name
+       FROM chat_stickers s
+       LEFT JOIN users u ON s.uploaded_by = u.id
+       ORDER BY s.created_at DESC, s.id DESC
+       LIMIT 120`
+    );
+    res.json({ stickers: rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/stickers', requireAuth, stickerUpload.single('sticker'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Sticker image is required' });
+    const db = getDb();
+    const file_path = await saveMedia('stickers', req.file.originalname, req.file.buffer);
+    const label = String(req.body?.label || '').trim().slice(0, 40);
+    const { rows } = await db.query(
+      `INSERT INTO chat_stickers (file_path, label, uploaded_by)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [file_path, label, req.user.id]
+    );
+    res.status(201).json({ sticker: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/stickers/:id', requireAuth, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const stickerId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(stickerId) || stickerId <= 0) {
+      return res.status(400).json({ error: 'Invalid sticker ID' });
+    }
+    const { rows } = await db.query('DELETE FROM chat_stickers WHERE id = $1 RETURNING *', [stickerId]);
+    if (!rows.length) return res.status(404).json({ error: 'Sticker not found' });
+    if (rows[0].file_path) {
+      await deleteMedia(rows[0].file_path).catch(() => {});
+    }
+    res.json({ deleted: true, id: stickerId });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Get list of recent chats (users we've talked to)
 router.get('/', requireAuth, async (req, res, next) => {
@@ -197,12 +264,26 @@ router.get('/:userId/profile-media', requireAuth, async (req, res, next) => {
     const pinned = [];
     const calls = [];
     const events = [];
+    const stickers = [];
+    const seenStickerPaths = new Set();
     const seenLinkKeys = new Set();
     const urlRegex = /https?:\/\/[^\s<>"')]+/gi;
 
     for (const row of allRows) {
       const meta = parseJsonSafe(row.meta_json, {});
       const kind = row.msg_kind || 'text';
+
+      if (kind === 'sticker' && meta.file_path && stickers.length < 120) {
+        seenStickerPaths.add(meta.file_path);
+        stickers.push({
+          id: `msg-${row.id}`,
+          message_id: row.id,
+          file_path: meta.file_path,
+          label: meta.label || '',
+          sender_id: row.sender_id,
+          created_at: row.created_at
+        });
+      }
 
       if (row.file_path && (row.media_type === 'image' || row.media_type === 'video')) {
         if (media.length < 180) {
@@ -304,11 +385,30 @@ router.get('/:userId/profile-media', requireAuth, async (req, res, next) => {
       }
     }
 
+    // Also include saved couple stickers from chat_stickers library
+    const { rows: libStickers } = await db.query(
+      'SELECT id, file_path, label, uploaded_by, created_at FROM chat_stickers ORDER BY created_at DESC LIMIT 80'
+    );
+    for (const st of libStickers) {
+      if (!seenStickerPaths.has(st.file_path) && stickers.length < 120) {
+        seenStickerPaths.add(st.file_path);
+        stickers.push({
+          id: `lib-${st.id}`,
+          sticker_id: st.id,
+          file_path: st.file_path,
+          label: st.label || '',
+          sender_id: st.uploaded_by,
+          created_at: st.created_at
+        });
+      }
+    }
+
     res.json({
       partner: partnerRows[0],
       stats: {
         totalMessages: allRows.length,
         mediaCount: media.length,
+        stickersCount: stickers.length,
         audioCount: voice.length,
         docsCount: docs.length,
         linksCount: links.length,
@@ -317,6 +417,7 @@ router.get('/:userId/profile-media', requireAuth, async (req, res, next) => {
         eventsCount: events.length
       },
       media,
+      stickers,
       voice,
       docs,
       links,
@@ -473,6 +574,23 @@ router.post('/:userId/rich', requireAuth, async (req, res, next) => {
       pushBody = callType === 'video'
         ? `📹 Incoming Video Call from ${meta.started_by}`
         : `📞 Incoming Voice Call from ${meta.started_by}`;
+    } else if (kind === 'sticker') {
+      const stickerId = payload.sticker_id ? parseInt(payload.sticker_id, 10) : null;
+      let filePath = String(payload.file_path || '').trim();
+      let label = String(payload.label || '').trim().slice(0, 40);
+      if (stickerId && Number.isInteger(stickerId)) {
+        const { rows: stRows } = await db.query('SELECT id, file_path, label FROM chat_stickers WHERE id = $1', [stickerId]);
+        if (stRows.length) {
+          filePath = stRows[0].file_path;
+          if (!label) label = stRows[0].label || '';
+        }
+      }
+      if (!filePath || filePath.includes('..') || /^javascript:/i.test(filePath)) {
+        return res.status(400).json({ error: 'Valid sticker file_path or sticker_id is required' });
+      }
+      meta = { sticker_id: stickerId || null, file_path: filePath, label };
+      text = label ? `[Sticker: ${label}]` : '[Sticker]';
+      pushBody = label ? `✨ Sticker: ${label}` : '✨ Sent a sticker';
     } else {
       return res.status(400).json({ error: 'Unsupported rich message kind' });
     }

@@ -51,7 +51,7 @@ async function exportFullDatabaseSnapshot(db) {
 
   const tables = {
     users: await safeQuery(
-      'SELECT id, username, email, display_name, avatar, bio, link, theme_preset, accent_color, bg_color, split_ratio_percent, is_admin, join_date FROM users ORDER BY id ASC'
+      'SELECT id, username, email, display_name, avatar, bio, link, theme_preset, accent_color, bg_color, split_ratio_percent, is_admin, join_date, mood_emoji, mood_text, mood_updated_at FROM users ORDER BY id ASC'
     ),
     finance_entries: await safeQuery('SELECT * FROM finance_entries ORDER BY id ASC'),
     finance_budgets: await safeQuery('SELECT * FROM finance_budgets ORDER BY id ASC'),
@@ -72,6 +72,8 @@ async function exportFullDatabaseSnapshot(db) {
     wedding_rundown: await safeQuery('SELECT * FROM wedding_rundown ORDER BY id ASC'),
     wedding_documents: await safeQuery('SELECT * FROM wedding_documents ORDER BY id ASC'),
     couple_events: await safeQuery('SELECT * FROM couple_events ORDER BY id ASC'),
+    time_capsules: await safeQuery('SELECT * FROM time_capsules ORDER BY id ASC'),
+    chat_stickers: await safeQuery('SELECT * FROM chat_stickers ORDER BY id ASC'),
     posts: await safeQuery('SELECT * FROM posts ORDER BY id ASC'),
     post_media: await safeQuery('SELECT * FROM post_media ORDER BY id ASC'),
     comments: await safeQuery('SELECT * FROM comments ORDER BY id ASC'),
@@ -220,6 +222,8 @@ async function restoreDatabaseSnapshot(db, snapshot) {
     await client.query('DELETE FROM wedding_transactions');
     await client.query('DELETE FROM wedding_notes');
     await client.query('DELETE FROM wedding_documents');
+    await client.query('DELETE FROM time_capsules');
+    await client.query('DELETE FROM chat_stickers');
     await client.query('DELETE FROM wedding_tasks');
     await client.query('DELETE FROM wedding_vendors');
     await client.query('DELETE FROM wedding_guests');
@@ -480,6 +484,40 @@ async function restoreDatabaseSnapshot(db, snapshot) {
       );
     }
     restoredCounts.wedding_documents = (t.wedding_documents || []).length;
+
+    // 16. Time Capsules
+    for (const r of t.time_capsules || []) {
+      await client.query(
+        `INSERT INTO time_capsules (title, content, unlock_date, author_id, recipient_id, opened_at, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          r.title,
+          r.content || '',
+          r.unlock_date,
+          r.author_id ? mapUserId(r.author_id) : fallbackUserId,
+          r.recipient_id ? mapUserId(r.recipient_id) : fallbackUserId,
+          r.opened_at || null,
+          r.created_at || new Date().toISOString()
+        ]
+      );
+    }
+    restoredCounts.time_capsules = (t.time_capsules || []).length;
+
+    // 17. Custom Chat Stickers
+    for (const r of t.chat_stickers || []) {
+      if (!r.file_path) continue;
+      await client.query(
+        `INSERT INTO chat_stickers (file_path, label, uploaded_by, created_at)
+         VALUES ($1, $2, $3, $4)`,
+        [
+          r.file_path,
+          r.label || '',
+          r.uploaded_by ? mapUserId(r.uploaded_by) : fallbackUserId,
+          r.created_at || new Date().toISOString()
+        ]
+      );
+    }
+    restoredCounts.chat_stickers = (t.chat_stickers || []).length;
 
     await client.query('COMMIT');
     return { restoredCounts, safetyBackup: safetyBackup.filename };

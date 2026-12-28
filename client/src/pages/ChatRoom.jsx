@@ -754,14 +754,18 @@ export default function ChatRoom() {
                       e.stopPropagation();
                       if (!isDeleted) setSelectedMsgId((prev) => (prev === msg.id ? null : msg.id));
                     }}
-                    className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-3.5 py-2 shadow-sm cursor-pointer transition-opacity ${
-                      isDeleted
-                        ? 'bg-white/[0.04] border border-white/10 text-zinc-500 italic'
-                        : isMe
-                        ? 'text-[#09090b] rounded-tr-sm'
-                        : 'bg-[#1c1c22] text-zinc-100 rounded-tl-sm border border-white/[0.08]'
+                    className={`max-w-[82%] sm:max-w-[70%] cursor-pointer transition-opacity ${
+                      !isDeleted && msg.msg_kind === 'sticker'
+                        ? 'bg-transparent p-0 shadow-none'
+                        : `rounded-2xl px-3.5 py-2 shadow-sm ${
+                            isDeleted
+                              ? 'bg-white/[0.04] border border-white/10 text-zinc-500 italic'
+                              : isMe
+                              ? 'text-[#09090b] rounded-tr-sm'
+                              : 'bg-[#1c1c22] text-zinc-100 rounded-tl-sm border border-white/[0.08]'
+                          }`
                     }`}
-                    style={!isDeleted && isMe ? { background: 'var(--color-accent)' } : undefined}
+                    style={!isDeleted && msg.msg_kind !== 'sticker' && isMe ? { background: 'var(--color-accent)' } : undefined}
                   >
                     {isDeleted ? (
                       <div className="flex items-center gap-2 text-xs">
@@ -884,7 +888,11 @@ export default function ChatRoom() {
 
                           <div
                             className={`flex items-center gap-1 text-[10px] select-none ml-auto shrink-0 ${
-                              isMe ? 'text-black/60' : 'text-zinc-400'
+                              msg.msg_kind === 'sticker'
+                                ? 'px-2 py-0.5 rounded-full bg-black/50 text-zinc-300 mt-1'
+                                : isMe
+                                ? 'text-black/60'
+                                : 'text-zinc-400'
                             }`}
                           >
                             {Boolean(msg.is_pinned) && <Pin className="w-2.5 h-2.5" />}
@@ -892,7 +900,11 @@ export default function ChatRoom() {
                             {isMe && (
                               <span
                                 className={`font-bold tracking-tighter text-[11px] ${
-                                  msg.is_read ? 'text-[#0284c7]' : 'text-black/40'
+                                  msg.is_read
+                                    ? 'text-[#0284c7]'
+                                    : msg.msg_kind === 'sticker'
+                                    ? 'text-zinc-400'
+                                    : 'text-black/40'
                                 }`}
                                 title={msg.is_read ? tr('Read', 'Dibaca') : tr('Sent', 'Terkirim')}
                               >
@@ -979,12 +991,19 @@ export default function ChatRoom() {
           </div>
         )}
 
-        {/* Quick Emoji Picker & WhatsApp-style Attachment Sheet */}
+        {/* Quick Emoji & Custom Stickers Picker + WhatsApp-style Attachment Sheet */}
         <ChatEmojiPicker
           open={emojiOpen}
           onPick={(em) => {
             setInputText((prev) => prev + em);
             inputRef.current?.focus();
+          }}
+          onPickSticker={(st) => {
+            handleSendRich('sticker', {
+              sticker_id: st.id,
+              file_path: st.file_path,
+              label: st.label || ''
+            });
           }}
           onClose={() => setEmojiOpen(false)}
         />

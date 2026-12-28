@@ -27,6 +27,7 @@ import { apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { getMediaUrl } from '../utils/media';
 import { useLanguage } from '../i18n';
 import { useUi } from './UiProvider';
+import TimeCapsuleSection from './TimeCapsuleSection';
 
 const WEDDING_TYPE_META = {
   milestone: { dot: 'bg-pink-400', badge: 'bg-pink-500/15 text-pink-300 border-pink-400/25', Icon: Heart },
@@ -806,6 +807,12 @@ export default function WeddingCalendarTab({
           </div>
         </div>
       )}
+
+      {/* Collapsible Time Capsule Letters (Surat Masa Depan) */}
+      <TimeCapsuleSection
+        weddingDate={overview?.settings?.wedding_date}
+        engagementDate={overview?.settings?.engagement_date}
+      />
 
       {/* Add / Edit Couple Journal Event Modal */}
       {modalOpen && createPortal(

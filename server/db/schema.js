@@ -461,6 +461,25 @@ async function initializeSchema(sql) {
         created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
       );
+
+      CREATE TABLE IF NOT EXISTS chat_stickers (
+        id SERIAL PRIMARY KEY,
+        file_path TEXT NOT NULL,
+        label TEXT NOT NULL DEFAULT '',
+        uploaded_by INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS time_capsules (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        unlock_date TEXT NOT NULL,
+        author_id INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+        recipient_id INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+        opened_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
     `);
 
     // 2. Safe Index Creation
@@ -504,7 +523,9 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_couple_events_date ON couple_events(event_date DESC)',
       'CREATE INDEX IF NOT EXISTS idx_couple_events_cat_pin ON couple_events(category, is_pinned)',
       'CREATE INDEX IF NOT EXISTS idx_call_sessions_callee_status ON call_sessions(callee_id, status, created_at DESC)',
-      'CREATE INDEX IF NOT EXISTS idx_wedding_docs_cat_status ON wedding_documents(category, status)'
+      'CREATE INDEX IF NOT EXISTS idx_wedding_docs_cat_status ON wedding_documents(category, status)',
+      'CREATE INDEX IF NOT EXISTS idx_chat_stickers_created ON chat_stickers(created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_time_capsules_unlock ON time_capsules(unlock_date ASC, created_at DESC)'
     ];
 
     for (const idxQuery of indexes) {
@@ -522,6 +543,9 @@ async function initializeSchema(sql) {
       "ALTER TABLE users ADD COLUMN IF NOT EXISTS typing_to INTEGER DEFAULT NULL",
       "ALTER TABLE users ADD COLUMN IF NOT EXISTS typing_at TIMESTAMP WITH TIME ZONE DEFAULT NULL",
       "ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'en'",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS mood_emoji TEXT DEFAULT NULL",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS mood_text TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS mood_updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL",
       "ALTER TABLE finance_budgets ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared'))",
       "ALTER TABLE finance_budgets ADD COLUMN IF NOT EXISTS user_id INTEGER",
       "ALTER TABLE finance_goals ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'shared' CHECK(type IN ('personal', 'shared'))",

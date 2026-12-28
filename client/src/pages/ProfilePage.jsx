@@ -12,6 +12,7 @@ import ThemePicker from '../components/ThemePicker';
 import PostCard from '../components/PostCard';
 import IosInstallPrompt from '../components/IosInstallPrompt';
 import DataSafetyVault from '../components/DataSafetyVault';
+import AppLockSettingsCard from '../components/AppLockSettingsCard';
 
 export default function ProfilePage() {
   const { username: routeUsername } = useParams();
@@ -630,6 +631,9 @@ export default function ProfilePage() {
           </div>
         </div>
       )}
+
+      {/* Optional Per-Device App Lock PIN (Owner Only) */}
+      {isOwner && <AppLockSettingsCard />}
 
       {/* Push Notifications & App Installation Controls */}
       {isOwner && (

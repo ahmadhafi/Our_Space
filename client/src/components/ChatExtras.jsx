@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
+import useSWR from 'swr';
 import {
   Image as ImageIcon,
   Camera,
@@ -18,8 +19,11 @@ import {
   X,
   LocateFixed,
   CalendarDays,
-  Trash2
+  Trash2,
+  Sparkles,
+  Upload
 } from 'lucide-react';
+import { apiGet, apiPost, apiDelete } from '../hooks/useApi';
 import { useLanguage } from '../i18n';
 import { getMediaUrl } from '../utils/media';
 import { buildWaUrl } from '../utils/whatsapp';
@@ -31,31 +35,172 @@ const QUICK_EMOJIS = [
   '🎉', '💍', '💐', '☕', '🍜', '🏠', '😴', '🤍'
 ];
 
-export function ChatEmojiPicker({ open, onPick, onClose }) {
+export function ChatEmojiPicker({ open, onPick, onPickSticker, onClose }) {
+  const { tr } = useLanguage();
+  const [tab, setTab] = useState('emoji'); // 'emoji' | 'stickers'
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const fileRef = useRef(null);
+
+  const { data: stickersData, mutate: mutateStickers } = useSWR(
+    open && tab === 'stickers' ? '/api/chat/stickers' : null,
+    apiGet
+  );
+  const stickers = stickersData?.stickers || [];
+
   if (!open) return null;
+
+  const handleUploadSticker = async (e) => {
+    const file = e.target.files?.[0];
+    if (e.target) e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    setUploadError('');
+    try {
+      const fd = new FormData();
+      fd.append('sticker', file);
+      fd.append('label', file.name.replace(/\.[^.]+$/, '').slice(0, 30));
+      await apiPost('/api/chat/stickers', fd);
+      await mutateStickers();
+    } catch (err) {
+      setUploadError(err.message || tr('Upload failed', 'Gagal mengunggah'));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDeleteSticker = async (e, stickerId) => {
+    e.stopPropagation();
+    try {
+      await apiDelete(`/api/chat/stickers/${stickerId}`);
+      await mutateStickers();
+    } catch {
+      // ignore
+    }
+  };
+
   return (
-    <div className="px-3 py-2.5 bg-[#16161c] border-t border-white/10 animate-fade-in">
-      <div className="grid grid-cols-8 gap-1">
-        {QUICK_EMOJIS.map((em) => (
+    <div className="px-3 py-2.5 bg-[#16161c] border-t border-white/10 animate-fade-in space-y-2">
+      {/* Compact Emoji | Stickers Tabs */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1 bg-white/[0.05] p-0.5 rounded-xl">
           <button
-            key={em}
             type="button"
-            onClick={() => onPick(em)}
-            className="h-9 rounded-xl hover:bg-white/10 active:scale-125 text-xl flex items-center justify-center transition-transform"
+            onClick={() => setTab('emoji')}
+            className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+              tab === 'emoji' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
           >
-            {em}
+            Emoji
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setTab('stickers')}
+            className={`px-3 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-colors ${
+              tab === 'stickers' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>{tr('Our Stickers', 'Stiker Kita')}</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {tab === 'stickers' && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/webp,image/gif,image/jpeg"
+                className="hidden"
+                onChange={handleUploadSticker}
+              />
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-semibold text-white disabled:opacity-50"
+              >
+                <Upload className="w-3 h-3" />
+                <span>{uploading ? tr('Adding…', 'Mengunggah…') : tr('+ Sticker', '+ Stiker')}</span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-[11px] text-zinc-400 hover:text-white px-2 py-0.5"
+          >
+            OK
+          </button>
+        </div>
       </div>
-      <div className="flex justify-end mt-1.5">
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-[11px] text-zinc-400 hover:text-white px-2 py-0.5"
-        >
-          OK
-        </button>
-      </div>
+
+      {tab === 'emoji' ? (
+        <div className="grid grid-cols-8 gap-1">
+          {QUICK_EMOJIS.map((em) => (
+            <button
+              key={em}
+              type="button"
+              onClick={() => onPick(em)}
+              className="h-9 rounded-xl hover:bg-white/10 active:scale-125 text-xl flex items-center justify-center transition-transform"
+            >
+              {em}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {uploadError && <p className="text-[11px] text-rose-400">{uploadError}</p>}
+          {stickers.length === 0 ? (
+            <div className="py-5 text-center space-y-2">
+              <p className="text-xs text-zinc-400">
+                {tr(
+                  'Upload your favorite couple photos, memes, or GIFs as custom stickers!',
+                  'Upload foto berdua, meme, atau GIF favorit jadi stiker khusus kalian!'
+                )}
+              </p>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+                className="btn-secondary text-[11px] py-1.5 px-3"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{tr('Add First Sticker', 'Tambah Stiker Pertama')}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-44 overflow-y-auto pr-1">
+              {stickers.map((st) => (
+                <div
+                  key={st.id}
+                  className="relative group aspect-square rounded-2xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.07] p-1.5 flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                  onClick={() => {
+                    onPickSticker?.(st);
+                    onClose?.();
+                  }}
+                >
+                  <img
+                    src={getMediaUrl(st.file_path)}
+                    alt={st.label || 'Sticker'}
+                    className="w-full h-full object-contain"
+                    loading="lazy"
+                  />
+                  <button
+                    type="button"
+                    onClick={(e) => handleDeleteSticker(e, st.id)}
+                    className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-zinc-900/90 border border-white/15 text-zinc-400 hover:text-rose-400 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    title={tr('Delete sticker', 'Hapus stiker')}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -102,6 +247,19 @@ export function RichMessageBubble({ msg, isMe, currentUserId, onVote, onCallBack
   const { tr } = useLanguage();
   const meta = msg.meta_json || {};
   const kind = msg.msg_kind || 'text';
+
+  if (kind === 'sticker' && meta.file_path) {
+    return (
+      <div className="py-0.5">
+        <img
+          src={getMediaUrl(meta.file_path)}
+          alt={meta.label || 'Sticker'}
+          className="w-36 h-36 sm:w-40 sm:h-40 object-contain drop-shadow-lg select-none"
+          loading="lazy"
+        />
+      </div>
+    );
+  }
 
   if (kind === 'location') {
     const mapsUrl = meta.mapsUrl || (meta.lat != null ? `https://www.google.com/maps?q=${meta.lat},${meta.lng}` : '#');

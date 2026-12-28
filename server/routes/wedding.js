@@ -3571,6 +3571,160 @@ router.delete('/documents/:id', [param('id').isInt().toInt()], async (req, res) 
   }
 });
 
+// ─── Time Capsule Letters (Surat Kapsul Waktu — server-enforced unlock) ────
+router.get('/capsules', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(
+      `SELECT c.*,
+              COALESCE(a.display_name, a.username, '') AS author_name,
+              COALESCE(r.display_name, r.username, '') AS recipient_name
+       FROM time_capsules c
+       LEFT JOIN users a ON c.author_id = a.id
+       LEFT JOIN users r ON c.recipient_id = r.id
+       ORDER BY c.unlock_date ASC, c.created_at DESC`
+    );
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayIso = today.toISOString().split('T')[0];
+
+    const capsules = rows.map((row) => {
+      const unlockStr = String(row.unlock_date || '');
+      const isLocked = unlockStr > todayIso;
+      let daysRemaining = 0;
+      if (isLocked && /^\d{4}-\d{2}-\d{2}$/.test(unlockStr)) {
+        const target = new Date(`${unlockStr}T00:00:00`);
+        daysRemaining = Math.max(1, Math.ceil((target.getTime() - today.getTime()) / 86400000));
+      }
+      return {
+        id: row.id,
+        title: row.title,
+        // Strictly withhold content from wire until unlock_date <= today
+        content: isLocked ? null : row.content,
+        unlock_date: unlockStr,
+        is_locked: isLocked,
+        days_remaining: daysRemaining,
+        author_id: row.author_id,
+        author_name: row.author_name,
+        recipient_id: row.recipient_id,
+        recipient_name: row.recipient_name,
+        is_author: Number(row.author_id) === Number(req.user.id),
+        opened_at: row.opened_at,
+        created_at: row.created_at
+      };
+    });
+
+    res.json({
+      capsules,
+      summary: {
+        total: capsules.length,
+        locked: capsules.filter((c) => c.is_locked).length,
+        unlocked: capsules.filter((c) => !c.is_locked).length
+      }
+    });
+  } catch (err) {
+    console.error('Get time capsules error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post(
+  '/capsules',
+  [
+    body('title').trim().isLength({ min: 1, max: 140 }).withMessage('Title is required'),
+    body('content').trim().isLength({ min: 1, max: 5000 }).withMessage('Letter content is required'),
+    body('unlock_date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Valid unlock date (YYYY-MM-DD) is required')
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+
+    try {
+      const db = getDb();
+      let recipientId = req.body.recipient_id ? parseInt(req.body.recipient_id, 10) : null;
+      if (!recipientId) {
+        const { rows: others } = await db.query('SELECT id FROM users WHERE id != $1 ORDER BY id ASC LIMIT 1', [req.user.id]);
+        recipientId = others[0]?.id || req.user.id;
+      }
+
+      const { rows } = await db.query(
+        `INSERT INTO time_capsules (title, content, unlock_date, author_id, recipient_id)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING *`,
+        [req.body.title.trim(), req.body.content.trim(), req.body.unlock_date, req.user.id, recipientId]
+      );
+      const created = rows[0];
+      const todayIso = new Date().toISOString().split('T')[0];
+      const isLocked = created.unlock_date > todayIso;
+
+      if (recipientId && Number(recipientId) !== Number(req.user.id)) {
+        sendPushToUser(recipientId, {
+          title: `💌 Time Capsule Sealed`,
+          body: `${req.user.display_name || req.user.username} sealed "${created.title}" — opens ${created.unlock_date}`,
+          url: '/wedding?tab=calendar&sub=calendar',
+          category: 'wedding'
+        }).catch(() => {});
+      }
+
+      res.status(201).json({
+        capsule: {
+          ...created,
+          content: isLocked ? null : created.content,
+          is_locked: isLocked
+        }
+      });
+    } catch (err) {
+      console.error('Create time capsule error:', err);
+      res.status(500).json({ error: 'Could not save time capsule' });
+    }
+  }
+);
+
+router.post('/capsules/:id/open', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('SELECT * FROM time_capsules WHERE id = $1', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Time capsule not found' });
+    const cap = rows[0];
+    const todayIso = new Date().toISOString().split('T')[0];
+    if (String(cap.unlock_date) > todayIso) {
+      return res.status(403).json({ error: `This letter is sealed until ${cap.unlock_date}` });
+    }
+    const { rows: updated } = await db.query(
+      'UPDATE time_capsules SET opened_at = COALESCE(opened_at, NOW()) WHERE id = $1 RETURNING *',
+      [req.params.id]
+    );
+    res.json({ capsule: { ...updated[0], is_locked: false } });
+  } catch (err) {
+    console.error('Open time capsule error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.delete('/capsules/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('SELECT * FROM time_capsules WHERE id = $1', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Time capsule not found' });
+    const row = rows[0];
+    if (row.author_id && Number(row.author_id) !== Number(req.user.id) && !req.user.is_admin) {
+      return res.status(403).json({ error: 'Only the author can delete this time capsule' });
+    }
+    await db.query('DELETE FROM time_capsules WHERE id = $1', [req.params.id]);
+    await moveToTrash(db, {
+      entityType: 'time_capsule',
+      entityId: row.id,
+      label: `💌 ${row.title}`,
+      payload: row,
+      deletedBy: req.user.id
+    });
+    res.json({ message: 'Time capsule moved to Trash (recoverable for 7 days)' });
+  } catch (err) {
+    console.error('Delete time capsule error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.checkAndSendVendorPaymentReminders = checkAndSendVendorPaymentReminders;
 
 module.exports = router;
