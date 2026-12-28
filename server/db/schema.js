@@ -442,6 +442,25 @@ async function initializeSchema(sql) {
         FOREIGN KEY (caller_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY (callee_id) REFERENCES users(id) ON DELETE CASCADE
       );
+
+      CREATE TABLE IF NOT EXISTS wedding_documents (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'kua' CHECK(category IN ('kua', 'vendor_contract', 'payment_proof', 'family_doc', 'other')),
+        event_phase TEXT NOT NULL DEFAULT 'wedding' CHECK(event_phase IN ('lamaran', 'wedding', 'general')),
+        status TEXT NOT NULL DEFAULT 'needed' CHECK(status IN ('needed', 'in_progress', 'ready')),
+        owner TEXT NOT NULL DEFAULT 'together',
+        file_path TEXT DEFAULT NULL,
+        file_name TEXT DEFAULT NULL,
+        file_mime TEXT DEFAULT NULL,
+        file_size INTEGER NOT NULL DEFAULT 0,
+        vendor_id INTEGER DEFAULT NULL REFERENCES wedding_vendors(id) ON DELETE SET NULL,
+        due_date TEXT DEFAULT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        uploaded_by INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      );
     `);
 
     // 2. Safe Index Creation
@@ -484,7 +503,8 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_wedding_tables_sort ON wedding_tables(sort_order, id)',
       'CREATE INDEX IF NOT EXISTS idx_couple_events_date ON couple_events(event_date DESC)',
       'CREATE INDEX IF NOT EXISTS idx_couple_events_cat_pin ON couple_events(category, is_pinned)',
-      'CREATE INDEX IF NOT EXISTS idx_call_sessions_callee_status ON call_sessions(callee_id, status, created_at DESC)'
+      'CREATE INDEX IF NOT EXISTS idx_call_sessions_callee_status ON call_sessions(callee_id, status, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_wedding_docs_cat_status ON wedding_documents(category, status)'
     ];
 
     for (const idxQuery of indexes) {
@@ -528,6 +548,9 @@ async function initializeSchema(sql) {
       "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS rsvp_venue TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS rsvp_event_time TEXT NOT NULL DEFAULT ''",
       "CREATE UNIQUE INDEX IF NOT EXISTS idx_wedding_settings_rsvp_token ON wedding_settings(rsvp_token) WHERE rsvp_token IS NOT NULL",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS wo_share_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+      "ALTER TABLE wedding_settings ADD COLUMN IF NOT EXISTS wo_share_token TEXT DEFAULT NULL",
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_wedding_settings_wo_token ON wedding_settings(wo_share_token) WHERE wo_share_token IS NOT NULL",
       "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS rsvp_token TEXT DEFAULT NULL",
       "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS rsvp_note TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE wedding_guests ADD COLUMN IF NOT EXISTS table_name TEXT NOT NULL DEFAULT ''",

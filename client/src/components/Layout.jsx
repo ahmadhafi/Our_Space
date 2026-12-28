@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
-import { Bell } from 'lucide-react';
+import { Bell, Search } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
@@ -11,6 +11,7 @@ import { updateAppBadge } from '../utils/badging';
 import { getMediaUrl } from '../utils/media';
 import IosInstallPrompt from './IosInstallPrompt';
 import NotificationCenterModal from './NotificationCenterModal';
+import GlobalSearchModal from './GlobalSearchModal';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -20,6 +21,18 @@ export default function Layout() {
   const location = useLocation();
   const isVisible = usePageVisible();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -138,11 +151,20 @@ export default function Layout() {
             </Link>
           </div>
           
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
+              title={tr('Search (Ctrl+K)', 'Cari (Ctrl+K)')}
+              aria-label={tr('Search', 'Cari')}
+            >
+              <Search className="w-[18px] h-[18px]" />
+            </button>
             <button
               type="button"
               onClick={() => setNotifOpen(true)}
-              className="relative min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
+              className="relative min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
               title={tr('Notifications', 'Notifikasi')}
               aria-label={tr('Notifications', 'Notifikasi')}
             >
@@ -155,7 +177,7 @@ export default function Layout() {
             </button>
             <Link
               to="/activity"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
+              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
               title={t('layout.activityLog')}
               aria-label={t('layout.activityLog')}
             >
@@ -164,7 +186,7 @@ export default function Layout() {
             <button
               type="button"
               onClick={handleLogout}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-rose-500/15 text-zinc-300 hover:text-rose-400 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
+              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-white/[0.07] hover:bg-rose-500/15 text-zinc-300 hover:text-rose-400 border border-white/[0.1] active:scale-95 transition-all cursor-pointer"
               title={t('common.logout')}
               aria-label={t('common.logout')}
             >
@@ -176,7 +198,7 @@ export default function Layout() {
 
         {/* Tablet (Icon Rail) & Desktop (Full) Sidebar Navigation */}
         <aside className="hidden md:flex flex-col md:w-20 lg:w-64 md:px-3 lg:px-5 py-6 border-r border-white/[0.07] bg-[#0e0e11]/90 backdrop-blur-xl h-screen sticky top-0 shrink-0">
-          <div className="flex items-center md:justify-center lg:justify-start gap-3 mb-8 px-1">
+          <div className="flex items-center md:justify-center lg:justify-start gap-2 mb-6 px-1">
             <img src="/icon-192.png" alt="Ours" className="w-9 h-9 rounded-xl border border-white/10 shadow-md shrink-0" />
             <div className="hidden lg:block flex-1 min-w-0">
               <h1 className="text-zinc-100 font-bold text-base leading-tight tracking-tight">Ours</h1>
@@ -197,6 +219,21 @@ export default function Layout() {
               )}
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="mb-4 flex items-center md:justify-center lg:justify-between gap-2 md:px-0 lg:px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-400 hover:text-zinc-200 transition-colors"
+            title={tr('Search everything (Ctrl+K)', 'Cari semua (Ctrl+K)')}
+          >
+            <span className="flex items-center gap-2">
+              <Search className="w-4 h-4 shrink-0" />
+              <span className="hidden lg:inline text-xs">{tr('Search…', 'Cari…')}</span>
+            </span>
+            <kbd className="hidden lg:inline-block text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-500 font-mono">
+              ⌘K
+            </kbd>
+          </button>
 
           <nav className="space-y-1.5 flex-1">
             {sidebarNavItems.map(({ path, label, icon: Icon }) => (
@@ -302,6 +339,7 @@ export default function Layout() {
           onClose={() => setNotifOpen(false)}
           onUnreadChange={(next) => mutateNotifs((prev) => ({ ...(prev || {}), unreadCount: next }), false)}
         />
+        <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
       </div>
     </div>
   );

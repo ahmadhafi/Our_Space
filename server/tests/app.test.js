@@ -1770,7 +1770,173 @@ test('Our Space Full Application Test Suite', async (t) => {
     await getDb().query("UPDATE wedding_settings SET rsvp_enabled = FALSE, rsvp_token = NULL, rsvp_venue = '', rsvp_event_time = '', rsvp_message = '', engagement_date = NULL, wedding_date = NULL");
   });
 
-  await t.test('18. Logout', async () => {
+  await t.test('18. Fase 1 Super-App (Global Search, KUA Document Vault, Focus This Week, Meeting Sync & Public WO Link)', async () => {
+    await getDb().query('DELETE FROM wedding_documents');
+
+    // --- A. KUA Document Vault (Seed + Multipart Upload + Update + Trash Restore) ---
+    const seedKuaRes = await request('POST', '/api/wedding/documents/seed-kua', { body: {} });
+    assert.equal(seedKuaRes.status, 201, `seed-kua failed: ${JSON.stringify(seedKuaRes.data)}`);
+    assert.ok(seedKuaRes.data.count >= 8, 'Should seed Indonesian KUA checklist');
+
+    const dueSoon = new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0];
+    const docForm = new FormData();
+    docForm.append('title', 'Kontrak Katering Grand Test');
+    docForm.append('category', 'vendor_contract');
+    docForm.append('event_phase', 'wedding');
+    docForm.append('status', 'in_progress');
+    docForm.append('owner', 'together');
+    docForm.append('due_date', dueSoon);
+    docForm.append('notes', 'DP 30% sudah dibayar');
+    docForm.append('file', new Blob([SAMPLE_PNG_BUFFER], { type: 'image/png' }), 'kontrak.png');
+
+    const docAddRes = await request('POST', '/api/wedding/documents', {
+      body: docForm,
+      isFormData: true
+    });
+    assert.equal(docAddRes.status, 201, `Doc upload failed: ${JSON.stringify(docAddRes.data)}`);
+    const docId = docAddRes.data.document.id;
+    assert.ok(docAddRes.data.document.file_path, 'Uploaded document should have file_path');
+
+    const docListRes = await request('GET', '/api/wedding/documents');
+    assert.equal(docListRes.status, 200);
+    assert.ok(docListRes.data.summary.total >= 9);
+
+    const docUpdRes = await request('PUT', `/api/wedding/documents/${docId}`, {
+      body: { status: 'ready' }
+    });
+    assert.equal(docUpdRes.status, 200);
+    assert.equal(docUpdRes.data.document.status, 'ready');
+
+    // Delete -> Trash -> Restore
+    const docDelRes = await request('DELETE', `/api/wedding/documents/${docId}`);
+    assert.equal(docDelRes.status, 200);
+    const trashRes = await request('GET', '/api/reports/trash');
+    const docTrash = trashRes.data.items.find((i) => i.entity_type === 'wedding_document' && i.label.includes('Kontrak Katering Grand Test'));
+    assert.ok(docTrash, 'Deleted wedding_document should appear in 7-day Trash');
+    const docRestoreRes = await request('POST', `/api/reports/trash/${docTrash.id}/restore`, { body: {} });
+    assert.equal(docRestoreRes.status, 200);
+    const restoredDocId = docRestoreRes.data.restored?.id;
+    assert.ok(restoredDocId);
+
+    // --- B. Global Search (Auth required + Cross-module hits) ---
+    const unauthSearch = await fetch(`${baseUrl}/api/search?q=Kontrak`);
+    assert.equal(unauthSearch.status, 401, 'Global search must require authentication');
+
+    const searchRes = await request('GET', '/api/search?q=Kontrak%20Katering');
+    assert.equal(searchRes.status, 200, `Search failed: ${JSON.stringify(searchRes.data)}`);
+    assert.ok(searchRes.data.total >= 1);
+    assert.ok(searchRes.data.results.documents.some((d) => d.title.includes('Kontrak Katering Grand Test')));
+
+    // --- C. Meeting -> Calendar & Bulk Sync Actions -> Checklist ---
+    const noteRes = await request('POST', '/api/wedding/notes', {
+      body: {
+        topic: 'Rapat Technical Meeting WO',
+        note_type: 'meeting',
+        event_phase: 'wedding',
+        meeting_date: dueSoon,
+        location: 'Hotel Ballroom',
+        decisions: 'Gladi bersih mulai jam 15:00',
+        action_items: [
+          { id: 'act-tm-1', text: 'Kirim playlist akad ke band', assigned_to: 'Hafi', due_date: dueSoon, done: false },
+          { id: 'act-tm-2', text: 'Konfirmasi jumlah porsi VIP', assigned_to: 'Lila', due_date: dueSoon, done: false }
+        ]
+      }
+    });
+    assert.equal(noteRes.status, 201);
+    const noteId = noteRes.data.note.id;
+
+    const toCalRes = await request('POST', `/api/wedding/notes/${noteId}/to-calendar`, { body: {} });
+    assert.equal(toCalRes.status, 201, `to-calendar failed: ${JSON.stringify(toCalRes.data)}`);
+    assert.ok(toCalRes.data.event?.id);
+
+    const syncAllRes1 = await request('POST', `/api/wedding/notes/${noteId}/sync-all-actions`, { body: {} });
+    assert.equal(syncAllRes1.status, 201, `sync-all-actions failed: ${JSON.stringify(syncAllRes1.data)}`);
+    assert.equal(syncAllRes1.data.syncedCount, 2);
+
+    // Second bulk sync must be idempotent (0 newly synced)
+    const syncAllRes2 = await request('POST', `/api/wedding/notes/${noteId}/sync-all-actions`, { body: {} });
+    assert.equal(syncAllRes2.status, 200);
+    assert.equal(syncAllRes2.data.syncedCount, 0);
+
+    // --- D. Overview documentsSummary & focusThisWeek ---
+    const ovRes = await request('GET', '/api/wedding/overview');
+    assert.equal(ovRes.status, 200);
+    assert.ok(ovRes.data.documentsSummary && ovRes.data.documentsSummary.total >= 9);
+    assert.ok(Array.isArray(ovRes.data.focusThisWeek) && ovRes.data.focusThisWeek.length >= 1, 'focusThisWeek should list upcoming synced tasks/events');
+
+    // --- E. Public Read-Only WO / Committee Share Link (Strict Privacy Allowlist) ---
+    const woVenRes = await request('POST', '/api/wedding/vendors', {
+      body: {
+        name: 'WO Test Catering',
+        category: 'Catering',
+        status: 'dp_paid',
+        contact_info: '081299998888',
+        total_price: 88000000,
+        paid_amount: 25000000,
+        notes: 'RAHASIA HARGA NEGOSIASI'
+      }
+    });
+    assert.equal(woVenRes.status, 201);
+    const woVenId = woVenRes.data.vendor.id;
+
+    const woGuestRes = await request('POST', '/api/wedding/guests', {
+      body: {
+        name: 'Pak Haji WO Test',
+        side: 'family',
+        pax: 4,
+        invitation_status: 'confirmed',
+        gift_amount: 5000000,
+        gift_note: 'RAHASIA ANGPAO',
+        notes: 'RAHASIA CATATAN TAMU'
+      }
+    });
+    assert.equal(woGuestRes.status, 201);
+    const woGuestId = woGuestRes.data.guest.id;
+
+    const woEnableRes = await request('PUT', '/api/wedding/settings', {
+      body: { wo_share_enabled: true }
+    });
+    assert.equal(woEnableRes.status, 200);
+    const woToken = woEnableRes.data.settings.wo_share_token;
+    assert.ok(woToken && woToken.length >= 16, 'Should auto-generate secure wo_share_token');
+
+    // Unauthenticated GET /api/public/wo/:token
+    const pubWoRes = await fetch(`${baseUrl}/api/public/wo/${woToken}`);
+    assert.equal(pubWoRes.status, 200);
+    const pubWoData = await pubWoRes.json();
+    const serialized = JSON.stringify(pubWoData);
+    assert.ok(pubWoData.vendors.some((v) => v.name === 'WO Test Catering' && v.contact_info === '081299998888'));
+    assert.ok(pubWoData.guests.some((g) => g.name === 'Pak Haji WO Test'));
+    // Strict privacy assertions — NEVER leak prices, payments, budgets, angpao, or private notes
+    assert.equal(pubWoData.event.target_budget, undefined);
+    assert.ok(!serialized.includes('88000000'), 'Must NOT leak vendor total_price');
+    assert.ok(!serialized.includes('25000000'), 'Must NOT leak vendor paid_amount');
+    assert.ok(!serialized.includes('RAHASIA HARGA NEGOSIASI'), 'Must NOT leak vendor private notes');
+    assert.ok(!serialized.includes('5000000'), 'Must NOT leak guest gift_amount');
+    assert.ok(!serialized.includes('RAHASIA ANGPAO'), 'Must NOT leak guest gift_note');
+    assert.ok(!serialized.includes('RAHASIA CATATAN TAMU'), 'Must NOT leak guest private notes');
+
+    // Invalid token -> 404
+    const badWoRes = await fetch(`${baseUrl}/api/public/wo/invalid_wo_token_xyz`);
+    assert.equal(badWoRes.status, 404);
+
+    // Disable WO share -> old token immediately returns 404
+    await request('PUT', '/api/wedding/settings', { body: { wo_share_enabled: false } });
+    const disabledWoRes = await fetch(`${baseUrl}/api/public/wo/${woToken}`);
+    assert.equal(disabledWoRes.status, 404);
+
+    // Cleanup Fase 1 test data
+    await getDb().query('DELETE FROM wedding_documents');
+    await getDb().query('DELETE FROM wedding_vendors WHERE id = $1', [woVenId]);
+    await getDb().query('DELETE FROM wedding_guests WHERE id = $1', [woGuestId]);
+    await getDb().query('DELETE FROM wedding_notes WHERE id = $1', [noteId]);
+    await getDb().query('DELETE FROM couple_events WHERE id = $1', [toCalRes.data.event.id]);
+    await getDb().query("DELETE FROM wedding_tasks WHERE title IN ('Kirim playlist akad ke band', 'Konfirmasi jumlah porsi VIP')");
+    await getDb().query('DELETE FROM trash_items');
+    await getDb().query('UPDATE wedding_settings SET wo_share_enabled = FALSE, wo_share_token = NULL');
+  });
+
+  await t.test('19. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

@@ -70,6 +70,7 @@ async function exportFullDatabaseSnapshot(db) {
     wedding_notes: await safeQuery('SELECT * FROM wedding_notes ORDER BY id ASC'),
     wedding_moodboard: await safeQuery('SELECT * FROM wedding_moodboard ORDER BY id ASC'),
     wedding_rundown: await safeQuery('SELECT * FROM wedding_rundown ORDER BY id ASC'),
+    wedding_documents: await safeQuery('SELECT * FROM wedding_documents ORDER BY id ASC'),
     couple_events: await safeQuery('SELECT * FROM couple_events ORDER BY id ASC'),
     posts: await safeQuery('SELECT * FROM posts ORDER BY id ASC'),
     post_media: await safeQuery('SELECT * FROM post_media ORDER BY id ASC'),
@@ -218,6 +219,7 @@ async function restoreDatabaseSnapshot(db, snapshot) {
     // Clear restorable domain tables in dependency-safe order
     await client.query('DELETE FROM wedding_transactions');
     await client.query('DELETE FROM wedding_notes');
+    await client.query('DELETE FROM wedding_documents');
     await client.query('DELETE FROM wedding_tasks');
     await client.query('DELETE FROM wedding_vendors');
     await client.query('DELETE FROM wedding_guests');
@@ -451,6 +453,33 @@ async function restoreDatabaseSnapshot(db, snapshot) {
       );
     }
     restoredCounts.wedding_rundown = (t.wedding_rundown || []).length;
+
+    // 15. Wedding Documents & KUA Vault
+    for (const r of t.wedding_documents || []) {
+      const cat = ['kua', 'vendor_contract', 'payment_proof', 'family_doc', 'other'].includes(r.category) ? r.category : 'kua';
+      const ph = ['lamaran', 'wedding', 'general'].includes(r.event_phase) ? r.event_phase : 'wedding';
+      const st = ['needed', 'in_progress', 'ready'].includes(r.status) ? r.status : 'needed';
+      await client.query(
+        `INSERT INTO wedding_documents (title, category, event_phase, status, owner, file_path, file_name, file_mime, file_size, vendor_id, due_date, notes, uploaded_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        [
+          r.title,
+          cat,
+          ph,
+          st,
+          r.owner || 'together',
+          r.file_path || null,
+          r.file_name || null,
+          r.file_mime || null,
+          Number(r.file_size || 0),
+          r.vendor_id ? (vendorIdMap.get(Number(r.vendor_id)) || null) : null,
+          r.due_date || null,
+          r.notes || '',
+          r.uploaded_by ? mapUserId(r.uploaded_by) : fallbackUserId
+        ]
+      );
+    }
+    restoredCounts.wedding_documents = (t.wedding_documents || []).length;
 
     await client.query('COMMIT');
     return { restoredCounts, safetyBackup: safetyBackup.filename };

@@ -156,6 +156,8 @@ app.use('/api/wedding', require('./routes/wedding'));
 app.use('/api/investments', require('./routes/investments'));
 app.use('/api/reports', require('./routes/reports'));
 app.use('/api/public/rsvp', require('./routes/publicRsvp'));
+app.use('/api/public/wo', require('./routes/publicWo'));
+app.use('/api/search', require('./routes/search'));
 app.use('/api/calls', require('./routes/calls'));
 
 // ── Health Check ──

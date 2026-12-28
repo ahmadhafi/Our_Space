@@ -1,10 +1,12 @@
-import { useState, useMemo, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Heart, Settings, Sparkles, BarChart3, Bell, Columns2, List,
   Star, CheckCircle2, ThumbsUp, ThumbsDown, AlertTriangle,
-  CalendarDays, MessageCircle, Link2, Users, Gift, LayoutGrid
+  CalendarDays, MessageCircle, Link2, Users, Gift, LayoutGrid,
+  FolderCheck, Share2, Copy, ExternalLink, RefreshCw, ArrowRight,
+  Flame, CreditCard, CheckSquare
 } from 'lucide-react';
 import useSWR from 'swr';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
@@ -17,6 +19,7 @@ const WeddingFinanceTab = lazy(() => import('../components/WeddingFinanceTab'));
 const SeserahanPlanner = lazy(() => import('../components/SeserahanPlanner'));
 const WeddingMoodboardTab = lazy(() => import('../components/WeddingMoodboardTab'));
 const WeddingRundownTab = lazy(() => import('../components/WeddingRundownTab'));
+const WeddingDocumentsTab = lazy(() => import('../components/WeddingDocumentsTab'));
 const WeddingNotesHub = lazy(() => import('../components/WeddingNotesHub'));
 const WeeklyReportModal = lazy(() => import('../components/WeeklyReportModal'));
 const AiCoachChatModal = lazy(() => import('../components/AiCoachChatModal'));
@@ -111,24 +114,49 @@ function getInviteStatusMeta(status, tr) {
 
 export default function WeddingPage() {
   const { t, tr } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
   // 5 calm main tabs (fit 1 phone screen without horizontal scroll)
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'dana' | 'prep' | 'guests' | 'calendar'
   const [danaSub, setDanaSub] = useState('budget'); // 'budget' | 'seserahan'
-  const [prepSub, setPrepSub] = useState('checklist'); // 'checklist' | 'vendors' | 'rundown' | 'moodboard'
+  const [prepSub, setPrepSub] = useState('checklist'); // 'checklist' | 'vendors' | 'docs' | 'rundown' | 'moodboard'
   const [calSub, setCalSub] = useState('calendar'); // 'calendar' | 'notes'
   const [showSettings, setShowSettings] = useState(false);
   const [showAiCoach, setShowAiCoach] = useState(false);
   const [showWeeklyReport, setShowWeeklyReport] = useState(false);
   const [showBurst, setShowBurst] = useState(false);
 
+  // Sync ?tab=...&sub=... from Global Search or deep links
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    const subParam = searchParams.get('sub');
+    if (!tabParam) return;
+    if (['overview', 'dana', 'prep', 'guests', 'calendar'].includes(tabParam)) {
+      setActiveTab(tabParam);
+      if (tabParam === 'dana' && ['budget', 'seserahan'].includes(subParam)) {
+        setDanaSub(subParam);
+      } else if (tabParam === 'prep' && ['checklist', 'vendors', 'docs', 'rundown', 'moodboard'].includes(subParam)) {
+        setPrepSub(subParam);
+      } else if (tabParam === 'calendar' && ['calendar', 'notes'].includes(subParam)) {
+        setCalSub(subParam);
+      }
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
   // Seamless routing helper for any shortcut button (keeps all legacy tab IDs working)
-  const switchTo = (tabId) => {
+  const switchTo = (tabId, subId) => {
+    if (subId && ['dana', 'prep', 'calendar'].includes(tabId)) {
+      if (tabId === 'dana') setDanaSub(subId);
+      if (tabId === 'prep') setPrepSub(subId);
+      if (tabId === 'calendar') setCalSub(subId);
+      return setActiveTab(tabId);
+    }
     if (tabId === 'overview') return setActiveTab('overview');
     if (tabId === 'budget' || tabId === 'seserahan') {
       setDanaSub(tabId);
       return setActiveTab('dana');
     }
-    if (['checklist', 'vendors', 'rundown', 'moodboard'].includes(tabId)) {
+    if (['checklist', 'vendors', 'docs', 'rundown', 'moodboard'].includes(tabId)) {
       setPrepSub(tabId);
       return setActiveTab('prep');
     }
@@ -151,6 +179,7 @@ export default function WeddingPage() {
   const { data: seserahanData, mutate: mutateSeserahan } = useSWR('/api/wedding/seserahan', apiGet);
   const { data: tasksData, mutate: mutateTasks } = useSWR('/api/wedding/tasks', apiGet);
   const { data: vendorsData, mutate: mutateVendors } = useSWR('/api/wedding/vendors', apiGet);
+  const { data: docsData, mutate: mutateDocs } = useSWR('/api/wedding/documents', apiGet);
   const { data: rundownData, mutate: mutateRundown } = useSWR('/api/wedding/rundown', apiGet);
   const { data: moodboardData, mutate: mutateMoodboard } = useSWR('/api/wedding/moodboard', apiGet);
   const { data: guestsData, mutate: mutateGuests } = useSWR('/api/wedding/guests', apiGet);
@@ -165,6 +194,7 @@ export default function WeddingPage() {
       mutateSeserahan(),
       mutateTasks(),
       mutateVendors(),
+      mutateDocs(),
       mutateRundown(),
       mutateMoodboard(),
       mutateGuests(),
@@ -307,10 +337,11 @@ export default function WeddingPage() {
 
       {activeTab === 'prep' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-4 bg-white/[0.04] p-1 rounded-xl border border-white/[0.06] gap-1">
+          <div className="grid grid-cols-5 bg-white/[0.04] p-1 rounded-xl border border-white/[0.06] gap-1">
             {[
               { id: 'checklist', label: tr('Tasks', 'Tugas') },
               { id: 'vendors', label: tr('Vendors', 'Vendor') },
+              { id: 'docs', label: tr('Docs', 'Berkas') },
               { id: 'rundown', label: tr('Rundown', 'Rundown') },
               { id: 'moodboard', label: tr('Mood', 'Mood') }
             ].map((sub) => (
@@ -343,6 +374,17 @@ export default function WeddingPage() {
               onRefresh={refreshAll}
               onCelebrate={triggerBurst}
             />
+          )}
+
+          {prepSub === 'docs' && (
+            <Suspense fallback={TAB_FALLBACK}>
+              <WeddingDocumentsTab
+                documentsData={docsData}
+                vendors={vendorsData?.vendors || []}
+                onRefresh={refreshAll}
+                onCelebrate={triggerBurst}
+              />
+            </Suspense>
           )}
 
           {prepSub === 'rundown' && (
@@ -449,8 +491,21 @@ export default function WeddingPage() {
 /* ─────────────────────────── OVERVIEW TAB ─────────────────────────── */
 function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
   const { locale, t, tr } = useLanguage();
+  const [showAllFocus, setShowAllFocus] = useState(false);
   if (!overview) return null;
-  const { countdown, savings, tasksSummary, vendorsSummary, guestsSummary, readinessPct, upcomingDeadlines, linkedGoal } = overview;
+  const {
+    countdown,
+    savings,
+    tasksSummary,
+    vendorsSummary,
+    guestsSummary,
+    documentsSummary,
+    focusThisWeek = [],
+    readinessPct,
+    upcomingDeadlines,
+    linkedGoal
+  } = overview;
+  const visibleFocus = showAllFocus ? focusThisWeek : focusThisWeek.slice(0, 3);
 
   const formattedDate = countdown?.weddingDate
     ? new Date(`${countdown.weddingDate}T00:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })
@@ -557,6 +612,99 @@ function OverviewTab({ overview, onOpenSettings, onSwitchTab }) {
             {t('wedding.openBudget')}
           </button>
         </div>
+      </div>
+
+      {/* Compact "Focus This Week" Priority Card */}
+      <div className="app-card p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Flame className="w-4 h-4 text-amber-400 shrink-0" />
+            <h3 className="text-sm font-bold text-zinc-100 truncate">
+              {tr('Focus This Week', 'Fokus Minggu Ini')}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSwitchTab('prep', 'docs')}
+            className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 transition-colors shrink-0"
+            title={tr('Open KUA & Contract Documents', 'Buka Berkas KUA & Kontrak')}
+          >
+            <FolderCheck className="w-3 h-3 text-amber-300" />
+            <span>
+              {tr('Docs', 'Berkas')} {documentsSummary?.ready || 0}/{documentsSummary?.total || 0}
+            </span>
+          </button>
+        </div>
+
+        {visibleFocus.length === 0 ? (
+          <div className="flex items-center justify-between gap-3 py-2 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
+            <span className="text-emerald-200">
+              {tr('All clear for this week — take a breath together!', 'Aman minggu ini — waktunya santai berdua!')}
+            </span>
+            <button
+              type="button"
+              onClick={() => onSwitchTab('prep', 'docs')}
+              className="text-[11px] font-semibold text-emerald-300 hover:underline shrink-0"
+            >
+              {tr('Check Docs →', 'Cek Berkas →')}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {visibleFocus.map((item) => {
+              const Icon =
+                item.kind === 'vendor'
+                  ? CreditCard
+                  : item.kind === 'document'
+                  ? FolderCheck
+                  : item.kind === 'calendar'
+                  ? CalendarDays
+                  : CheckSquare;
+              const iconCls = item.overdue
+                ? 'text-rose-400 bg-rose-500/15'
+                : item.kind === 'vendor'
+                ? 'text-amber-300 bg-amber-500/15'
+                : item.kind === 'document'
+                ? 'text-sky-300 bg-sky-500/15'
+                : 'text-emerald-300 bg-emerald-500/15';
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSwitchTab(item.targetTab, item.targetSub)}
+                  className="w-full text-left flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] transition-colors group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${iconCls}`}>
+                      <Icon className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-zinc-100 truncate">{item.title}</p>
+                      <p className="text-[11px] text-zinc-400 truncate">
+                        {item.overdue ? tr('Overdue · ', 'Terlambat · ') : ''}
+                        {item.due_date}
+                        {item.subtitle ? ` · ${item.subtitle}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-200 shrink-0" />
+                </button>
+              );
+            })}
+
+            {focusThisWeek.length > 3 && (
+              <button
+                type="button"
+                onClick={() => setShowAllFocus((v) => !v)}
+                className="w-full py-1.5 text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 text-center"
+              >
+                {showAllFocus
+                  ? tr('Show less', 'Tampilkan lebih sedikit')
+                  : tr('Show all {count} priorities', 'Lihat semua {count} prioritas', { count: focusThisWeek.length })}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Wedding Fund & Savings Pace */}
@@ -2309,7 +2457,7 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
 
 /* ─────────────────────────── SETTINGS MODAL ─────────────────────────── */
 function SettingsModal({ settings, goals, onClose, onSaved }) {
-  const { toast } = useUi();
+  const { toast, confirm } = useUi();
   const { t, tr } = useLanguage();
   const [title, setTitle] = useState(settings?.title || tr('Our Wedding', 'Pernikahan Kami'));
   const [weddingDate, setWeddingDate] = useState(settings?.wedding_date || '');
@@ -2318,7 +2466,63 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
   const [targetBudget, setTargetBudget] = useState(settings?.target_budget ? String(settings.target_budget) : '');
   const [linkedGoalId, setLinkedGoalId] = useState(settings?.linked_goal_id ? String(settings.linked_goal_id) : '');
   const [cateringCost, setCateringCost] = useState(settings?.catering_cost_per_pax ? String(settings.catering_cost_per_pax) : '');
+  const [woEnabled, setWoEnabled] = useState(Boolean(settings?.wo_share_enabled));
+  const [woToken, setWoToken] = useState(settings?.wo_share_token || '');
+  const [woBusy, setWoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const woShareUrl = woToken && typeof window !== 'undefined' ? `${window.location.origin}/wo/${woToken}` : '';
+
+  const handleToggleWoShare = async () => {
+    setWoBusy(true);
+    try {
+      const next = !woEnabled;
+      const res = await apiPut('/api/wedding/settings', { wo_share_enabled: next });
+      setWoEnabled(Boolean(res.settings?.wo_share_enabled));
+      setWoToken(res.settings?.wo_share_token || '');
+      toast.success(
+        next
+          ? tr('Committee / WO link enabled!', 'Tautan Panitia / WO aktif!')
+          : tr('Committee / WO link paused', 'Tautan Panitia / WO dinonaktifkan')
+      );
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setWoBusy(false);
+    }
+  };
+
+  const handleRegenerateWoToken = async () => {
+    const ok = await confirm({
+      title: tr('Generate a new WO link?', 'Buat tautan WO baru?'),
+      message: tr(
+        'Anyone using the old link will no longer have access.',
+        'Siapa pun yang masih memegang tautan lama tidak akan bisa membukanya lagi.'
+      ),
+      confirmText: tr('Regenerate', 'Buat Baru')
+    });
+    if (!ok) return;
+    setWoBusy(true);
+    try {
+      const res = await apiPut('/api/wedding/settings', { regenerate_wo_token: true });
+      setWoToken(res.settings?.wo_share_token || '');
+      toast.success(tr('New WO link generated!', 'Tautan WO baru berhasil dibuat!'));
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setWoBusy(false);
+    }
+  };
+
+  const handleCopyWoUrl = async () => {
+    if (!woShareUrl) return;
+    try {
+      await navigator.clipboard.writeText(woShareUrl);
+      toast.success(tr('WO link copied!', 'Tautan WO disalin!'));
+    } catch {
+      toast.error(tr('Could not copy link', 'Gagal menyalin tautan'));
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -2331,7 +2535,8 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
         lamaran_budget: parseInt(lamaranBudget || '0', 10) || 0,
         target_budget: parseInt(targetBudget || '0', 10) || 0,
         linked_goal_id: linkedGoalId ? Number(linkedGoalId) : null,
-        catering_cost_per_pax: parseInt(cateringCost || '0', 10) || 0
+        catering_cost_per_pax: parseInt(cateringCost || '0', 10) || 0,
+        wo_share_enabled: woEnabled
       });
       toast.success(tr('Wedding settings saved', 'Pengaturan pernikahan disimpan'));
       await onSaved();
@@ -2430,6 +2635,93 @@ function SettingsModal({ settings, goals, onClose, onSaved }) {
               className="input-field text-sm tabular-nums"
               min="0"
             />
+          </div>
+
+          {/* Public Read-Only Committee / WO / Family Share Link */}
+          <div className="rounded-2xl p-3.5 bg-white/[0.03] border border-white/[0.08] space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-zinc-100 flex items-center gap-1.5">
+                  <Share2 className="w-3.5 h-3.5 text-pink-300 shrink-0" />
+                  <span>{tr('Committee / WO Read-Only Link', 'Tautan Read-Only Panitia / WO')}</span>
+                </p>
+                <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
+                  {tr(
+                    'Share Rundown, Vendor PICs & Seating Tables without login. Budgets, prices, angpao & private notes are hidden.',
+                    'Bagikan Rundown, Kontak Vendor & Denah Meja tanpa login. Anggaran, harga, angpao & catatan pribadi tetap tersembunyi.'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={woBusy}
+                onClick={handleToggleWoShare}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all shrink-0 ${
+                  woEnabled
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    : 'bg-white/[0.06] text-zinc-400 border-white/10'
+                }`}
+              >
+                {woEnabled ? tr('Active', 'Aktif') : tr('Off', 'Nonaktif')}
+              </button>
+            </div>
+
+            {woEnabled && woShareUrl && (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    readOnly
+                    value={woShareUrl}
+                    className="input-field text-[11px] font-mono py-1.5 flex-1 min-w-0"
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCopyWoUrl}
+                    className="btn-secondary text-[11px] py-1.5 px-2.5 shrink-0"
+                    title={tr('Copy link', 'Salin tautan')}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <a
+                    href={woShareUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-secondary text-[11px] py-1.5 px-2.5"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>{tr('Preview', 'Pratinjau')}</span>
+                  </a>
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(
+                      tr(
+                        `Wedding Committee / WO Pack — ${title}:\n${woShareUrl}`,
+                        `Panduan Panitia / WO — ${title}:\n${woShareUrl}`
+                      )
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-secondary text-[11px] py-1.5 px-2.5 text-emerald-300 border-emerald-500/30"
+                  >
+                    <MessageCircle className="w-3 h-3" />
+                    <span>WhatsApp</span>
+                  </a>
+                  <button
+                    type="button"
+                    disabled={woBusy}
+                    onClick={handleRegenerateWoToken}
+                    className="btn-secondary text-[11px] py-1.5 px-2.5 ml-auto text-zinc-400"
+                    title={tr('Revoke old link & create a new one', 'Cabut tautan lama & buat baru')}
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>{tr('Reset Link', 'Reset')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex gap-2.5 pt-2">

@@ -246,12 +246,14 @@ router.get('/overview', async (req, res) => {
       ? goals.find(g => g.id === settings.linked_goal_id) || null
       : null;
 
-    const [tasksRes, vendorsRes, guestsRes, invSumRes, seserahanRes, weddingFin] = await Promise.all([
+    const [tasksRes, vendorsRes, guestsRes, invSumRes, seserahanRes, docsRes, coupleEvRes, weddingFin] = await Promise.all([
       db.query('SELECT * FROM wedding_tasks ORDER BY due_date ASC NULLS LAST, id ASC'),
       db.query('SELECT * FROM wedding_vendors ORDER BY due_date ASC NULLS LAST, id ASC'),
       db.query('SELECT * FROM wedding_guests'),
       db.query('SELECT COALESCE(SUM(current_value), 0) AS total FROM investments WHERE include_in_wedding = TRUE'),
       db.query('SELECT * FROM wedding_seserahan'),
+      db.query('SELECT * FROM wedding_documents ORDER BY id ASC'),
+      db.query('SELECT * FROM couple_events ORDER BY event_date ASC'),
       buildWeddingFinanceSummary(db)
     ]);
 
@@ -260,6 +262,8 @@ router.get('/overview', async (req, res) => {
     const guests = guestsRes.rows;
     const investmentSaved = Number(invSumRes.rows[0]?.total || 0);
     const seserahan = seserahanRes.rows;
+    const documents = docsRes.rows;
+    const coupleEvents = coupleEvRes.rows;
 
     // Dual countdown math (Lamaran + Wedding)
     const today = new Date();
@@ -364,6 +368,94 @@ router.get('/overview', async (req, res) => {
       readinessPct = tasksProgressPct;
     }
 
+    const toIso = (d) => d.toISOString().split('T')[0];
+    const todayIso = toIso(today);
+    const in14Days = new Date(today.getTime() + 14 * 86400000);
+    const in14Iso = toIso(in14Days);
+    const in7Days = new Date(today.getTime() + 7 * 86400000);
+    const in7Iso = toIso(in7Days);
+
+    const readyDocs = documents.filter((d) => d.status === 'ready').length;
+    const documentsSummary = {
+      total: documents.length,
+      ready: readyDocs,
+      needed: documents.filter((d) => d.status === 'needed').length,
+      progressPct: documents.length > 0 ? Math.round((readyDocs / documents.length) * 100) : 0
+    };
+
+    const focusItems = [];
+    // 1. Overdue or upcoming (<=14d) vendor payments
+    for (const v of bookedVendors) {
+      const left = Number(v.total_price || 0) - Number(v.paid_amount || 0);
+      if (left > 0 && v.due_date && v.due_date <= in14Iso) {
+        const overdue = v.due_date < todayIso;
+        focusItems.push({
+          id: `vendor-${v.id}`,
+          kind: 'vendor',
+          urgency: overdue ? 1 : 2,
+          overdue,
+          due_date: v.due_date,
+          title: v.name,
+          subtitle: `Rp ${left.toLocaleString('id-ID')}`,
+          targetTab: 'prep',
+          targetSub: 'vendors'
+        });
+      }
+    }
+    // 2. Overdue or upcoming (<=14d) incomplete tasks
+    for (const t of tasks) {
+      if (!t.is_completed && t.due_date && t.due_date <= in14Iso) {
+        const overdue = t.due_date < todayIso;
+        focusItems.push({
+          id: `task-${t.id}`,
+          kind: 'task',
+          urgency: overdue ? 1 : 3,
+          overdue,
+          due_date: t.due_date,
+          title: t.title,
+          subtitle: t.assigned_to || 'together',
+          targetTab: 'prep',
+          targetSub: 'checklist'
+        });
+      }
+    }
+    // 3. Upcoming (<=7d) calendar / couple events
+    for (const ev of coupleEvents) {
+      if (ev.event_date && ev.event_date >= todayIso && ev.event_date <= in7Iso) {
+        focusItems.push({
+          id: `event-${ev.id}`,
+          kind: 'calendar',
+          urgency: 3,
+          overdue: false,
+          due_date: ev.event_date,
+          title: ev.title,
+          subtitle: ev.category || 'moment',
+          targetTab: 'calendar',
+          targetSub: 'calendar'
+        });
+      }
+    }
+    // 4. Urgent/due documents or missing KUA docs
+    for (const d of documents) {
+      if (d.status !== 'ready' && d.due_date && d.due_date <= in14Iso) {
+        const overdue = d.due_date < todayIso;
+        focusItems.push({
+          id: `doc-${d.id}`,
+          kind: 'document',
+          urgency: overdue ? 2 : 4,
+          overdue,
+          due_date: d.due_date,
+          title: d.title,
+          subtitle: d.category,
+          targetTab: 'prep',
+          targetSub: 'docs'
+        });
+      }
+    }
+    const focusThisWeek = focusItems
+      .sort((a, b) => a.urgency - b.urgency || String(a.due_date || '').localeCompare(String(b.due_date || '')))
+      .slice(0, 6);
+
     const upcomingDeadlines = [
       ...tasks
         .filter(t => !t.is_completed && t.due_date)
@@ -417,6 +509,7 @@ router.get('/overview', async (req, res) => {
       },
       weddingFinance: weddingFin.summary,
       seserahanSummary,
+      documentsSummary,
       tasksSummary: {
         total: totalTasks,
         completed: completedTasks,
@@ -437,6 +530,7 @@ router.get('/overview', async (req, res) => {
         estimatedCateringCost
       },
       readinessPct,
+      focusThisWeek,
       upcomingDeadlines
     });
   } catch (err) {
@@ -457,7 +551,9 @@ router.put('/settings',
     body('wedding_budget_mode').optional().isIn(['manual', 'breakdown']),
     body('linked_goal_id').optional({ nullable: true }).custom(v => v === null || v === '' || Number.isInteger(Number(v))),
     body('catering_cost_per_pax').optional().isInt({ min: 0 }).withMessage('Catering cost per pax must be non-negative'),
-    body('notes').optional().trim().isLength({ max: 1000 })
+    body('notes').optional().trim().isLength({ max: 1000 }),
+    body('wo_share_enabled').optional().isBoolean(),
+    body('regenerate_wo_token').optional().isBoolean()
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -483,6 +579,13 @@ router.put('/settings',
         ? Number(req.body.catering_cost_per_pax)
         : existing.catering_cost_per_pax;
       const notes = req.body.notes !== undefined ? req.body.notes : existing.notes;
+      const wo_share_enabled = req.body.wo_share_enabled !== undefined
+        ? Boolean(req.body.wo_share_enabled)
+        : Boolean(existing.wo_share_enabled);
+      let wo_share_token = existing.wo_share_token || null;
+      if ((wo_share_enabled && !wo_share_token) || req.body.regenerate_wo_token) {
+        wo_share_token = crypto.randomBytes(16).toString('base64url');
+      }
 
       if (lamaran_budget_mode === 'breakdown') {
         const sumRes = await db.query(
@@ -501,10 +604,16 @@ router.put('/settings',
         `UPDATE wedding_settings
          SET title = $1, wedding_date = $2, engagement_date = $3, target_budget = $4,
              lamaran_budget = $5, lamaran_budget_mode = $6, wedding_budget_mode = $7,
-             linked_goal_id = $8, catering_cost_per_pax = $9, notes = $10, updated_at = NOW()
-         WHERE id = $11
+             linked_goal_id = $8, catering_cost_per_pax = $9, notes = $10,
+             wo_share_enabled = $11, wo_share_token = $12, updated_at = NOW()
+         WHERE id = $13
          RETURNING *`,
-        [title, wedding_date, engagement_date, target_budget, lamaran_budget, lamaran_budget_mode, wedding_budget_mode, linked_goal_id, catering_cost_per_pax, notes, existing.id]
+        [
+          title, wedding_date, engagement_date, target_budget,
+          lamaran_budget, lamaran_budget_mode, wedding_budget_mode,
+          linked_goal_id, catering_cost_per_pax, notes,
+          wo_share_enabled, wo_share_token, existing.id
+        ]
       );
 
       await db.query(
@@ -1476,6 +1585,96 @@ router.post('/notes/:id/sync-action', [param('id').isInt().toInt()], async (req,
     res.status(201).json({ note: updatedNotes[0], task: taskRows[0] });
   } catch (err) {
     console.error('Sync meeting action to checklist error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/wedding/notes/:id/sync-all-actions — 1-Tap convert ALL unsynced Action Items to Checklist tasks
+router.post('/notes/:id/sync-all-actions', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT * FROM wedding_notes WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Note not found' });
+    const note = curRows[0];
+
+    const items = Array.isArray(note.action_items) ? [...note.action_items] : [];
+    const stage = note.event_phase === 'lamaran' ? 'lamaran' : '6-3m';
+    const createdTasks = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item || !item.text || item.synced_task_id) continue;
+      const { rows: taskRows } = await db.query(
+        `INSERT INTO wedding_tasks (title, stage, category, assigned_to, due_date, notes)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING *`,
+        [
+          String(item.text).slice(0, 140),
+          stage,
+          note.category === 'Vendor' ? 'Vendor' : note.category === 'Family' ? 'Family' : 'Other',
+          item.assigned_to || 'together',
+          item.due_date || null,
+          `From meeting: ${note.topic}`
+        ]
+      );
+      items[i] = { ...item, synced_task_id: taskRows[0].id };
+      createdTasks.push(taskRows[0]);
+    }
+
+    if (createdTasks.length === 0) {
+      return res.json({ note, syncedCount: 0, tasks: [] });
+    }
+
+    const { rows: updatedNotes } = await db.query(
+      'UPDATE wedding_notes SET action_items = $1::jsonb, updated_by = $2, updated_at = NOW() WHERE id = $3 RETURNING *',
+      [JSON.stringify(items), req.user.id, note.id]
+    );
+
+    res.status(201).json({ note: updatedNotes[0], syncedCount: createdTasks.length, tasks: createdTasks });
+  } catch (err) {
+    console.error('Sync all meeting actions error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/wedding/notes/:id/to-calendar — 1-Tap save meeting summary/decisions into Shared Couple Calendar
+router.post('/notes/:id/to-calendar', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: curRows } = await db.query('SELECT * FROM wedding_notes WHERE id = $1', [req.params.id]);
+    if (!curRows.length) return res.status(404).json({ error: 'Note not found' });
+    const note = curRows[0];
+
+    const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.event_date || ''))
+      ? String(req.body.event_date)
+      : (/^\d{4}-\d{2}-\d{2}$/.test(String(note.meeting_date || '')) ? note.meeting_date : new Date().toISOString().split('T')[0]);
+
+    const parts = [];
+    if (note.location) parts.push(`Lokasi: ${note.location}`);
+    if (note.attendees) parts.push(`Peserta: ${note.attendees}`);
+    if (note.decisions && note.decisions.trim()) parts.push(`Keputusan:\n${note.decisions.trim()}`);
+    if (note.content && note.content.trim()) parts.push(note.content.trim());
+    const content = parts.join('\n\n').slice(0, 1200);
+
+    const { rows } = await db.query(
+      `INSERT INTO couple_events (title, event_date, category, content, is_pinned, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [
+        String(req.body?.title || note.topic || 'Hasil Rapat').slice(0, 140),
+        eventDate,
+        req.body?.category && ['moment', 'reminder', 'reflection', 'appreciation', 'promise'].includes(req.body.category)
+          ? req.body.category
+          : 'promise',
+        content,
+        Boolean(req.body?.is_pinned),
+        req.user.id
+      ]
+    );
+
+    res.status(201).json({ event: rows[0] });
+  } catch (err) {
+    console.error('Convert meeting to calendar error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -3134,6 +3333,240 @@ router.delete('/couple-events/:id', [param('id').isInt().toInt()], async (req, r
     res.json({ message: 'Entry moved to Trash (recoverable for 7 days)' });
   } catch (err) {
     console.error('Delete couple event error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Wedding Documents & KUA Checklist Vault ──
+
+const VALID_DOC_CATS = ['kua', 'vendor_contract', 'payment_proof', 'family_doc', 'other'];
+const VALID_DOC_PHASES = ['lamaran', 'wedding', 'general'];
+const VALID_DOC_STATUSES = ['needed', 'in_progress', 'ready'];
+
+const DEFAULT_KUA_DOCUMENTS = [
+  { title: 'Scan KTP & KK Kedua Mempelai', category: 'kua', event_phase: 'wedding', owner: 'together', notes: 'Fotokopi & file digital KTP + Kartu Keluarga Hafi & Lila' },
+  { title: 'Surat Pengantar RT/RW & Formulir N1–N4 Kelurahan', category: 'kua', event_phase: 'wedding', owner: 'together', notes: 'Diurus di kelurahan sesuai domisili KTP masing-masing' },
+  { title: 'Akta Kelahiran & Ijazah Terakhir (Kedua Mempelai)', category: 'kua', event_phase: 'wedding', owner: 'together', notes: 'Untuk verifikasi data nama & orang tua di KUA' },
+  { title: 'Pas Foto Latar Biru 2x3 (4 lbr) & 4x6 (2 lbr)', category: 'kua', event_phase: 'wedding', owner: 'together', notes: 'Simpan juga file softcopy resolusi tinggi untuk daftar online Simkah' },
+  { title: 'Surat Keterangan Sehat & Imunisasi TT Catin (Puskesmas)', category: 'kua', event_phase: 'wedding', owner: 'together', notes: 'Diambil di puskesmas terdekat sebelum daftar KUA' },
+  { title: 'Surat Rekomendasi Numpang Nikah (Jika Beda Kecamatan)', category: 'kua', event_phase: 'wedding', owner: 'together', notes: 'Diperlukan bila akad berlangsung di luar kecamatan domisili KTP' },
+  { title: 'Fotokopi KTP Orang Tua / Wali Nikah & 2 Saksi', category: 'family_doc', event_phase: 'wedding', owner: 'together', notes: 'Siapkan jauh hari agar tidak tercecer saat daftar KUA' },
+  { title: 'Kontrak & Rincian Paket Venue / Gedung', category: 'vendor_contract', event_phase: 'wedding', owner: 'together', notes: 'Simpan PDF kontrak final + jadwal pelunasan' },
+  { title: 'Kontrak & Menu Final Catering', category: 'vendor_contract', event_phase: 'wedding', owner: 'together', notes: 'Pastikan jumlah pax, bonus stall, dan jadwal test food tercatat' },
+  { title: 'Kuitansi DP & Bukti Transfer Vendor Utama', category: 'payment_proof', event_phase: 'general', owner: 'together', notes: 'Kumpulkan seluruh bukti DP agar mudah rekonsiliasi' }
+];
+
+router.get('/documents', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query(`
+      SELECT d.*, v.name AS vendor_name
+      FROM wedding_documents d
+      LEFT JOIN wedding_vendors v ON d.vendor_id = v.id
+      ORDER BY CASE WHEN d.status = 'needed' THEN 0 WHEN d.status = 'in_progress' THEN 1 ELSE 2 END,
+               d.due_date ASC NULLS LAST,
+               d.id DESC
+    `);
+    const total = rows.length;
+    const ready = rows.filter((d) => d.status === 'ready').length;
+    res.json({
+      documents: rows,
+      summary: {
+        total,
+        ready,
+        inProgress: rows.filter((d) => d.status === 'in_progress').length,
+        needed: rows.filter((d) => d.status === 'needed').length,
+        progressPct: total > 0 ? Math.round((ready / total) * 100) : 0
+      }
+    });
+  } catch (err) {
+    console.error('Get wedding documents error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/documents/seed-kua', async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows: existing } = await db.query('SELECT LOWER(TRIM(title)) AS title FROM wedding_documents');
+    const existingSet = new Set(existing.map((r) => r.title));
+    let inserted = 0;
+
+    for (const item of DEFAULT_KUA_DOCUMENTS) {
+      if (existingSet.has(item.title.toLowerCase().trim())) continue;
+      await db.query(
+        `INSERT INTO wedding_documents (title, category, event_phase, status, owner, notes, uploaded_by)
+         VALUES ($1, $2, $3, 'needed', $4, $5, $6)`,
+        [item.title, item.category, item.event_phase, item.owner, item.notes, req.user.id]
+      );
+      inserted++;
+    }
+
+    res.status(201).json({ count: inserted, message: inserted > 0 ? `Added ${inserted} starter KUA & contract items` : 'KUA checklist already exists' });
+  } catch (err) {
+    console.error('Seed KUA documents error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post(
+  '/documents',
+  attachmentUpload.single('file'),
+  [
+    body('title').trim().isLength({ min: 1, max: 160 }).withMessage('Document title is required'),
+    body('category').optional().isIn(VALID_DOC_CATS),
+    body('event_phase').optional().isIn(VALID_DOC_PHASES),
+    body('status').optional().isIn(VALID_DOC_STATUSES),
+    body('owner').optional().trim().isLength({ max: 60 }),
+    body('due_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/),
+    body('notes').optional().trim().isLength({ max: 1000 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+
+    try {
+      const db = getDb();
+      let file_path = null;
+      let file_name = null;
+      let file_mime = null;
+      let file_size = 0;
+      if (req.file) {
+        file_path = await saveMedia('wedding-docs', req.file.originalname, req.file.buffer);
+        file_name = String(req.file.originalname || 'Document').slice(0, 140);
+        file_mime = String(req.file.mimetype || 'application/octet-stream').slice(0, 100);
+        file_size = Number(req.file.size || 0);
+      }
+
+      const vendorId = req.body.vendor_id ? parseInt(req.body.vendor_id, 10) : null;
+      const status = req.body.status || (req.file ? 'ready' : 'needed');
+      const { rows } = await db.query(
+        `INSERT INTO wedding_documents (title, category, event_phase, status, owner, file_path, file_name, file_mime, file_size, vendor_id, due_date, notes, uploaded_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         RETURNING *`,
+        [
+          req.body.title.trim(),
+          VALID_DOC_CATS.includes(req.body.category) ? req.body.category : 'kua',
+          VALID_DOC_PHASES.includes(req.body.event_phase) ? req.body.event_phase : 'wedding',
+          VALID_DOC_STATUSES.includes(status) ? status : 'needed',
+          (req.body.owner || 'together').trim(),
+          file_path,
+          file_name,
+          file_mime,
+          file_size,
+          Number.isInteger(vendorId) && vendorId > 0 ? vendorId : null,
+          req.body.due_date || null,
+          (req.body.notes || '').trim(),
+          req.user.id
+        ]
+      );
+
+      res.status(201).json({ document: rows[0] });
+    } catch (err) {
+      console.error('Create wedding document error:', err);
+      res.status(500).json({ error: 'Could not save document' });
+    }
+  }
+);
+
+router.put(
+  '/documents/:id',
+  attachmentUpload.single('file'),
+  [
+    param('id').isInt().toInt(),
+    body('title').optional().trim().isLength({ min: 1, max: 160 }),
+    body('category').optional().isIn(VALID_DOC_CATS),
+    body('event_phase').optional().isIn(VALID_DOC_PHASES),
+    body('status').optional().isIn(VALID_DOC_STATUSES),
+    body('owner').optional().trim().isLength({ max: 60 }),
+    body('due_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/),
+    body('notes').optional().trim().isLength({ max: 1000 })
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+
+    try {
+      const db = getDb();
+      const { rows: curRows } = await db.query('SELECT * FROM wedding_documents WHERE id = $1', [req.params.id]);
+      if (!curRows.length) return res.status(404).json({ error: 'Document not found' });
+      const cur = curRows[0];
+
+      let file_path = cur.file_path;
+      let file_name = cur.file_name;
+      let file_mime = cur.file_mime;
+      let file_size = Number(cur.file_size || 0);
+      let nextStatus = req.body.status !== undefined ? req.body.status : cur.status;
+
+      if (req.file) {
+        const oldPath = cur.file_path;
+        file_path = await saveMedia('wedding-docs', req.file.originalname, req.file.buffer);
+        file_name = String(req.file.originalname || 'Document').slice(0, 140);
+        file_mime = String(req.file.mimetype || 'application/octet-stream').slice(0, 100);
+        file_size = Number(req.file.size || 0);
+        if (req.body.status === undefined) nextStatus = 'ready';
+        if (oldPath) await deleteMedia(oldPath).catch(() => {});
+      } else if (req.body.remove_file === true || req.body.remove_file === 'true') {
+        if (cur.file_path) await deleteMedia(cur.file_path).catch(() => {});
+        file_path = null;
+        file_name = null;
+        file_mime = null;
+        file_size = 0;
+      }
+
+      const vendorId = req.body.vendor_id !== undefined
+        ? (req.body.vendor_id ? parseInt(req.body.vendor_id, 10) : null)
+        : cur.vendor_id;
+
+      const { rows } = await db.query(
+        `UPDATE wedding_documents
+         SET title = $1, category = $2, event_phase = $3, status = $4, owner = $5,
+             file_path = $6, file_name = $7, file_mime = $8, file_size = $9,
+             vendor_id = $10, due_date = $11, notes = $12, updated_at = NOW()
+         WHERE id = $13
+         RETURNING *`,
+        [
+          req.body.title !== undefined ? req.body.title.trim() : cur.title,
+          req.body.category !== undefined ? req.body.category : cur.category,
+          req.body.event_phase !== undefined ? req.body.event_phase : cur.event_phase,
+          nextStatus,
+          req.body.owner !== undefined ? req.body.owner.trim() : cur.owner,
+          file_path,
+          file_name,
+          file_mime,
+          file_size,
+          Number.isInteger(vendorId) && vendorId > 0 ? vendorId : null,
+          req.body.due_date !== undefined ? (req.body.due_date || null) : cur.due_date,
+          req.body.notes !== undefined ? req.body.notes.trim() : cur.notes,
+          req.params.id
+        ]
+      );
+
+      res.json({ document: rows[0] });
+    } catch (err) {
+      console.error('Update wedding document error:', err);
+      res.status(500).json({ error: 'Could not update document' });
+    }
+  }
+);
+
+router.delete('/documents/:id', [param('id').isInt().toInt()], async (req, res) => {
+  try {
+    const db = getDb();
+    const { rows } = await db.query('DELETE FROM wedding_documents WHERE id = $1 RETURNING *', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Document not found' });
+    const row = rows[0];
+    await moveToTrash(db, {
+      entityType: 'wedding_document',
+      entityId: row.id,
+      label: row.title,
+      payload: row,
+      deletedBy: req.user.id,
+      mediaPaths: row.file_path ? [row.file_path] : []
+    });
+    res.json({ message: 'Document moved to Trash (recoverable for 7 days)' });
+  } catch (err) {
+    console.error('Delete wedding document error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

@@ -135,6 +135,8 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
   const [copiedId, setCopiedId] = useState(null);
   const [uploadingNoteId, setUploadingNoteId] = useState(null);
   const [syncingActionKey, setSyncingActionKey] = useState(null);
+  const [syncingAllNoteId, setSyncingAllNoteId] = useState(null);
+  const [addingCalNoteId, setAddingCalNoteId] = useState(null);
 
   // AI Meeting Summarizer state inside modal
   const [showAiBox, setShowAiBox] = useState(false);
@@ -360,6 +362,44 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
       toast.error(err.message || tr('Could not sync to checklist', 'Gagal menyinkronkan ke daftar tugas'));
     } finally {
       setSyncingActionKey(null);
+    }
+  };
+
+  const handleSyncAllActions = async (note) => {
+    setSyncingAllNoteId(note.id);
+    try {
+      const res = await apiPost(`/api/wedding/notes/${note.id}/sync-all-actions`, {});
+      if (res.syncedCount > 0) {
+        toast.success(
+          tr(
+            'Synced {count} action items to Checklist!',
+            '{count} tindak lanjut disinkronkan ke Daftar Tugas!',
+            { count: res.syncedCount }
+          )
+        );
+        if (onCelebrate) onCelebrate();
+        await onRefresh();
+      } else {
+        toast.info(tr('All action items are already in Checklist', 'Semua tindak lanjut sudah ada di Daftar Tugas'));
+      }
+    } catch (err) {
+      toast.error(err.message || tr('Could not sync actions', 'Gagal menyinkronkan tugas'));
+    } finally {
+      setSyncingAllNoteId(null);
+    }
+  };
+
+  const handleAddToCalendar = async (note) => {
+    setAddingCalNoteId(note.id);
+    try {
+      await apiPost(`/api/wedding/notes/${note.id}/to-calendar`, {});
+      toast.success(tr('Added to Shared Calendar!', 'Ditambahkan ke Kalender Bersama!'));
+      if (onCelebrate) onCelebrate();
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.message || tr('Could not add to calendar', 'Gagal menambahkan ke kalender'));
+    } finally {
+      setAddingCalNoteId(null);
     }
   };
 
@@ -622,6 +662,16 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
+                      disabled={addingCalNoteId === note.id}
+                      onClick={() => handleAddToCalendar(note)}
+                      className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/10 text-zinc-300 hover:text-white transition-colors disabled:opacity-50"
+                      title={tr('Send to Shared Calendar', 'Kirim ke Kalender Bersama')}
+                      aria-label={tr('Send to Shared Calendar', 'Kirim ke Kalender Bersama')}
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleCopyWhatsApp(note)}
                       className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/10 text-zinc-300 hover:text-white transition-colors"
                       title={tr('Copy formatted MoM for WhatsApp', 'Salin notulen rapi untuk WhatsApp')}
@@ -727,13 +777,27 @@ export default function WeddingNotesHub({ notes = [], vendors = [], users = [], 
                 {/* Action Items with 1-Tap Sync to Checklist */}
                 {actions.length > 0 && (
                   <div className="space-y-2 pt-2 border-t border-white/[0.06]">
-                    <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 flex items-center gap-1.5">
-                      <ListChecks className="w-3.5 h-3.5" />
-                      {tr('Action Items ({done}/{total})', 'Tindak Lanjut ({done}/{total})', {
-                        done: actions.filter((a) => a.done).length,
-                        total: actions.length
-                      })}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 flex items-center gap-1.5">
+                        <ListChecks className="w-3.5 h-3.5" />
+                        {tr('Action Items ({done}/{total})', 'Tindak Lanjut ({done}/{total})', {
+                          done: actions.filter((a) => a.done).length,
+                          total: actions.length
+                        })}
+                      </p>
+                      {actions.some((a) => !a.synced_task_id && !a.done) && (
+                        <button
+                          type="button"
+                          disabled={syncingAllNoteId === note.id}
+                          onClick={() => handleSyncAllActions(note)}
+                          className="text-[10px] font-semibold px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 border border-white/[0.08] transition-colors disabled:opacity-50"
+                        >
+                          {syncingAllNoteId === note.id
+                            ? tr('Syncing…', 'Menyinkronkan…')
+                            : tr('Sync All Tasks', 'Sync Semua Tugas')}
+                        </button>
+                      )}
+                    </div>
                     <div className="space-y-1.5">
                       {actions.map((act) => {
                         const syncKey = `${note.id}-${act.id}`;
