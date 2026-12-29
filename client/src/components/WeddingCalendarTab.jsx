@@ -1,6 +1,6 @@
 import { useMemo, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import {
   ChevronLeft,
   ChevronRight,
@@ -29,6 +29,7 @@ import { getMediaUrl } from '../utils/media';
 import { useLanguage } from '../i18n';
 import { useUi } from './UiProvider';
 import TimeCapsuleSection from './TimeCapsuleSection';
+import { PRESET_MOODS } from './CoupleMoodBar';
 
 const WEDDING_TYPE_META = {
   milestone: { dot: 'bg-pink-400', badge: 'bg-pink-500/15 text-pink-300 border-pink-400/25', Icon: Heart },
@@ -111,6 +112,7 @@ export default function WeddingCalendarTab({
 }) {
   const { tr, locale } = useLanguage();
   const { toast, confirm, openLightbox } = useUi();
+  const { mutate: globalMutate } = useSWRConfig();
 
   const todayIso = getWibTodayIso();
   const [cursor, setCursor] = useState(() => {
@@ -123,8 +125,10 @@ export default function WeddingCalendarTab({
   const [exporting, setExporting] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
-  const { data: moodHistoryData } = useSWR('/api/profile/mood/history', apiGet, {
-    revalidateOnFocus: true
+  const { data: moodHistoryData, mutate: mutateMoodHistory } = useSWR('/api/profile/mood/history', apiGet, {
+    revalidateOnMount: true,
+    revalidateOnFocus: true,
+    refreshInterval: 30000
   });
   const moodPeople = moodHistoryData?.people || [];
   const moodsByDate = useMemo(() => {
@@ -140,6 +144,66 @@ export default function WeddingCalendarTab({
     }
     return map;
   }, [moodHistoryData]);
+
+  // Inline Mood Editor Modal (two-way synced with Main Page CoupleMoodBar)
+  const [moodModalOpen, setMoodModalOpen] = useState(false);
+  const [moodEmoji, setMoodEmoji] = useState('🥰');
+  const [moodText, setMoodText] = useState('');
+  const [moodSaving, setMoodSaving] = useState(false);
+
+  const openMoodEditor = (existingLog) => {
+    setMoodEmoji(existingLog?.mood_emoji || '🥰');
+    setMoodText(existingLog?.mood_text || '');
+    setMoodModalOpen(true);
+  };
+
+  const handleSaveCalendarMood = async (e) => {
+    e.preventDefault();
+    if (!moodEmoji || moodSaving) return;
+    setMoodSaving(true);
+    try {
+      await apiPut('/api/profile/mood', {
+        mood_date: selectedDay,
+        mood_emoji: moodEmoji,
+        mood_text: moodText.trim()
+      });
+      await Promise.all([
+        mutateMoodHistory(),
+        globalMutate('/api/profile/mood')
+      ]);
+      setMoodModalOpen(false);
+      toast.success(
+        selectedDay === todayIso
+          ? tr('Mood saved & synced to Home!', 'Mood disimpan & tersinkron ke Beranda!')
+          : tr('Mood saved on calendar!', 'Mood tercatat di kalender!')
+      );
+    } catch (err) {
+      toast.error(err.message || tr('Could not save mood', 'Gagal menyimpan mood'));
+    } finally {
+      setMoodSaving(false);
+    }
+  };
+
+  const handleClearCalendarMood = async () => {
+    setMoodSaving(true);
+    try {
+      await apiPut('/api/profile/mood', {
+        mood_date: selectedDay,
+        mood_emoji: null,
+        mood_text: ''
+      });
+      await Promise.all([
+        mutateMoodHistory(),
+        globalMutate('/api/profile/mood')
+      ]);
+      setMoodModalOpen(false);
+      toast.info(tr('Mood cleared', 'Mood dihapus'));
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setMoodSaving(false);
+    }
+  };
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -742,30 +806,37 @@ export default function WeddingCalendarTab({
         {scope !== 'wedding' && moodPeople.length > 0 && (() => {
           const dayLogs = moodsByDate[selectedDay] || [];
           const logByUid = new Map(dayLogs.map((l) => [Number(l.user_id), l]));
-          const showMoodBox = dayLogs.length > 0 || selectedDay === todayIso;
-          if (!showMoodBox) return null;
+          const myPerson = moodPeople.find((p) => p.is_me);
+          const myDayLog = myPerson ? logByUid.get(Number(myPerson.id)) : null;
           return (
             <div className="space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                {tr('Daily Mood Notes', 'Catatan Mood Harian')}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  {tr('Daily Mood Notes', 'Catatan Mood Harian')}
+                </p>
+                {myPerson && (
+                  <button
+                    type="button"
+                    onClick={() => openMoodEditor(myDayLog)}
+                    className="text-[10px] font-semibold hover:underline"
+                    style={{ color: 'var(--color-accent)' }}
+                  >
+                    {myDayLog ? tr('Edit my mood', 'Ubah moodku') : tr('+ Set my mood', '+ Pasang moodku')}
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {moodPeople.map((p) => {
                   const log = logByUid.get(Number(p.id));
                   const st = getInitialStyle(p.initial);
-                  return (
-                    <div
-                      key={p.id}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border ${
-                        log ? st.card : 'bg-white/[0.02] border-white/[0.06]'
-                      }`}
-                    >
+                  const inner = (
+                    <>
                       <div
                         className={`w-7 h-7 rounded-full border text-xs font-extrabold flex items-center justify-center shrink-0 ${st.avatar}`}
                       >
                         {p.initial}
                       </div>
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 text-left">
                         <div className="flex items-center gap-1.5">
                           <span className="text-xs font-bold text-zinc-100 truncate">{p.display_name}</span>
                           {log?.mood_emoji && <span className="text-sm leading-none">{log.mood_emoji}</span>}
@@ -773,9 +844,37 @@ export default function WeddingCalendarTab({
                         <p className="text-[11px] text-zinc-300 truncate">
                           {log
                             ? log.mood_text || tr('Mood recorded', 'Mood tercatat')
+                            : p.is_me
+                            ? tr('Tap to log mood for this day', 'Ketuk untuk pasang mood hari ini')
                             : tr('No mood logged on this day', 'Belum ada mood di hari ini')}
                         </p>
                       </div>
+                    </>
+                  );
+
+                  if (p.is_me) {
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => openMoodEditor(log)}
+                        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border transition-all active:scale-[0.98] hover:brightness-110 ${
+                          log ? st.card : 'bg-white/[0.03] border-white/[0.08]'
+                        }`}
+                      >
+                        {inner}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={p.id}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border ${
+                        log ? st.card : 'bg-white/[0.02] border-white/[0.06]'
+                      }`}
+                    >
+                      {inner}
                     </div>
                   );
                 })}
@@ -783,6 +882,96 @@ export default function WeddingCalendarTab({
             </div>
           );
         })()}
+
+        {/* Calendar Mood Editor Modal */}
+        {moodModalOpen &&
+          createPortal(
+            <div className="modal-overlay" onClick={() => setMoodModalOpen(false)}>
+              <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+                  <div>
+                    <h3 className="font-bold text-base text-white flex items-center gap-2">
+                      <Sparkles className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+                      {tr('Daily Mood', 'Mood Harian')}
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">{selectedDay}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMoodModalOpen(false)}
+                    className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 flex items-center justify-center"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveCalendarMood} className="space-y-3.5">
+                  <div className="grid grid-cols-5 gap-2">
+                    {PRESET_MOODS.map((item) => {
+                      const active = moodEmoji === item.emoji;
+                      return (
+                        <button
+                          key={item.emoji}
+                          type="button"
+                          onClick={() => {
+                            setMoodEmoji(item.emoji);
+                            if (!moodText.trim()) setMoodText(tr(item.en, item.id));
+                          }}
+                          className={`flex flex-col items-center gap-1 py-2 px-1 rounded-2xl border transition-all active:scale-95 ${
+                            active
+                              ? 'bg-white/15 border-pink-400/60 scale-[1.03]'
+                              : 'bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          <span className="text-2xl leading-none">{item.emoji}</span>
+                          <span className="text-[10px] text-zinc-300 truncate max-w-full">
+                            {tr(item.en, item.id)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-medium text-zinc-400 block mb-1">
+                      {selectedDay === todayIso
+                        ? tr('Short note (auto-syncs with Home screen)', 'Catatan singkat (otomatis sinkron ke Beranda)')
+                        : tr('Short note for this date', 'Catatan singkat untuk tanggal ini')}
+                    </label>
+                    <input
+                      type="text"
+                      value={moodText}
+                      onChange={(e) => setMoodText(e.target.value)}
+                      maxLength={80}
+                      placeholder={tr('e.g. Happy day together...', 'cth. Hari yang menyenangkan...')}
+                      className="input-field text-sm"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    {(moodsByDate[selectedDay] || []).some((l) => moodPeople.find((p) => p.is_me)?.id === l.user_id) && (
+                      <button
+                        type="button"
+                        onClick={handleClearCalendarMood}
+                        disabled={moodSaving}
+                        className="btn-secondary text-xs text-rose-300 border-rose-500/30 px-3"
+                        title={tr('Clear mood', 'Hapus mood')}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setMoodModalOpen(false)} className="btn-secondary flex-1 text-xs">
+                      {tr('Cancel', 'Batal')}
+                    </button>
+                    <button type="submit" disabled={moodSaving} className="btn-primary flex-1 text-xs disabled:opacity-50">
+                      {moodSaving ? tr('Saving…', 'Menyimpan…') : tr('Save Mood', 'Simpan Mood')}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>,
+            document.body
+          )}
 
         {selectedEvents.length === 0 ? (
           (moodsByDate[selectedDay] || []).length === 0 && (

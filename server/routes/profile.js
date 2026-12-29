@@ -81,27 +81,41 @@ router.get('/mood/history', async (req, res) => {
       ? req.query.month
       : null;
 
-    const [{ rows: users }, logsRes] = await Promise.all([
-      db.query('SELECT id, username, display_name, avatar FROM users ORDER BY id ASC'),
-      month
-        ? db.query(
-            `SELECT l.id, l.user_id, l.mood_date, l.mood_emoji, l.mood_text, l.updated_at,
-                    u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar
-             FROM daily_mood_logs l
-             JOIN users u ON l.user_id = u.id
-             WHERE l.mood_date LIKE $1
-             ORDER BY l.mood_date DESC, l.user_id ASC`,
-            [`${month}-%`]
-          )
-        : db.query(
-            `SELECT l.id, l.user_id, l.mood_date, l.mood_emoji, l.mood_text, l.updated_at,
-                    u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar
-             FROM daily_mood_logs l
-             JOIN users u ON l.user_id = u.id
-             ORDER BY l.mood_date DESC, l.user_id ASC
-             LIMIT 400`
-          )
-    ]);
+    const { rows: users } = await db.query(
+      'SELECT id, username, display_name, avatar, mood_emoji, mood_text, mood_updated_at FROM users ORDER BY id ASC'
+    );
+
+    // Ensure any mood already stored on users (e.g. set before daily_mood_logs existed) is synced into daily_mood_logs
+    for (const u of users) {
+      if (u.mood_emoji && u.mood_updated_at) {
+        const moodDate = getWibTodayIso(new Date(u.mood_updated_at));
+        await db.query(
+          `INSERT INTO daily_mood_logs (user_id, mood_date, mood_emoji, mood_text, updated_at)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (user_id, mood_date) DO NOTHING`,
+          [u.id, moodDate, u.mood_emoji, u.mood_text || '', u.mood_updated_at]
+        ).catch(() => {});
+      }
+    }
+
+    const logsRes = month
+      ? await db.query(
+          `SELECT l.id, l.user_id, l.mood_date, l.mood_emoji, l.mood_text, l.updated_at,
+                  u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar
+           FROM daily_mood_logs l
+           JOIN users u ON l.user_id = u.id
+           WHERE l.mood_date LIKE $1
+           ORDER BY l.mood_date DESC, l.user_id ASC`,
+          [`${month}-%`]
+        )
+      : await db.query(
+          `SELECT l.id, l.user_id, l.mood_date, l.mood_emoji, l.mood_text, l.updated_at,
+                  u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar
+           FROM daily_mood_logs l
+           JOIN users u ON l.user_id = u.id
+           ORDER BY l.mood_date DESC, l.user_id ASC
+           LIMIT 400`
+        );
 
     const people = users.map((u) => ({
       id: u.id,

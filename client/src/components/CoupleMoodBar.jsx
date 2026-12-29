@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import useSWR, { useSWRConfig } from 'swr';
-import { Sparkles, X, Trash2 } from 'lucide-react';
+import { Sparkles, X, Trash2, CalendarDays } from 'lucide-react';
 import { apiGet, apiPut } from '../hooks/useApi';
 import { useLanguage } from '../i18n';
 import { useUi } from './UiProvider';
 import { getMediaUrl } from '../utils/media';
 
-const PRESET_MOODS = [
+export const PRESET_MOODS = [
   { emoji: '🥰', en: 'In love', id: 'Lagi kangen' },
   { emoji: '😊', en: 'Happy', id: 'Senang' },
   { emoji: '🥹', en: 'Touched', id: 'Terharu' },
@@ -97,7 +98,7 @@ export default function CoupleMoodBar() {
                   />
                 ) : (
                   <div className="w-7 h-7 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-[11px] font-bold text-zinc-200">
-                    {(m.display_name || '?').charAt(0).toUpperCase()}
+                    {(m.initial || m.display_name || '?').charAt(0).toUpperCase()}
                   </div>
                 )}
                 {hasMood && (
@@ -107,11 +108,11 @@ export default function CoupleMoodBar() {
                 )}
               </div>
               <div className="min-w-0 text-left">
-                <p className="text-[11px] font-semibold text-zinc-200 leading-tight truncate max-w-[130px]">
+                <p className="text-[11px] font-semibold text-zinc-200 leading-tight truncate max-w-[120px]">
                   {m.is_me ? tr('You', 'Kamu') : m.display_name}
                   {hasMood && !m.mood_text ? ` · ${m.mood_emoji}` : ''}
                 </p>
-                <p className="text-[10px] text-zinc-400 leading-tight truncate max-w-[140px]">
+                <p className="text-[10px] text-zinc-400 leading-tight truncate max-w-[130px]">
                   {hasMood
                     ? m.mood_text || tr('Updated today', 'Aktif hari ini')
                     : m.is_me
@@ -136,14 +137,27 @@ export default function CoupleMoodBar() {
           }
 
           return (
-            <div
+            <Link
               key={m.id}
-              className="flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-[#141319] border border-white/[0.07] shrink-0"
+              to="/wedding?tab=calendar&sub=calendar"
+              className="flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-[#141319] hover:bg-white/[0.07] border border-white/[0.07] transition-colors shrink-0 active:scale-[0.98]"
+              title={tr('View couple mood history in Calendar', 'Lihat riwayat mood di Kalender')}
             >
               {inner}
-            </div>
+            </Link>
           );
         })}
+
+        {/* Direct 1-tap shortcut to Shared Mood Calendar */}
+        <Link
+          to="/wedding?tab=calendar&sub=calendar"
+          className="ml-auto flex items-center gap-1.5 px-2.5 py-2 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-300 hover:text-white transition-colors shrink-0 active:scale-95"
+          title={tr('Open Mood Calendar', 'Buka Kalender Mood')}
+          aria-label={tr('Open Mood Calendar', 'Buka Kalender Mood')}
+        >
+          <CalendarDays className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+          <span className="text-[11px] font-semibold hidden sm:inline">{tr('Calendar', 'Kalender')}</span>
+        </Link>
       </div>
 
       {open &&
@@ -203,6 +217,18 @@ export default function CoupleMoodBar() {
                     placeholder={tr('e.g. Missing you while working...', 'cth. Lagi kangen sambil kerja...')}
                     className="input-field text-sm"
                   />
+                </div>
+
+                <div className="flex items-center justify-between pt-0.5">
+                  <Link
+                    to="/wedding?tab=calendar&sub=calendar"
+                    onClick={() => setOpen(false)}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold hover:underline"
+                    style={{ color: 'var(--color-accent)' }}
+                  >
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    <span>{tr('View mood track in Calendar →', 'Lihat riwayat mood di Kalender →')}</span>
+                  </Link>
                 </div>
 
                 <div className="flex items-center gap-2 pt-1">
