@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -6,7 +6,7 @@ import {
   Star, CheckCircle2, ThumbsUp, ThumbsDown, AlertTriangle,
   CalendarDays, MessageCircle, Link2, Users, Gift, LayoutGrid,
   FolderCheck, Share2, Copy, ExternalLink, RefreshCw, ArrowRight,
-  Flame, CreditCard, CheckSquare
+  Flame, CreditCard, CheckSquare, Search
 } from 'lucide-react';
 import useSWR from 'swr';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
@@ -2164,17 +2164,44 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
   const { t, tr } = useLanguage();
   const [subTab, setSubTab] = useState('list'); // 'list' | 'rsvp' | 'seating'
   const [sideFilter, setSideFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'confirmed' | 'invited' | 'planned' | 'declined'
+  const [searchQuery, setSearchQuery] = useState('');
   const [name, setName] = useState('');
   const [side, setSide] = useState('mutual');
   const [pax, setPax] = useState(2);
   const [rsvpBusyId, setRsvpBusyId] = useState(null);
+  const guestListRef = useRef(null);
 
   const activeGuests = guests.filter(g => g.invitation_status !== 'declined');
   const totalPax = activeGuests.reduce((s, g) => s + Number(g.pax || 1), 0);
-  const confirmedPax = guests.filter(g => g.invitation_status === 'confirmed').reduce((s, g) => s + Number(g.pax || 1), 0);
+  const confirmedList = guests.filter(g => g.invitation_status === 'confirmed');
+  const confirmedPax = confirmedList.reduce((s, g) => s + Number(g.pax || 1), 0);
   const estCost = totalPax * Number(cateringCostPerPax || 0);
 
-  const filtered = guests.filter(g => sideFilter === 'all' || g.side === sideFilter);
+  const sideMatched = guests.filter(g => sideFilter === 'all' || g.side === sideFilter);
+  const statusCounts = {
+    all: sideMatched.length,
+    confirmed: sideMatched.filter(g => g.invitation_status === 'confirmed').length,
+    invited: sideMatched.filter(g => g.invitation_status === 'invited').length,
+    planned: sideMatched.filter(g => g.invitation_status === 'planned').length,
+    declined: sideMatched.filter(g => g.invitation_status === 'declined').length
+  };
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const filtered = sideMatched.filter(g => {
+    if (statusFilter !== 'all' && g.invitation_status !== statusFilter) return false;
+    if (trimmedQuery && !String(g.name || '').toLowerCase().includes(trimmedQuery)) return false;
+    return true;
+  });
+  const filteredPax = filtered.reduce((s, g) => s + Number(g.pax || 1), 0);
+  const hasActiveFilter = sideFilter !== 'all' || statusFilter !== 'all' || Boolean(trimmedQuery);
+
+  const jumpToStatusFilter = (nextStatus) => {
+    setStatusFilter((prev) => (prev === nextStatus && nextStatus !== 'all' ? 'all' : nextStatus));
+    setTimeout(() => {
+      guestListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
+  };
 
   const handleAdd = async (e) => {
     e.preventDefault();
@@ -2269,6 +2296,14 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
     }
   };
 
+  const statusFilterPills = [
+    { id: 'all', label: tr('All', 'Semua'), activeCls: 'bg-white/15 text-white border-white/25' },
+    { id: 'confirmed', label: tr('Confirmed', 'Hadir'), activeCls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' },
+    { id: 'invited', label: tr('Invited', 'Diundang'), activeCls: 'bg-sky-500/20 text-sky-300 border-sky-400/40' },
+    { id: 'planned', label: tr('Planned', 'Direncanakan'), activeCls: 'bg-zinc-500/25 text-zinc-100 border-zinc-400/40' },
+    { id: 'declined', label: tr('Declined', 'Berhalangan'), activeCls: 'bg-rose-500/20 text-rose-300 border-rose-400/40' }
+  ];
+
   return (
     <div className="space-y-4">
       {/* 3-button Pill Switcher */}
@@ -2311,17 +2346,43 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
       {subTab === 'list' && (
         <>
           <div className="app-card p-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="app-card-elevated p-3 min-w-0 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => jumpToStatusFilter('all')}
+              className={`app-card-elevated p-3 min-w-0 overflow-hidden text-left transition-all active:scale-[0.98] cursor-pointer ${
+                statusFilter === 'all' ? 'ring-1 ring-white/30 bg-white/[0.06]' : 'hover:bg-white/[0.05]'
+              }`}
+              title={tr('Show all guests', 'Tampilkan semua tamu')}
+            >
               <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">{t('guests.totalPax')}</span>
               <span className="text-xl font-bold text-zinc-100 tabular-nums">{totalPax}</span>
               <span className="text-[10px] text-zinc-500 block">
                 {tr('{count} invites', '{count} undangan', { count: guests.length })}
               </span>
-            </div>
-            <div className="app-card-elevated p-3 min-w-0 overflow-hidden">
-              <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">{t('guests.confirmed')}</span>
-              <span className="text-xl font-bold text-emerald-400 tabular-nums">{confirmedPax}</span>
-            </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpToStatusFilter('confirmed')}
+              className={`app-card-elevated p-3 min-w-0 overflow-hidden text-left transition-all active:scale-[0.98] cursor-pointer ${
+                statusFilter === 'confirmed'
+                  ? 'ring-1 ring-emerald-400/60 bg-emerald-500/10'
+                  : 'hover:bg-white/[0.05]'
+              }`}
+              title={tr('Tap to filter confirmed guests', 'Ketuk untuk filter tamu yang hadir')}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] text-zinc-500 uppercase tracking-wider truncate">{t('guests.confirmed')}</span>
+                {statusFilter === 'confirmed' && (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold shrink-0">
+                    {tr('Filter', 'Aktif')}
+                  </span>
+                )}
+              </div>
+              <span className="text-xl font-bold text-emerald-400 tabular-nums block">{confirmedPax}</span>
+              <span className="text-[10px] text-zinc-500 block">
+                {tr('{count} invites · tap to filter', '{count} undangan · ketuk filter', { count: confirmedList.length })}
+              </span>
+            </button>
             <div className="app-card-elevated p-3 col-span-2 sm:col-span-1 flex items-center justify-between sm:block gap-2 min-w-0 overflow-hidden">
               <span className="text-[10px] text-zinc-500 uppercase tracking-wider block shrink-0">{t('guests.estCatering')}</span>
               {cateringCostPerPax > 0 ? (
@@ -2361,93 +2422,183 @@ function GuestsTab({ guests, cateringCostPerPax, onOpenSettings, onRefresh }) {
             </div>
           </form>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
-            {['all', ...SIDE_KEYS].map(s => (
-              <button key={s} type="button" onClick={() => setSideFilter(s)} className={`chip ${sideFilter === s ? 'chip-active' : ''}`}>
-                {s === 'all' ? t('guests.allSides') : getSideLabel(s, tr)}
-              </button>
-            ))}
+          {/* Compact Filter Bar: Side + RSVP Status */}
+          <div ref={guestListRef} className="space-y-2 scroll-mt-20">
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+              {['all', ...SIDE_KEYS].map(s => (
+                <button key={s} type="button" onClick={() => setSideFilter(s)} className={`chip ${sideFilter === s ? 'chip-active' : ''}`}>
+                  {s === 'all' ? t('guests.allSides') : getSideLabel(s, tr)}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+              {statusFilterPills.map((pill) => {
+                const active = statusFilter === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setStatusFilter(pill.id)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 ${
+                      active
+                        ? pill.activeCls
+                        : 'bg-white/[0.03] text-zinc-400 border-white/[0.07] hover:text-zinc-200'
+                    }`}
+                  >
+                    <span>{pill.label}</span>
+                    <span className="text-[10px] opacity-80 tabular-nums">{statusCounts[pill.id]}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="app-card divide-y divide-white/[0.06]">
-            {filtered.length === 0 ? (
-              <p className="p-6 text-center text-xs text-zinc-500">
-                {tr('No guests in this list yet.', 'Belum ada tamu di daftar ini.')}
-              </p>
-            ) : (
-              filtered.map(g => {
-                const st = getInviteStatusMeta(g.invitation_status, tr);
-                const hasPhone = Boolean(buildWaUrl(g.notes));
-                const existingWaUrl = hasPhone && g.rsvp_token
-                  ? buildWaUrl(g.notes, buildGuestInviteMessage(g.name, `${window.location.origin}/rsvp/${g.rsvp_token}`))
-                  : null;
-                return (
-                  <div key={g.id} className="p-3.5 flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-zinc-100 truncate">{g.name}</p>
-                      <p className="text-[11px] text-zinc-500">
-                        {getSideLabel(g.side, tr)} · {g.pax} {tr('pax', 'orang')}
-                      </p>
+          <div className="app-card overflow-hidden">
+            {/* Quick Search + Filtered Count Header */}
+            <div className="p-3 border-b border-white/[0.06] space-y-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={tr('Search guest name…', 'Cari nama tamu…')}
+                  className="input-field pl-8 py-1.5 text-xs"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white text-xs px-1"
+                    aria-label={tr('Clear search', 'Hapus pencarian')}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400 px-0.5">
+                <span className="tabular-nums">
+                  {tr(
+                    'Showing {invites} invites · {pax} pax',
+                    'Menampilkan {invites} undangan · {pax} orang',
+                    { invites: filtered.length, pax: filteredPax }
+                  )}
+                </span>
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSideFilter('all');
+                      setStatusFilter('all');
+                      setSearchQuery('');
+                    }}
+                    className="font-semibold hover:underline"
+                    style={{ color: 'var(--color-accent)' }}
+                  >
+                    {tr('Reset filter', 'Reset filter')}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="divide-y divide-white/[0.06]">
+              {filtered.length === 0 ? (
+                <div className="p-6 text-center space-y-2">
+                  <p className="text-xs text-zinc-500">
+                    {hasActiveFilter
+                      ? tr('No guests match this filter.', 'Tidak ada tamu yang cocok dengan filter ini.')
+                      : tr('No guests in this list yet.', 'Belum ada tamu di daftar ini.')}
+                  </p>
+                  {hasActiveFilter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSideFilter('all');
+                        setStatusFilter('all');
+                        setSearchQuery('');
+                      }}
+                      className="btn-secondary text-[11px] py-1.5 px-3"
+                    >
+                      {tr('Show All Guests', 'Tampilkan Semua Tamu')}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                filtered.map(g => {
+                  const st = getInviteStatusMeta(g.invitation_status, tr);
+                  const hasPhone = Boolean(buildWaUrl(g.notes));
+                  const existingWaUrl = hasPhone && g.rsvp_token
+                    ? buildWaUrl(g.notes, buildGuestInviteMessage(g.name, `${window.location.origin}/rsvp/${g.rsvp_token}`))
+                    : null;
+                  return (
+                    <div key={g.id} className="p-3.5 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-zinc-100 truncate">{g.name}</p>
+                        <p className="text-[11px] text-zinc-500">
+                          {getSideLabel(g.side, tr)} · {g.pax} {tr('pax', 'orang')}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyRsvpLink(g)}
+                          disabled={rsvpBusyId === g.id}
+                          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10 transition-colors disabled:opacity-50"
+                          title={tr('Copy personalized RSVP link', 'Salin tautan RSVP personal')}
+                          aria-label={tr('Copy personalized RSVP link', 'Salin tautan RSVP personal')}
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                        </button>
+                        {hasPhone && (
+                          existingWaUrl ? (
+                            <a
+                              href={existingWaUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold transition-all"
+                              title={tr('Send RSVP invite on WhatsApp', 'Kirim undangan RSVP via WhatsApp')}
+                              aria-label={tr('Send RSVP invite on WhatsApp', 'Kirim undangan RSVP via WhatsApp')}
+                            >
+                              <MessageCircle className="w-3 h-3 shrink-0" />
+                              <span className="hidden sm:inline">WA</span>
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleWaInvite(g)}
+                              disabled={rsvpBusyId === g.id}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold transition-all disabled:opacity-50"
+                              title={tr('Send RSVP invite on WhatsApp', 'Kirim undangan RSVP via WhatsApp')}
+                              aria-label={tr('Send RSVP invite on WhatsApp', 'Kirim undangan RSVP via WhatsApp')}
+                            >
+                              <MessageCircle className="w-3 h-3 shrink-0" />
+                              <span className="hidden sm:inline">WA</span>
+                            </button>
+                          )
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleStatusCycle(g)}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-all active:scale-95 ${st.cls}`}
+                          title={tr('Tap to change RSVP status', 'Ketuk untuk ubah status kehadiran')}
+                        >
+                          {st.label}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(g.id)}
+                          className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10"
+                          aria-label={tr('Delete guest', 'Hapus tamu')}
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyRsvpLink(g)}
-                        disabled={rsvpBusyId === g.id}
-                        className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10 transition-colors disabled:opacity-50"
-                        title={tr('Copy personalized RSVP link', 'Salin tautan RSVP personal')}
-                        aria-label={tr('Copy personalized RSVP link', 'Salin tautan RSVP personal')}
-                      >
-                        <Link2 className="w-3.5 h-3.5" />
-                      </button>
-                      {hasPhone && (
-                        existingWaUrl ? (
-                          <a
-                            href={existingWaUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold transition-all"
-                            title={tr('Send RSVP invite on WhatsApp', 'Kirim undangan RSVP via WhatsApp')}
-                            aria-label={tr('Send RSVP invite on WhatsApp', 'Kirim undangan RSVP via WhatsApp')}
-                          >
-                            <MessageCircle className="w-3 h-3 shrink-0" />
-                            <span className="hidden sm:inline">WA</span>
-                          </a>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleWaInvite(g)}
-                            disabled={rsvpBusyId === g.id}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold transition-all disabled:opacity-50"
-                            title={tr('Send RSVP invite on WhatsApp', 'Kirim undangan RSVP via WhatsApp')}
-                            aria-label={tr('Send RSVP invite on WhatsApp', 'Kirim undangan RSVP via WhatsApp')}
-                          >
-                            <MessageCircle className="w-3 h-3 shrink-0" />
-                            <span className="hidden sm:inline">WA</span>
-                          </button>
-                        )
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleStatusCycle(g)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-all active:scale-95 ${st.cls}`}
-                        title={tr('Tap to change RSVP status', 'Ketuk untuk ubah status kehadiran')}
-                      >
-                        {st.label}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(g.id)}
-                        className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10"
-                        aria-label={tr('Delete guest', 'Hapus tamu')}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
+                  );
+                })
+              )}
+            </div>
           </div>
         </>
       )}
