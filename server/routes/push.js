@@ -6,6 +6,7 @@ const { getVapidPublicKey, sendPushToUser } = require('../services/pushService')
 
 // Public endpoint to retrieve active VAPID public key
 router.get('/vapid-public-key', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json({ publicKey: getVapidPublicKey() });
 });
 

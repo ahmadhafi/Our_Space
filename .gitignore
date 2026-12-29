@@ -17,5 +17,13 @@ uploads/*
 backups/
 tmp/
 cpanel-deploy.zip
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/keystore/
+android/keystore.properties
+*.jks
+*.keystore
 
 

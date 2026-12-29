@@ -1,8 +1,10 @@
 {
+  "id": "/",
   "name": "Ours — A Private Space for Two",
   "short_name": "Ours",
   "description": "A private couples app for sharing moments, tracking finances, and planning your life together.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0b0a0e",

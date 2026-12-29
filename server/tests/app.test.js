@@ -2066,7 +2066,33 @@ test('Our Space Full Application Test Suite', async (t) => {
     await getDb().query('DELETE FROM trash_items');
   });
 
-  await t.test('20. Logout', async () => {
+  await t.test('20. App Version Manifest, Android APK Hosting & Push VAPID No-Cache', async () => {
+    const vapidRes = await request('GET', '/api/push/vapid-public-key');
+    assert.equal(vapidRes.status, 200);
+    assert.ok(vapidRes.data.publicKey && vapidRes.data.publicKey.length > 40);
+    assert.match(vapidRes.headers.get('cache-control') || '', /no-store/i);
+
+    const verRes = await request('GET', '/api/app/version');
+    assert.equal(verRes.status, 200);
+    assert.match(verRes.headers.get('cache-control') || '', /no-store/i);
+    assert.equal(verRes.data.appName, 'Ours');
+    assert.ok(verRes.data.webVersion);
+    assert.ok(verRes.data.apkVersionCode >= 1);
+    assert.equal(verRes.data.apkDownloadUrl, '/downloads/Ours-latest.apk');
+    assert.equal(verRes.data.apkAvailable, true, 'Ours-latest.apk should be present and served');
+    assert.ok(verRes.data.apkSizeBytes > 50000, 'APK size should be a valid non-trivial binary');
+
+    const apkHttpRes = await fetch(`${baseUrl}/downloads/Ours-latest.apk`);
+    assert.equal(apkHttpRes.status, 200);
+    assert.match(apkHttpRes.headers.get('content-type') || '', /application\/vnd\.android\.package-archive/i);
+    assert.match(apkHttpRes.headers.get('cache-control') || '', /no-store/i);
+    const apkBuf = Buffer.from(await apkHttpRes.arrayBuffer());
+    assert.equal(apkBuf[0], 0x50); // 'P'
+    assert.equal(apkBuf[1], 0x4b); // 'K' (ZIP/APK signature)
+    assert.equal(apkBuf.length, verRes.data.apkSizeBytes);
+  });
+
+  await t.test('21. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

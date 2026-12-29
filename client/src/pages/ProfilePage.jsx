@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Bookmark, Grid3X3, Globe, Check } from 'lucide-react';
+import { Bookmark, Grid3X3, Globe, Check, Download, RefreshCw } from 'lucide-react';
 import { apiGet, apiPut } from '../hooks/useApi';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../i18n';
@@ -58,21 +58,23 @@ export default function ProfilePage() {
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordError, setPasswordError] = useState('');
 
-  // Push Notifications & iOS Modal
-  const { 
-    isSupported, 
-    isSubscribed, 
-    isDeviceRegisteredOnServer, 
-    deviceCount, 
-    subscribeUser, 
-    resyncDevice, 
-    unsubscribeUser, 
-    sendTestNotification, 
-    loading: pushLoading, 
-    error: pushError 
+  // Push Notifications, Android APK & iOS Modal
+  const {
+    isNativeAndroid,
+    isSupported,
+    isSubscribed,
+    isDeviceRegisteredOnServer,
+    deviceCount,
+    subscribeUser,
+    resyncDevice,
+    unsubscribeUser,
+    sendTestNotification,
+    loading: pushLoading,
+    error: pushError
   } = usePushNotifications();
   const [pushStatusMsg, setPushStatusMsg] = useState('');
   const [showIosModal, setShowIosModal] = useState(false);
+  const [appVersionInfo, setAppVersionInfo] = useState(null);
 
   const [postsTab, setPostsTab] = useState('posts'); // 'posts' | 'saved'
   const [posts, setPosts] = useState([]);
@@ -638,22 +640,28 @@ export default function ProfilePage() {
       {/* Push Notifications & App Installation Controls */}
       {isOwner && (
         <div className="bg-[#181818] rounded-3xl p-5 border border-white/10 space-y-3.5 text-white shadow-lg">
-          <div className="flex items-center justify-between pb-2 border-b border-white/5">
-            <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-between pb-2 border-b border-white/5 gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
               <span className="text-lg">🔔</span>
-              <div>
-                <h3 className="font-semibold text-sm text-white">{t('profile.pushTitle')}</h3>
-                <p className="text-[11px] text-gray-400">{t('profile.pushDesc')}</p>
+              <div className="min-w-0">
+                <h3 className="font-semibold text-sm text-white truncate">{t('profile.pushTitle')}</h3>
+                <p className="text-[11px] text-gray-400">
+                  {isNativeAndroid
+                    ? tr('Native Android notifications active (no FCM required)', 'Notifikasi native Android aktif (bebas error FCM)')
+                    : t('profile.pushDesc')}
+                </p>
               </div>
             </div>
-            <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium ${
+            <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium shrink-0 ${
               isSubscribed && isDeviceRegisteredOnServer
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                 : isSubscribed
                 ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
                 : 'bg-white/10 text-gray-400'
             }`}>
-              {isSubscribed && isDeviceRegisteredOnServer
+              {isNativeAndroid && isSubscribed
+                ? tr('Native Android', 'Native Android')
+                : isSubscribed && isDeviceRegisteredOnServer
                 ? tr(`Connected (${deviceCount} device${deviceCount === 1 ? '' : 's'})`, `Terhubung (${deviceCount} perangkat)`)
                 : isSubscribed
                 ? tr('Tap Re-sync', 'Ketuk Sinkron Ulang')
@@ -692,18 +700,20 @@ export default function ProfilePage() {
                   {t('profile.sendTestPush')}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setPushStatusMsg(tr('Refreshing push keys for this phone...', 'Menyegarkan kunci notifikasi untuk perangkat ini...'));
-                    const ok = await resyncDevice();
-                    if (ok) setPushStatusMsg(tr('Device re-synced successfully!', 'Perangkat berhasil disinkronkan ulang!'));
-                  }}
-                  disabled={pushLoading}
-                  className="px-3 py-2 rounded-xl bg-yellow-400/15 hover:bg-yellow-400/25 text-yellow-300 text-xs font-medium border border-yellow-400/20 transition-colors flex items-center gap-1"
-                >
-                  <span>🔄 {t('profile.resyncDevice')}</span>
-                </button>
+                {!isNativeAndroid && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setPushStatusMsg(tr('Refreshing push keys for this phone...', 'Menyegarkan kunci notifikasi untuk perangkat ini...'));
+                      const ok = await resyncDevice();
+                      if (ok) setPushStatusMsg(tr('Device re-synced successfully!', 'Perangkat berhasil disinkronkan ulang!'));
+                    }}
+                    disabled={pushLoading}
+                    className="px-3 py-2 rounded-xl bg-yellow-400/15 hover:bg-yellow-400/25 text-yellow-300 text-xs font-medium border border-yellow-400/20 transition-colors flex items-center gap-1"
+                  >
+                    <span>🔄 {t('profile.resyncDevice')}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -720,13 +730,15 @@ export default function ProfilePage() {
             )}
 
             {/* iOS Install Prompt Button */}
-            <button
-              type="button"
-              onClick={() => setShowIosModal(true)}
-              className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium transition-colors flex items-center gap-1.5 border border-white/5 shrink-0"
-            >
-              <span>📱 {tr('iOS Guide', 'iPhone / iPad')}</span>
-            </button>
+            {!isNativeAndroid && (
+              <button
+                type="button"
+                onClick={() => setShowIosModal(true)}
+                className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white text-xs font-medium transition-colors flex items-center gap-1.5 border border-white/5 shrink-0"
+              >
+                <span>📱 {tr('iOS Guide', 'iPhone / iPad')}</span>
+              </button>
+            )}
           </div>
 
           {pushStatusMsg && (
@@ -740,6 +752,9 @@ export default function ProfilePage() {
               {pushError}
             </p>
           )}
+
+          {/* Android Native APK Install / Auto-Update Strip */}
+          <AndroidAppStrip isNativeAndroid={isNativeAndroid} appVersionInfo={appVersionInfo} setAppVersionInfo={setAppVersionInfo} />
 
           <PushPreferencesPanel />
         </div>
@@ -1053,3 +1068,90 @@ function PushPreferencesPanel() {
     </div>
   );
 }
+
+function AndroidAppStrip({ isNativeAndroid, appVersionInfo, setAppVersionInfo }) {
+  const { tr } = useLanguage();
+  const [checking, setChecking] = useState(false);
+  const [nativeVer, setNativeVer] = useState(null);
+
+  useEffect(() => {
+    apiGet('/api/app/version')
+      .then((data) => setAppVersionInfo(data))
+      .catch(() => {});
+
+    if (isNativeAndroid && typeof window !== 'undefined' && window.OursAndroid?.getAppVersion) {
+      try {
+        const raw = window.OursAndroid.getAppVersion();
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (parsed) setNativeVer(parsed);
+      } catch {
+        // ignore parse error
+      }
+    }
+  }, [isNativeAndroid, setAppVersionInfo]);
+
+  if (isNativeAndroid) {
+    return (
+      <div className="pt-2.5 border-t border-white/5 flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-zinc-200">
+            🤖 Ours Android {nativeVer?.versionName ? `v${nativeVer.versionName}` : ''}
+          </p>
+          <p className="text-[11px] text-zinc-500">
+            {tr('Auto-updates directly from cPanel', 'Otomatis update langsung dari cPanel')}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={checking}
+          onClick={() => {
+            setChecking(true);
+            try {
+              window.OursAndroid?.checkForUpdate?.();
+            } finally {
+              setTimeout(() => setChecking(false), 1200);
+            }
+          }}
+          className="px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200 text-xs font-medium border border-white/10 flex items-center gap-1.5 transition-colors disabled:opacity-50"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
+          <span>{tr('Check Update', 'Cek Update')}</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (!appVersionInfo?.apkAvailable) return null;
+
+  const sizeMb = appVersionInfo.apkSizeBytes
+    ? `${(appVersionInfo.apkSizeBytes / (1024 * 1024)).toFixed(1)} MB`
+    : '';
+
+  return (
+    <div className="pt-2.5 border-t border-white/5 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-zinc-200">
+          🤖 {tr('Ours Android App (APK)', 'Aplikasi Android Ours (APK)')}
+          {appVersionInfo.apkVersionName ? (
+            <span className="ml-1.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-white/10 text-zinc-300">
+              v{appVersionInfo.apkVersionName}{sizeMb ? ` · ${sizeMb}` : ''}
+            </span>
+          ) : null}
+        </p>
+        <p className="text-[11px] text-zinc-500">
+          {tr('Auto-updates from cPanel & native notifications without FCM errors', 'Auto-update dari cPanel & notifikasi native bebas error push')}
+        </p>
+      </div>
+      <a
+        href={appVersionInfo.apkDownloadUrl || '/downloads/Ours-latest.apk'}
+        download="Ours-latest.apk"
+        className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#0b0a0e] flex items-center gap-1.5 transition-transform active:scale-95 shrink-0"
+        style={{ background: 'var(--color-accent)' }}
+      >
+        <Download className="w-3.5 h-3.5" />
+        <span>{tr('Download APK', 'Unduh APK')}</span>
+      </a>
+    </div>
+  );
+}
+

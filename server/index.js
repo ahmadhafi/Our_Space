@@ -159,6 +159,8 @@ app.use('/api/public/rsvp', require('./routes/publicRsvp'));
 app.use('/api/public/wo', require('./routes/publicWo'));
 app.use('/api/search', require('./routes/search'));
 app.use('/api/calls', require('./routes/calls'));
+const appVersionRouter = require('./routes/appVersion');
+app.use('/api/app', appVersionRouter);
 
 // ── Health Check ──
 app.get('/api/health', (req, res) => {
@@ -170,6 +172,20 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// ── Android APK Direct Download (never cached so cPanel updates take effect immediately) ──
+app.get('/downloads/Ours-latest.apk', (req, res) => {
+  const apkPath = appVersionRouter.resolveApkPath();
+  if (!apkPath) {
+    return res.status(404).json({ error: 'Android APK not built yet on server.' });
+  }
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', 'attachment; filename="Ours-latest.apk"');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.sendFile(apkPath);
+});
+
 // ── Serve Client Build (production) ──
 const clientBuildPath = path.resolve(__dirname, '..', 'client', 'dist');
 app.use(express.static(clientBuildPath, {
@@ -179,7 +195,8 @@ app.use(express.static(clientBuildPath, {
     if (
       filePath.endsWith('.html') ||
       filePath.endsWith('sw.js') ||
-      filePath.endsWith('manifest.json')
+      filePath.endsWith('manifest.json') ||
+      filePath.endsWith('.apk')
     ) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.setHeader('Pragma', 'no-cache');

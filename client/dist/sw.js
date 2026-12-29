@@ -1,5 +1,5 @@
 // Service Worker for Our Space PWA
-const CACHE_NAME = 'ourspace-cache-v37';
+const CACHE_NAME = 'ourspace-cache-v38';
 
 // Install: activate immediately
 self.addEventListener('install', (event) => {
@@ -29,8 +29,8 @@ self.addEventListener('fetch', (event) => {
   // Skip non-GET requests
   if (request.method !== 'GET') return;
 
-  // 1. API calls: Always bypass cache, network only
-  if (url.pathname.startsWith('/api/')) {
+  // 1. API & APK downloads: Always bypass cache, network only
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/downloads/')) {
     return;
   }
 

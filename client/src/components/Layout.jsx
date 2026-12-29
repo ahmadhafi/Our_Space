@@ -47,14 +47,55 @@ export default function Layout() {
   });
 
   const { data: notifData, mutate: mutateNotifs } = useSWR(
-    user ? '/api/push/notifications?limit=1' : null,
+    user ? '/api/push/notifications?limit=5' : null,
     apiGet,
     {
-      refreshInterval: isVisible ? 20000 : 0,
+      refreshInterval: isVisible ? 15000 : 0,
       revalidateOnFocus: true
     }
   );
   const unreadNotifCount = notifData?.unreadCount || 0;
+
+  // Native Ours Android APK notification bridge: fire OS notification for newly arriving unread items
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return;
+    const bridge = window.OursAndroid;
+    if (!bridge || typeof bridge.showNotification !== 'function') return;
+    if (localStorage.getItem('ours_android_notif_disabled') === '1') return;
+
+    const list = notifData?.notifications;
+    if (!Array.isArray(list) || list.length === 0) return;
+
+    const storageKey = `ours_android_last_notif_id_${user.id}`;
+    const storedRaw = localStorage.getItem(storageKey);
+    const maxId = Math.max(...list.map((n) => Number(n.id) || 0));
+
+    // Seed baseline on first run so historical notifications don't flood on login
+    if (storedRaw === null) {
+      localStorage.setItem(storageKey, String(maxId));
+      return;
+    }
+
+    const lastSeenId = parseInt(storedRaw, 10) || 0;
+    const freshUnread = list
+      .filter((n) => !n.is_read && (Number(n.id) || 0) > lastSeenId)
+      .sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+
+    if (freshUnread.length > 0) {
+      freshUnread.slice(-3).forEach((n) => {
+        try {
+          bridge.showNotification(
+            String(n.title || 'Ours ✨'),
+            String(n.body || ''),
+            String(n.url || '/')
+          );
+        } catch {
+          // ignore bridge error
+        }
+      });
+      localStorage.setItem(storageKey, String(maxId));
+    }
+  }, [user?.id, notifData?.notifications]);
 
   const totalUnread = (chatData?.chats || []).reduce(
     (sum, c) => sum + (parseInt(c.unread_count, 10) || 0),
@@ -81,13 +122,14 @@ export default function Layout() {
 
   useEffect(() => {
     if (!user || typeof window === 'undefined') return;
+    if (window.OursAndroid) return;
     if (!('serviceWorker' in navigator) || !('Notification' in window) || !('PushManager' in window)) return;
     if (Notification.permission !== 'granted') return;
 
     const timer = setTimeout(async () => {
       try {
-        const { ensurePushSubscription } = await import('../hooks/usePushNotifications');
-        await ensurePushSubscription({ forceRefresh: false });
+        const { syncExistingPushSubscription } = await import('../hooks/usePushNotifications');
+        await syncExistingPushSubscription();
       } catch (e) {
         console.warn('Push sync note:', e?.message || e);
       }
