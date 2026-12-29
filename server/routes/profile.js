@@ -146,7 +146,7 @@ router.get('/mood/history', async (req, res) => {
 router.put(
   '/mood',
   [
-    body('mood_emoji').optional({ nullable: true }).isString().isLength({ max: 16 }),
+    body('mood_emoji').optional({ nullable: true }).isString().isLength({ max: 32 }),
     body('mood_text').optional({ nullable: true }).isString().isLength({ max: 80 }),
     body('mood_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/)
   ],
@@ -158,7 +158,7 @@ router.put(
       const db = getDb();
       const todayWib = getWibTodayIso();
       const targetDate = req.body.mood_date || todayWib;
-      const emoji = req.body.mood_emoji ? String(req.body.mood_emoji).trim().slice(0, 16) : null;
+      const emoji = req.body.mood_emoji ? String(req.body.mood_emoji).trim().slice(0, 32) : null;
       const text = emoji ? String(req.body.mood_text || '').trim().slice(0, 80) : '';
       const updatedAt = emoji ? new Date().toISOString() : null;
 

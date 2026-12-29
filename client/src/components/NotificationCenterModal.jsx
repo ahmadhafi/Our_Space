@@ -45,8 +45,14 @@ export default function NotificationCenterModal({ open, onClose, onUnreadChange 
     setLoading(true);
     try {
       const data = await apiGet('/api/push/notifications?limit=40');
-      setItems(data.notifications || []);
-      onUnreadChange?.(data.unreadCount || 0);
+      const rawList = data.notifications || [];
+      const hadUnread = (data.unreadCount || 0) > 0 || rawList.some((n) => !n.is_read);
+      // Auto-mark all as read immediately when opening notifications; preserve subtle highlight for just-seen items
+      setItems(rawList.map((n) => ({ ...n, was_unread: !n.is_read, is_read: true })));
+      onUnreadChange?.(0);
+      if (hadUnread) {
+        apiPost('/api/push/notifications/read-all', {}).catch(() => {});
+      }
     } catch {
       // non-fatal
     } finally {
@@ -81,7 +87,7 @@ export default function NotificationCenterModal({ open, onClose, onUnreadChange 
     setMarkingAll(true);
     try {
       await apiPost('/api/push/notifications/read-all', {});
-      setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setItems((prev) => prev.map((n) => ({ ...n, is_read: true, was_unread: false })));
       onUnreadChange?.(0);
     } catch {
       // ignore
@@ -94,7 +100,7 @@ export default function NotificationCenterModal({ open, onClose, onUnreadChange 
     if (!n.is_read) {
       try {
         await apiPatch(`/api/push/notifications/${n.id}/read`, {});
-        setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+        setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true, was_unread: false } : x)));
         const nextUnread = items.filter((x) => !x.is_read && x.id !== n.id).length;
         onUnreadChange?.(nextUnread);
       } catch {
@@ -178,13 +184,14 @@ export default function NotificationCenterModal({ open, onClose, onUnreadChange 
           ) : (
             items.map((n) => {
               const { Icon, color, bg } = getCategoryMeta(n.category);
+              const highlight = !n.is_read || n.was_unread;
               return (
                 <button
                   key={n.id}
                   type="button"
                   onClick={() => handleItemClick(n)}
                   className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors hover:bg-white/[0.04] ${
-                    !n.is_read ? 'bg-pink-500/[0.06]' : ''
+                    highlight ? 'bg-pink-500/[0.05]' : ''
                   }`}
                 >
                   <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${bg} ${color}`}>
@@ -192,11 +199,13 @@ export default function NotificationCenterModal({ open, onClose, onUnreadChange 
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <p className={`text-xs leading-snug truncate ${!n.is_read ? 'font-bold text-white' : 'font-medium text-zinc-200'}`}>
+                      <p className={`text-xs leading-snug truncate ${highlight ? 'font-bold text-white' : 'font-medium text-zinc-200'}`}>
                         {n.title}
                       </p>
-                      {!n.is_read && (
-                        <span className="w-2 h-2 rounded-full bg-pink-400 shrink-0 mt-1" />
+                      {highlight && (
+                        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 font-semibold shrink-0">
+                          {tr('New', 'Baru')}
+                        </span>
                       )}
                     </div>
                     <p className="text-[11px] text-zinc-400 mt-0.5 line-clamp-2 leading-relaxed">

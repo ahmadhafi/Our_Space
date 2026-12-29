@@ -29,7 +29,7 @@ import { getMediaUrl } from '../utils/media';
 import { useLanguage } from '../i18n';
 import { useUi } from './UiProvider';
 import TimeCapsuleSection from './TimeCapsuleSection';
-import { PRESET_MOODS } from './CoupleMoodBar';
+import { MoodPickerModal } from './CoupleMoodBar';
 
 const WEDDING_TYPE_META = {
   milestone: { dot: 'bg-pink-400', badge: 'bg-pink-500/15 text-pink-300 border-pink-400/25', Icon: Heart },
@@ -883,95 +883,25 @@ export default function WeddingCalendarTab({
           );
         })()}
 
-        {/* Calendar Mood Editor Modal */}
-        {moodModalOpen &&
-          createPortal(
-            <div className="modal-overlay" onClick={() => setMoodModalOpen(false)}>
-              <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
-                <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
-                  <div>
-                    <h3 className="font-bold text-base text-white flex items-center gap-2">
-                      <Sparkles className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
-                      {tr('Daily Mood', 'Mood Harian')}
-                    </h3>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">{selectedDay}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setMoodModalOpen(false)}
-                    className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 flex items-center justify-center"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <form onSubmit={handleSaveCalendarMood} className="space-y-3.5">
-                  <div className="grid grid-cols-5 gap-2">
-                    {PRESET_MOODS.map((item) => {
-                      const active = moodEmoji === item.emoji;
-                      return (
-                        <button
-                          key={item.emoji}
-                          type="button"
-                          onClick={() => {
-                            setMoodEmoji(item.emoji);
-                            if (!moodText.trim()) setMoodText(tr(item.en, item.id));
-                          }}
-                          className={`flex flex-col items-center gap-1 py-2 px-1 rounded-2xl border transition-all active:scale-95 ${
-                            active
-                              ? 'bg-white/15 border-pink-400/60 scale-[1.03]'
-                              : 'bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.08]'
-                          }`}
-                        >
-                          <span className="text-2xl leading-none">{item.emoji}</span>
-                          <span className="text-[10px] text-zinc-300 truncate max-w-full">
-                            {tr(item.en, item.id)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-zinc-400 block mb-1">
-                      {selectedDay === todayIso
-                        ? tr('Short note (auto-syncs with Home screen)', 'Catatan singkat (otomatis sinkron ke Beranda)')
-                        : tr('Short note for this date', 'Catatan singkat untuk tanggal ini')}
-                    </label>
-                    <input
-                      type="text"
-                      value={moodText}
-                      onChange={(e) => setMoodText(e.target.value)}
-                      maxLength={80}
-                      placeholder={tr('e.g. Happy day together...', 'cth. Hari yang menyenangkan...')}
-                      className="input-field text-sm"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    {(moodsByDate[selectedDay] || []).some((l) => moodPeople.find((p) => p.is_me)?.id === l.user_id) && (
-                      <button
-                        type="button"
-                        onClick={handleClearCalendarMood}
-                        disabled={moodSaving}
-                        className="btn-secondary text-xs text-rose-300 border-rose-500/30 px-3"
-                        title={tr('Clear mood', 'Hapus mood')}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    <button type="button" onClick={() => setMoodModalOpen(false)} className="btn-secondary flex-1 text-xs">
-                      {tr('Cancel', 'Batal')}
-                    </button>
-                    <button type="submit" disabled={moodSaving} className="btn-primary flex-1 text-xs disabled:opacity-50">
-                      {moodSaving ? tr('Saving…', 'Menyimpan…') : tr('Save Mood', 'Simpan Mood')}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>,
-            document.body
-          )}
+        {/* Calendar Mood Editor Modal (20 presets + custom emoji keyboard input) */}
+        <MoodPickerModal
+          open={moodModalOpen}
+          onClose={() => setMoodModalOpen(false)}
+          emoji={moodEmoji}
+          setEmoji={setMoodEmoji}
+          text={moodText}
+          setText={setMoodText}
+          saving={moodSaving}
+          hasExisting={(moodsByDate[selectedDay] || []).some((l) => moodPeople.find((p) => p.is_me)?.id === l.user_id)}
+          onSave={handleSaveCalendarMood}
+          onClear={handleClearCalendarMood}
+          subtitle={selectedDay}
+          noteLabel={
+            selectedDay === todayIso
+              ? tr('Short note (auto-syncs with Home screen)', 'Catatan singkat (otomatis sinkron ke Beranda)')
+              : tr('Short note for this date', 'Catatan singkat untuk tanggal ini')
+          }
+        />
 
         {selectedEvents.length === 0 ? (
           (moodsByDate[selectedDay] || []).length === 0 && (

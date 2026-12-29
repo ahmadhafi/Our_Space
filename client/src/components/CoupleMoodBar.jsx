@@ -11,15 +11,196 @@ import { getMediaUrl } from '../utils/media';
 export const PRESET_MOODS = [
   { emoji: '🥰', en: 'In love', id: 'Lagi kangen' },
   { emoji: '😊', en: 'Happy', id: 'Senang' },
+  { emoji: '😍', en: 'Smitten', id: 'Bucin' },
   { emoji: '🥹', en: 'Touched', id: 'Terharu' },
-  { emoji: '😴', en: 'Sleepy', id: 'Ngantuk' },
-  { emoji: '💼', en: 'Busy working', id: 'Sibuk kerja' },
-  { emoji: '🍜', en: 'Hungry', id: 'Lapar' },
+  { emoji: '😌', en: 'Relieved', id: 'Lega' },
   { emoji: '🤍', en: 'Peaceful', id: 'Tenang' },
+  { emoji: '✨', en: 'Excited', id: 'Antusias' },
   { emoji: '🔥', en: 'Energized', id: 'Semangat' },
+  { emoji: '😂', en: 'Laughing', id: 'Ngakak' },
+  { emoji: '🥳', en: 'Celebrating', id: 'Senang bgt' },
+  { emoji: '💼', en: 'Working', id: 'Sibuk kerja' },
+  { emoji: '😴', en: 'Sleepy', id: 'Ngantuk' },
+  { emoji: '🍜', en: 'Hungry', id: 'Lapar' },
+  { emoji: '☕', en: 'Need coffee', id: 'Butuh kopi' },
+  { emoji: '🤒', en: 'Unwell', id: 'Kurang fit' },
+  { emoji: '😵‍💫', en: 'Tired', id: 'Capek' },
+  { emoji: '😢', en: 'Sad', id: 'Sedih' },
+  { emoji: '😤', en: 'Annoyed', id: 'Lagi kesel' },
   { emoji: '🌧️', en: 'Need a hug', id: 'Butuh peluk' },
-  { emoji: '✨', en: 'Excited', id: 'Antusias' }
+  { emoji: '🙏', en: 'Grateful', id: 'Bersyukur' }
 ];
+
+function extractLastGrapheme(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    const segs = Array.from(new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(trimmed), (s) => s.segment);
+    return (segs[segs.length - 1] || '').slice(0, 32);
+  }
+  const chars = Array.from(trimmed);
+  return (chars[chars.length - 1] || '').slice(0, 32);
+}
+
+export function MoodPickerModal({
+  open,
+  onClose,
+  emoji,
+  setEmoji,
+  text,
+  setText,
+  saving,
+  hasExisting,
+  onSave,
+  onClear,
+  subtitle,
+  noteLabel,
+  showCalendarLink = false
+}) {
+  const { tr } = useLanguage();
+  if (!open) return null;
+
+  return createPortal(
+    <div className="modal-overlay" onClick={onClose}>
+      <div
+        className="modal-sheet space-y-4 max-h-[88dvh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+          <div>
+            <h3 className="font-bold text-base text-white flex items-center gap-2">
+              <Sparkles className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+              {tr('How are you feeling?', 'Bagaimana perasaanmu?')}
+            </h3>
+            {subtitle && <p className="text-[11px] text-zinc-400 mt-0.5">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 flex items-center justify-center"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={onSave} className="space-y-3.5">
+          {/* Custom Emoji Keyboard Input + Live Selected Preview */}
+          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.08]">
+            <div className="w-11 h-11 rounded-2xl bg-white/[0.07] border border-white/15 flex items-center justify-center text-2xl shrink-0">
+              {emoji || '😊'}
+            </div>
+            <div className="flex-1 min-w-0">
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block mb-0.5">
+                {tr('Custom Emoji (type any emoji)', 'Emoji Sendiri (ketik emoji bebas)')}
+              </label>
+              <input
+                type="text"
+                value={emoji}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val.trim()) {
+                    setEmoji('');
+                  } else {
+                    setEmoji(extractLastGrapheme(val));
+                  }
+                }}
+                placeholder={tr('Tap to pick any emoji from keyboard…', 'Ketuk & pilih emoji apa saja dari keyboard…')}
+                className="w-full bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* 20 Preset Mood Choices */}
+          <div className="grid grid-cols-5 gap-1.5 max-h-56 overflow-y-auto pr-0.5">
+            {PRESET_MOODS.map((item) => {
+              const active = emoji === item.emoji;
+              return (
+                <button
+                  key={item.emoji}
+                  type="button"
+                  onClick={() => {
+                    setEmoji(item.emoji);
+                    const isDefaultNote =
+                      !text.trim() ||
+                      PRESET_MOODS.some((p) => p.en === text.trim() || p.id === text.trim());
+                    if (isDefaultNote) setText(tr(item.en, item.id));
+                  }}
+                  className={`flex flex-col items-center gap-1 py-2 px-1 rounded-2xl border transition-all active:scale-95 ${
+                    active
+                      ? 'bg-white/15 border-pink-400/60 scale-[1.03]'
+                      : 'bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <span className="text-xl leading-none">{item.emoji}</span>
+                  <span className="text-[9.5px] text-zinc-300 truncate max-w-full">
+                    {tr(item.en, item.id)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div>
+            <label className="text-xs font-medium text-zinc-400 block mb-1">
+              {noteLabel ||
+                tr(
+                  'Short note (resets daily & saved to Calendar)',
+                  'Catatan singkat (reset otomatis tiap hari & tercatat di Kalender)'
+                )}
+            </label>
+            <input
+              type="text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={80}
+              placeholder={tr('e.g. Missing you while working...', 'cth. Lagi kangen sambil kerja...')}
+              className="input-field text-sm"
+            />
+          </div>
+
+          {showCalendarLink && (
+            <div className="flex items-center justify-between pt-0.5">
+              <Link
+                to="/wedding?tab=calendar&sub=calendar"
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold hover:underline"
+                style={{ color: 'var(--color-accent)' }}
+              >
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>{tr('View mood track in Calendar →', 'Lihat riwayat mood di Kalender →')}</span>
+              </Link>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 pt-1">
+            {hasExisting && (
+              <button
+                type="button"
+                onClick={onClear}
+                disabled={saving}
+                className="btn-secondary text-xs text-rose-300 border-rose-500/30 px-3"
+                title={tr('Clear mood', 'Hapus mood')}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button type="button" onClick={onClose} className="btn-secondary flex-1 text-xs">
+              {tr('Cancel', 'Batal')}
+            </button>
+            <button
+              type="submit"
+              disabled={saving || !emoji.trim()}
+              className="btn-primary flex-1 text-xs disabled:opacity-50"
+            >
+              {saving ? tr('Saving…', 'Menyimpan…') : tr('Save Mood', 'Simpan Mood')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+}
 
 export default function CoupleMoodBar() {
   const { tr } = useLanguage();
@@ -46,10 +227,11 @@ export default function CoupleMoodBar() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!emoji || saving) return;
+    const cleanEmoji = emoji.trim();
+    if (!cleanEmoji || saving) return;
     setSaving(true);
     try {
-      await apiPut('/api/profile/mood', { mood_emoji: emoji, mood_text: text.trim() });
+      await apiPut('/api/profile/mood', { mood_emoji: cleanEmoji, mood_text: text.trim() });
       await Promise.all([
         mutate(),
         globalMutate('/api/profile/mood/history')
@@ -160,101 +342,19 @@ export default function CoupleMoodBar() {
         </Link>
       </div>
 
-      {open &&
-        createPortal(
-          <div className="modal-overlay" onClick={() => setOpen(false)}>
-            <div className="modal-sheet space-y-4" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
-                <h3 className="font-bold text-base text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
-                  {tr('How are you feeling today?', 'Bagaimana perasaanmu hari ini?')}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 flex items-center justify-center"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <form onSubmit={handleSave} className="space-y-3.5">
-                <div className="grid grid-cols-5 gap-2">
-                  {PRESET_MOODS.map((item) => {
-                    const active = emoji === item.emoji;
-                    return (
-                      <button
-                        key={item.emoji}
-                        type="button"
-                        onClick={() => {
-                          setEmoji(item.emoji);
-                          if (!text.trim()) setText(tr(item.en, item.id));
-                        }}
-                        className={`flex flex-col items-center gap-1 py-2 px-1 rounded-2xl border transition-all active:scale-95 ${
-                          active
-                            ? 'bg-white/15 border-pink-400/60 scale-[1.03]'
-                            : 'bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.08]'
-                        }`}
-                      >
-                        <span className="text-2xl leading-none">{item.emoji}</span>
-                        <span className="text-[10px] text-zinc-300 truncate max-w-full">
-                          {tr(item.en, item.id)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div>
-                  <label className="text-xs font-medium text-zinc-400 block mb-1">
-                    {tr('Short note (resets daily & saved to Calendar)', 'Catatan singkat (reset otomatis tiap hari & tercatat di Kalender)')}
-                  </label>
-                  <input
-                    type="text"
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    maxLength={80}
-                    placeholder={tr('e.g. Missing you while working...', 'cth. Lagi kangen sambil kerja...')}
-                    className="input-field text-sm"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between pt-0.5">
-                  <Link
-                    to="/wedding?tab=calendar&sub=calendar"
-                    onClick={() => setOpen(false)}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold hover:underline"
-                    style={{ color: 'var(--color-accent)' }}
-                  >
-                    <CalendarDays className="w-3.5 h-3.5" />
-                    <span>{tr('View mood track in Calendar →', 'Lihat riwayat mood di Kalender →')}</span>
-                  </Link>
-                </div>
-
-                <div className="flex items-center gap-2 pt-1">
-                  {myMood?.mood_emoji && (
-                    <button
-                      type="button"
-                      onClick={handleClear}
-                      disabled={saving}
-                      className="btn-secondary text-xs text-rose-300 border-rose-500/30 px-3"
-                      title={tr('Clear mood', 'Hapus mood')}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button type="button" onClick={() => setOpen(false)} className="btn-secondary flex-1 text-xs">
-                    {tr('Cancel', 'Batal')}
-                  </button>
-                  <button type="submit" disabled={saving} className="btn-primary flex-1 text-xs disabled:opacity-50">
-                    {saving ? tr('Saving…', 'Menyimpan…') : tr('Share Mood', 'Pasang Mood')}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>,
-          document.body
-        )}
+      <MoodPickerModal
+        open={open}
+        onClose={() => setOpen(false)}
+        emoji={emoji}
+        setEmoji={setEmoji}
+        text={text}
+        setText={setText}
+        saving={saving}
+        hasExisting={Boolean(myMood?.mood_emoji)}
+        onSave={handleSave}
+        onClear={handleClear}
+        showCalendarLink
+      />
     </>
   );
 }
