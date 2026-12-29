@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { Sparkles, X, Trash2 } from 'lucide-react';
 import { apiGet, apiPut } from '../hooks/useApi';
 import { useLanguage } from '../i18n';
@@ -23,6 +23,7 @@ const PRESET_MOODS = [
 export default function CoupleMoodBar() {
   const { tr } = useLanguage();
   const { toast } = useUi();
+  const { mutate: globalMutate } = useSWRConfig();
   const { data, mutate } = useSWR('/api/profile/mood', apiGet, {
     refreshInterval: 30000,
     revalidateOnFocus: true
@@ -48,9 +49,12 @@ export default function CoupleMoodBar() {
     setSaving(true);
     try {
       await apiPut('/api/profile/mood', { mood_emoji: emoji, mood_text: text.trim() });
-      await mutate();
+      await Promise.all([
+        mutate(),
+        globalMutate('/api/profile/mood/history')
+      ]);
       setOpen(false);
-      toast.success(tr('Mood updated!', 'Mood diperbarui!'));
+      toast.success(tr('Mood updated & synced to Calendar!', 'Mood diperbarui & tercatat di Kalender!'));
     } catch (err) {
       toast.error(err.message || tr('Could not update mood', 'Gagal memperbarui mood'));
     } finally {
@@ -62,7 +66,10 @@ export default function CoupleMoodBar() {
     setSaving(true);
     try {
       await apiPut('/api/profile/mood', { mood_emoji: null, mood_text: '' });
-      await mutate();
+      await Promise.all([
+        mutate(),
+        globalMutate('/api/profile/mood/history')
+      ]);
       setOpen(false);
       toast.info(tr('Mood cleared', 'Mood dihapus'));
     } catch (err) {
@@ -186,7 +193,7 @@ export default function CoupleMoodBar() {
 
                 <div>
                   <label className="text-xs font-medium text-zinc-400 block mb-1">
-                    {tr('Short note (optional, expires in 24h)', 'Catatan singkat (opsional, hilang otomatis 24 jam)')}
+                    {tr('Short note (resets daily & saved to Calendar)', 'Catatan singkat (reset otomatis tiap hari & tercatat di Kalender)')}
                   </label>
                   <input
                     type="text"

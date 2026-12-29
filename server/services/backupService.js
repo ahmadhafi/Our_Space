@@ -74,6 +74,7 @@ async function exportFullDatabaseSnapshot(db) {
     couple_events: await safeQuery('SELECT * FROM couple_events ORDER BY id ASC'),
     time_capsules: await safeQuery('SELECT * FROM time_capsules ORDER BY id ASC'),
     chat_stickers: await safeQuery('SELECT * FROM chat_stickers ORDER BY id ASC'),
+    daily_mood_logs: await safeQuery('SELECT * FROM daily_mood_logs ORDER BY id ASC'),
     posts: await safeQuery('SELECT * FROM posts ORDER BY id ASC'),
     post_media: await safeQuery('SELECT * FROM post_media ORDER BY id ASC'),
     comments: await safeQuery('SELECT * FROM comments ORDER BY id ASC'),
@@ -224,6 +225,7 @@ async function restoreDatabaseSnapshot(db, snapshot) {
     await client.query('DELETE FROM wedding_documents');
     await client.query('DELETE FROM time_capsules');
     await client.query('DELETE FROM chat_stickers');
+    await client.query('DELETE FROM daily_mood_logs');
     await client.query('DELETE FROM wedding_tasks');
     await client.query('DELETE FROM wedding_vendors');
     await client.query('DELETE FROM wedding_guests');
@@ -518,6 +520,25 @@ async function restoreDatabaseSnapshot(db, snapshot) {
       );
     }
     restoredCounts.chat_stickers = (t.chat_stickers || []).length;
+
+    // 18. Daily Mood Logs
+    for (const r of t.daily_mood_logs || []) {
+      if (!r.mood_date || !r.mood_emoji) continue;
+      await client.query(
+        `INSERT INTO daily_mood_logs (user_id, mood_date, mood_emoji, mood_text, updated_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (user_id, mood_date) DO UPDATE
+         SET mood_emoji = EXCLUDED.mood_emoji, mood_text = EXCLUDED.mood_text, updated_at = EXCLUDED.updated_at`,
+        [
+          mapUserId(r.user_id),
+          r.mood_date,
+          r.mood_emoji,
+          r.mood_text || '',
+          r.updated_at || new Date().toISOString()
+        ]
+      );
+    }
+    restoredCounts.daily_mood_logs = (t.daily_mood_logs || []).length;
 
     await client.query('COMMIT');
     return { restoredCounts, safetyBackup: safetyBackup.filename };

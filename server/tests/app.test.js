@@ -1940,20 +1940,28 @@ test('Our Space Full Application Test Suite', async (t) => {
     await getDb().query('DELETE FROM chat_stickers');
     await getDb().query('DELETE FROM time_capsules');
 
-    // --- A. Daily Couple Mood ---
+    // --- A. Daily Couple Mood (WIB per-day reset + Calendar History Sync with H/L initials) ---
+    await getDb().query('DELETE FROM daily_mood_logs');
     const moodPutRes = await request('PUT', '/api/profile/mood', {
       body: { mood_emoji: '🥰', mood_text: 'Lagi kangen sambil kerja' }
     });
     assert.equal(moodPutRes.status, 200, `Mood update failed: ${JSON.stringify(moodPutRes.data)}`);
     assert.equal(moodPutRes.data.mood.mood_emoji, '🥰');
+    assert.ok(moodPutRes.data.mood.mood_date);
 
     const moodGetRes = await request('GET', '/api/profile/mood');
     assert.equal(moodGetRes.status, 200);
     const meMood = moodGetRes.data.moods.find((m) => m.is_me);
     assert.equal(meMood?.mood_emoji, '🥰');
     assert.equal(meMood?.mood_text, 'Lagi kangen sambil kerja');
+    assert.ok(['H', 'L'].includes(meMood?.initial) || meMood?.initial?.length === 1);
 
-    // Clear mood
+    const moodHistRes = await request('GET', '/api/profile/mood/history');
+    assert.equal(moodHistRes.status, 200);
+    assert.ok(moodHistRes.data.logs.some((l) => l.mood_emoji === '🥰' && l.mood_text === 'Lagi kangen sambil kerja'));
+    assert.ok(moodHistRes.data.people.length >= 2);
+
+    // Clear today's mood -> removes today's mood log
     const moodClearRes = await request('PUT', '/api/profile/mood', {
       body: { mood_emoji: null, mood_text: '' }
     });

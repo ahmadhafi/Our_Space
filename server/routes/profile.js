@@ -17,45 +17,124 @@ const bcrypt = require('bcrypt');
 
 const VALID_PRESETS = ['sakura', 'lavender', 'mint', 'twilight', 'cute', 'custom'];
 const USERNAME_CHANGE_COOLDOWN_DAYS = 30;
-const MOOD_TTL_MS = 24 * 60 * 60 * 1000;
+
+function getWibTodayIso(date = new Date()) {
+  // Indonesia WIB = UTC+7 — resets cleanly at 00:00 WIB each day
+  return new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString().split('T')[0];
+}
+
+function getUserInitial(username, displayName) {
+  const u = String(username || '').toLowerCase();
+  const d = String(displayName || '').toLowerCase();
+  if (u.includes('hafi') || d.includes('hafi')) return 'H';
+  if (u.includes('lila') || d.includes('lila')) return 'L';
+  return (username || displayName || '?').trim().charAt(0).toUpperCase();
+}
 
 router.use(authenticateToken);
 
-// GET /api/profile/mood — daily couple mood status (auto-clears display after 24h)
+// GET /api/profile/mood — daily couple mood status (resets each calendar day at 00:00 WIB)
 router.get('/mood', async (req, res) => {
   try {
     const db = getDb();
-    const { rows } = await db.query(
-      'SELECT id, username, display_name, avatar, mood_emoji, mood_text, mood_updated_at FROM users ORDER BY id ASC'
-    );
-    const now = Date.now();
-    const moods = rows.map((u) => {
-      const updatedMs = u.mood_updated_at ? new Date(u.mood_updated_at).getTime() : 0;
-      const isFresh = Boolean(u.mood_emoji) && updatedMs > 0 && now - updatedMs <= MOOD_TTL_MS;
+    const todayWib = getWibTodayIso();
+    const [{ rows: users }, { rows: todayLogs }] = await Promise.all([
+      db.query('SELECT id, username, display_name, avatar, mood_emoji, mood_text, mood_updated_at FROM users ORDER BY id ASC'),
+      db.query('SELECT user_id, mood_emoji, mood_text, updated_at FROM daily_mood_logs WHERE mood_date = $1', [todayWib])
+    ]);
+
+    const logByUser = new Map(todayLogs.map((l) => [Number(l.user_id), l]));
+
+    const moods = users.map((u) => {
+      const log = logByUser.get(Number(u.id));
+      const updatedWib = u.mood_updated_at ? getWibTodayIso(new Date(u.mood_updated_at)) : null;
+      const fallbackFresh = Boolean(u.mood_emoji) && updatedWib === todayWib;
+      const emoji = log ? log.mood_emoji : fallbackFresh ? u.mood_emoji : null;
+      const text = log ? (log.mood_text || '') : fallbackFresh ? (u.mood_text || '') : '';
+      const updatedAt = log ? log.updated_at : fallbackFresh ? u.mood_updated_at : null;
+
       return {
         id: u.id,
         username: u.username,
         display_name: u.display_name || u.username,
+        initial: getUserInitial(u.username, u.display_name),
         avatar: u.avatar,
         is_me: u.id === req.user.id,
-        mood_emoji: isFresh ? u.mood_emoji : null,
-        mood_text: isFresh ? (u.mood_text || '') : '',
-        mood_updated_at: isFresh ? u.mood_updated_at : null
+        mood_date: emoji ? todayWib : null,
+        mood_emoji: emoji,
+        mood_text: text,
+        mood_updated_at: updatedAt
       };
     });
-    res.json({ moods });
+    res.json({ today: todayWib, moods });
   } catch (err) {
     console.error('Get couple mood error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// PUT /api/profile/mood — update or clear own daily mood
+// GET /api/profile/mood/history — mood history for Shared Calendar (auto-synced with H & L initials)
+router.get('/mood/history', async (req, res) => {
+  try {
+    const db = getDb();
+    const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)
+      ? req.query.month
+      : null;
+
+    const [{ rows: users }, logsRes] = await Promise.all([
+      db.query('SELECT id, username, display_name, avatar FROM users ORDER BY id ASC'),
+      month
+        ? db.query(
+            `SELECT l.id, l.user_id, l.mood_date, l.mood_emoji, l.mood_text, l.updated_at,
+                    u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar
+             FROM daily_mood_logs l
+             JOIN users u ON l.user_id = u.id
+             WHERE l.mood_date LIKE $1
+             ORDER BY l.mood_date DESC, l.user_id ASC`,
+            [`${month}-%`]
+          )
+        : db.query(
+            `SELECT l.id, l.user_id, l.mood_date, l.mood_emoji, l.mood_text, l.updated_at,
+                    u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar
+             FROM daily_mood_logs l
+             JOIN users u ON l.user_id = u.id
+             ORDER BY l.mood_date DESC, l.user_id ASC
+             LIMIT 400`
+          )
+    ]);
+
+    const people = users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      display_name: u.display_name || u.username,
+      initial: getUserInitial(u.username, u.display_name),
+      avatar: u.avatar,
+      is_me: u.id === req.user.id
+    }));
+
+    const logs = logsRes.rows.map((r) => ({
+      ...r,
+      initial: getUserInitial(r.username, r.display_name)
+    }));
+
+    res.json({
+      today: getWibTodayIso(),
+      people,
+      logs
+    });
+  } catch (err) {
+    console.error('Get mood history error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// PUT /api/profile/mood — update or clear own daily mood (and auto-sync into daily_mood_logs for Calendar)
 router.put(
   '/mood',
   [
     body('mood_emoji').optional({ nullable: true }).isString().isLength({ max: 16 }),
-    body('mood_text').optional({ nullable: true }).isString().isLength({ max: 80 })
+    body('mood_text').optional({ nullable: true }).isString().isLength({ max: 80 }),
+    body('mood_date').optional({ nullable: true, checkFalsy: true }).matches(/^\d{4}-\d{2}-\d{2}$/)
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -63,30 +142,50 @@ router.put(
 
     try {
       const db = getDb();
+      const todayWib = getWibTodayIso();
+      const targetDate = req.body.mood_date || todayWib;
       const emoji = req.body.mood_emoji ? String(req.body.mood_emoji).trim().slice(0, 16) : null;
       const text = emoji ? String(req.body.mood_text || '').trim().slice(0, 80) : '';
       const updatedAt = emoji ? new Date().toISOString() : null;
 
-      await db.query(
-        'UPDATE users SET mood_emoji = $1, mood_text = $2, mood_updated_at = $3 WHERE id = $4',
-        [emoji, text, updatedAt, req.user.id]
-      );
+      if (targetDate === todayWib) {
+        await db.query(
+          'UPDATE users SET mood_emoji = $1, mood_text = $2, mood_updated_at = $3 WHERE id = $4',
+          [emoji, text, updatedAt, req.user.id]
+        );
+      }
 
       if (emoji) {
-        const { rows: others } = await db.query('SELECT id FROM users WHERE id != $1', [req.user.id]);
-        for (const other of others) {
-          sendPushToUser(other.id, {
-            title: `${req.user.display_name || req.user.username} ${emoji}`,
-            body: text || 'Updated their daily mood',
-            url: '/',
-            category: 'stories'
-          }).catch(() => {});
+        await db.query(
+          `INSERT INTO daily_mood_logs (user_id, mood_date, mood_emoji, mood_text, updated_at)
+           VALUES ($1, $2, $3, $4, NOW())
+           ON CONFLICT (user_id, mood_date)
+           DO UPDATE SET mood_emoji = EXCLUDED.mood_emoji, mood_text = EXCLUDED.mood_text, updated_at = NOW()`,
+          [req.user.id, targetDate, emoji, text]
+        );
+
+        if (targetDate === todayWib) {
+          const { rows: others } = await db.query('SELECT id FROM users WHERE id != $1', [req.user.id]);
+          for (const other of others) {
+            sendPushToUser(other.id, {
+              title: `${req.user.display_name || req.user.username} ${emoji}`,
+              body: text || 'Updated their daily mood',
+              url: '/',
+              category: 'stories'
+            }).catch(() => {});
+          }
         }
+      } else {
+        await db.query(
+          'DELETE FROM daily_mood_logs WHERE user_id = $1 AND mood_date = $2',
+          [req.user.id, targetDate]
+        );
       }
 
       res.json({
         mood: {
           id: req.user.id,
+          mood_date: targetDate,
           mood_emoji: emoji,
           mood_text: text,
           mood_updated_at: updatedAt

@@ -1,5 +1,6 @@
 import { useMemo, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import useSWR from 'swr';
 import {
   ChevronLeft,
   ChevronRight,
@@ -23,7 +24,7 @@ import {
   Paperclip,
   Upload
 } from 'lucide-react';
-import { apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
+import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../hooks/useApi';
 import { getMediaUrl } from '../utils/media';
 import { useLanguage } from '../i18n';
 import { useUi } from './UiProvider';
@@ -81,6 +82,25 @@ function getCoupleCatMeta(key, tr) {
   return { ...found, label: labels[found.key] };
 }
 
+function getWibTodayIso() {
+  return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().split('T')[0];
+}
+
+function getInitialStyle(initial) {
+  if (initial === 'H') {
+    return {
+      pill: 'bg-sky-500/20 text-sky-300 border-sky-400/30',
+      avatar: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
+      card: 'bg-sky-500/[0.08] border-sky-400/20'
+    };
+  }
+  return {
+    pill: 'bg-pink-500/20 text-pink-300 border-pink-400/30',
+    avatar: 'bg-pink-500/20 text-pink-200 border-pink-400/40',
+    card: 'bg-pink-500/[0.08] border-pink-400/20'
+  };
+}
+
 export default function WeddingCalendarTab({
   overview,
   tasks = [],
@@ -92,16 +112,34 @@ export default function WeddingCalendarTab({
   const { tr, locale } = useLanguage();
   const { toast, confirm, openLightbox } = useUi();
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getWibTodayIso();
   const [cursor, setCursor] = useState(() => {
-    const d = new Date();
-    return new Date(d.getFullYear(), d.getMonth(), 1);
+    const [y, m] = todayIso.split('-').map(Number);
+    return new Date(y, m - 1, 1);
   });
   const [selectedDay, setSelectedDay] = useState(todayIso);
   const [scope, setScope] = useState('all'); // 'all' | 'couple' | 'wedding'
   const [calmOpen, setCalmOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [seeding, setSeeding] = useState(false);
+
+  const { data: moodHistoryData } = useSWR('/api/profile/mood/history', apiGet, {
+    revalidateOnFocus: true
+  });
+  const moodPeople = moodHistoryData?.people || [];
+  const moodsByDate = useMemo(() => {
+    const map = {};
+    for (const log of moodHistoryData?.logs || []) {
+      if (!log.mood_date) continue;
+      if (!map[log.mood_date]) map[log.mood_date] = [];
+      map[log.mood_date].push(log);
+    }
+    // Keep H first, then L consistently
+    for (const key of Object.keys(map)) {
+      map[key].sort((a, b) => String(a.initial || '').localeCompare(String(b.initial || '')));
+    }
+    return map;
+  }, [moodHistoryData]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -604,15 +642,16 @@ export default function WeddingCalendarTab({
 
         <div className="grid grid-cols-7 gap-1">
           {cells.map((cell, idx) => {
-            if (!cell) return <div key={`empty-${idx}`} className="h-11" />;
+            if (!cell) return <div key={`empty-${idx}`} className="min-h-[54px]" />;
             const isSelected = cell.iso === selectedDay;
             const isToday = cell.iso === todayIso;
+            const dayMoods = scope !== 'wedding' ? (moodsByDate[cell.iso] || []) : [];
             return (
               <button
                 key={cell.iso}
                 type="button"
                 onClick={() => setSelectedDay(cell.iso)}
-                className={`h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 border text-xs tabular-nums transition-all ${
+                className={`min-h-[54px] py-1 px-0.5 rounded-xl flex flex-col items-center justify-between border text-xs tabular-nums transition-all ${
                   isSelected
                     ? 'bg-pink-500/20 border-pink-400/60 text-white font-bold'
                     : isToday
@@ -620,8 +659,25 @@ export default function WeddingCalendarTab({
                     : 'bg-white/[0.02] border-transparent hover:bg-white/[0.05] text-zinc-300'
                 }`}
               >
-                <span>{cell.day}</span>
-                {cell.events.length > 0 && (
+                <span className="leading-none">{cell.day}</span>
+                {dayMoods.length > 0 && (
+                  <div className="flex items-center justify-center gap-0.5 flex-wrap leading-none">
+                    {dayMoods.map((m) => {
+                      const st = getInitialStyle(m.initial);
+                      return (
+                        <span
+                          key={`${cell.iso}-${m.user_id}`}
+                          className={`inline-flex items-center gap-[1px] px-1 py-[1px] rounded-md border text-[8px] font-bold leading-none ${st.pill}`}
+                          title={`${m.display_name}: ${m.mood_emoji} ${m.mood_text || ''}`}
+                        >
+                          <span>{m.initial}</span>
+                          <span className="text-[9px]">{m.mood_emoji}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                {cell.events.length > 0 ? (
                   <div className="flex items-center gap-0.5">
                     {cell.events.slice(0, 3).map((ev) => (
                       <span
@@ -630,15 +686,39 @@ export default function WeddingCalendarTab({
                       />
                     ))}
                   </div>
+                ) : (
+                  <span className="h-1.5" />
                 )}
               </button>
             );
           })}
         </div>
+
+        {/* Compact H / L Mood Legend */}
+        {scope !== 'wedding' && moodPeople.length > 0 && (
+          <div className="pt-1.5 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-400">
+            <div className="flex items-center gap-2.5">
+              {moodPeople.map((p) => {
+                const st = getInitialStyle(p.initial);
+                return (
+                  <span key={p.id} className="inline-flex items-center gap-1">
+                    <span className={`w-4 h-4 rounded-md border text-[9px] font-bold flex items-center justify-center ${st.pill}`}>
+                      {p.initial}
+                    </span>
+                    <span className="text-zinc-300">{p.display_name}</span>
+                  </span>
+                );
+              })}
+            </div>
+            <span className="text-zinc-500">
+              {tr('Auto-synced daily mood', 'Mood harian otomatis tersinkron')}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Selected Day Panel */}
-      <div className="app-card p-3.5 space-y-2.5">
+      <div className="app-card p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-xs font-bold text-zinc-200 truncate">
             {new Intl.DateTimeFormat(locale, {
@@ -658,10 +738,58 @@ export default function WeddingCalendarTab({
           </button>
         </div>
 
+        {/* Auto-synced Daily Couple Mood Notes for Selected Date (H & L) */}
+        {scope !== 'wedding' && moodPeople.length > 0 && (() => {
+          const dayLogs = moodsByDate[selectedDay] || [];
+          const logByUid = new Map(dayLogs.map((l) => [Number(l.user_id), l]));
+          const showMoodBox = dayLogs.length > 0 || selectedDay === todayIso;
+          if (!showMoodBox) return null;
+          return (
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                {tr('Daily Mood Notes', 'Catatan Mood Harian')}
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {moodPeople.map((p) => {
+                  const log = logByUid.get(Number(p.id));
+                  const st = getInitialStyle(p.initial);
+                  return (
+                    <div
+                      key={p.id}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border ${
+                        log ? st.card : 'bg-white/[0.02] border-white/[0.06]'
+                      }`}
+                    >
+                      <div
+                        className={`w-7 h-7 rounded-full border text-xs font-extrabold flex items-center justify-center shrink-0 ${st.avatar}`}
+                      >
+                        {p.initial}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-zinc-100 truncate">{p.display_name}</span>
+                          {log?.mood_emoji && <span className="text-sm leading-none">{log.mood_emoji}</span>}
+                        </div>
+                        <p className="text-[11px] text-zinc-300 truncate">
+                          {log
+                            ? log.mood_text || tr('Mood recorded', 'Mood tercatat')
+                            : tr('No mood logged on this day', 'Belum ada mood di hari ini')}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
         {selectedEvents.length === 0 ? (
-          <p className="text-xs text-zinc-500">
-            {tr('Nothing logged on this date yet.', 'Belum ada catatan pada tanggal ini.')}
-          </p>
+          (moodsByDate[selectedDay] || []).length === 0 && (
+            <p className="text-xs text-zinc-500">
+              {tr('Nothing logged on this date yet.', 'Belum ada catatan pada tanggal ini.')}
+            </p>
+          )
         ) : (
           <div className="space-y-2">
             {selectedEvents.map((ev) => {

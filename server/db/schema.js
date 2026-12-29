@@ -480,6 +480,16 @@ async function initializeSchema(sql) {
         opened_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
         created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
       );
+
+      CREATE TABLE IF NOT EXISTS daily_mood_logs (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        mood_date TEXT NOT NULL,
+        mood_emoji TEXT NOT NULL,
+        mood_text TEXT NOT NULL DEFAULT '',
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        UNIQUE(user_id, mood_date)
+      );
     `);
 
     // 2. Safe Index Creation
@@ -525,7 +535,8 @@ async function initializeSchema(sql) {
       'CREATE INDEX IF NOT EXISTS idx_call_sessions_callee_status ON call_sessions(callee_id, status, created_at DESC)',
       'CREATE INDEX IF NOT EXISTS idx_wedding_docs_cat_status ON wedding_documents(category, status)',
       'CREATE INDEX IF NOT EXISTS idx_chat_stickers_created ON chat_stickers(created_at DESC)',
-      'CREATE INDEX IF NOT EXISTS idx_time_capsules_unlock ON time_capsules(unlock_date ASC, created_at DESC)'
+      'CREATE INDEX IF NOT EXISTS idx_time_capsules_unlock ON time_capsules(unlock_date ASC, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_daily_mood_logs_date ON daily_mood_logs(mood_date DESC, user_id)'
     ];
 
     for (const idxQuery of indexes) {

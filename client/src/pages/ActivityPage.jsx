@@ -229,7 +229,7 @@ export default function ActivityPage() {
                 </div>
 
                 {/* Delete action for admin */}
-                {user?.is_admin && (
+                {Boolean(user?.is_admin) && (
                   <button
                     onClick={() => handleDeleteLog(log.id)}
                     className="flex-shrink-0 p-2 text-gray-500 hover:text-red-500 rounded-full hover:bg-red-500/10 transition-colors ml-2"

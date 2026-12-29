@@ -47,7 +47,7 @@ export default function PostCard({ post, onDelete, onUpdate, onBookmarkToggle })
   const touchStartX = useRef(null);
   const lastTapRef = useRef(0);
 
-  const canManage = user?.id === post.user_id || user?.is_admin;
+  const canManage = Boolean(user?.id === post.user_id || user?.is_admin);
   const mediaList = post.media || [];
   const imageItems = mediaList
     .filter((m) => m.media_type === 'image')

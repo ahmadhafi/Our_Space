@@ -87,7 +87,7 @@ export default function CommentSection({ postId, comments: initialComments, onCo
           <p className="text-sm text-zinc-500 italic">{tr('No comments yet. Be the first!', 'Belum ada komentar. Jadilah yang pertama!')}</p>
         ) : (
           comments.map((comment) => {
-            const canDelete = user?.id === comment.user_id || user?.is_admin;
+            const canDelete = Boolean(user?.id === comment.user_id || user?.is_admin);
             return (
               <div key={comment.id} className="flex gap-2.5 group">
                 {comment.avatar ? (
