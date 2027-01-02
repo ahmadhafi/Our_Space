@@ -4,6 +4,7 @@
  * Strictly leaks zero private finance or couple data.
  */
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const { body, validationResult } = require('express-validator');
 const { getDb } = require('../db/connection');
@@ -11,11 +12,24 @@ const { publicRsvpLimiter } = require('../middleware/rateLimit');
 const { sendPushToUser } = require('../services/pushService');
 
 router.use(publicRsvpLimiter);
+router.use((req, res, next) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  next();
+});
 
 const VALID_SIDES = ['groom', 'bride', 'mutual', 'family', 'work'];
 
 function isValidToken(t) {
   return typeof t === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(t);
+}
+
+function safeTokenEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 // GET /api/public/rsvp/:token
@@ -37,7 +51,7 @@ router.get('/:token', async (req, res) => {
     );
     const settings = settingsRows[0];
 
-    if (settings && settings.rsvp_enabled && settings.rsvp_token === token) {
+    if (settings && settings.rsvp_enabled && safeTokenEqual(settings.rsvp_token, token)) {
       return res.json({
         mode: 'general',
         event: {
@@ -122,7 +136,7 @@ router.post(
       let mode = 'guest';
 
       // Case A: General event RSVP link
-      if (settings && settings.rsvp_enabled && settings.rsvp_token === token) {
+      if (settings && settings.rsvp_enabled && safeTokenEqual(settings.rsvp_token, token)) {
         mode = 'general';
         const name = String(req.body.name || '').trim();
         if (!name) {

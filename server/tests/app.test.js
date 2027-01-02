@@ -233,20 +233,35 @@ test('Our Space Full Application Test Suite', async (t) => {
     });
     assert.equal(forgotRes.status, 200, `Forgot password failed: ${JSON.stringify(forgotRes.data)}`);
 
-    // Read generated 6-digit code from password_resets table
+    // Verify generated OTP is stored hashed (64-char SHA-256 hex, NOT plaintext 6 digits)
     const { rows: resetRows } = await getDb().query(
       'SELECT code FROM password_resets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
       [emailRes.data.profile.id]
     );
     assert.equal(resetRows.length, 1);
-    const otpCode = resetRows[0].code;
-    assert.equal(otpCode.length, 6);
+    const storedOtpHash = resetRows[0].code;
+    assert.match(storedOtpHash, /^[a-f0-9]{64}$/, 'OTP must be stored as 64-char SHA-256 hash');
+
+    // Wrong OTP must fail with 400
+    const badResetRes = await request('POST', '/api/auth/reset-password', {
+      body: { identifier: 'hafi@ourverse.my.id', code: '000000', newPassword: 'recoveredpassword' }
+    });
+    assert.equal(badResetRes.status, 400);
+
+    // Seed a known hashed OTP for end-to-end verification
+    const crypto = require('crypto');
+    const knownOtp = '654321';
+    const knownOtpHash = crypto.createHash('sha256').update(`${emailRes.data.profile.id}:${knownOtp}`).digest('hex');
+    await getDb().query(
+      'UPDATE password_resets SET code = $1 WHERE user_id = $2',
+      [knownOtpHash, emailRes.data.profile.id]
+    );
 
     // Reset password using 6-digit code
     const resetPwRes = await request('POST', '/api/auth/reset-password', {
       body: {
         identifier: 'hafi@ourverse.my.id',
-        code: otpCode,
+        code: knownOtp,
         newPassword: 'recoveredpassword'
       }
     });
@@ -2092,7 +2107,59 @@ test('Our Space Full Application Test Suite', async (t) => {
     assert.equal(apkBuf.length, verRes.data.apkSizeBytes);
   });
 
-  await t.test('21. Logout', async () => {
+  await t.test('21. Security Hardening (SVG/HTML Upload Block, Password Change Revocation, Public NoIndex/NoStore & Security Headers)', async () => {
+    // 1. Security headers on API responses
+    const healthRes = await request('GET', '/api/health');
+    assert.equal(healthRes.status, 200);
+    assert.ok(healthRes.headers.get('permissions-policy'), 'Permissions-Policy header must be present');
+
+    // 2. Reject SVG uploads (even though MIME starts with image/)
+    const svgForm = new FormData();
+    svgForm.append('avatar', new Blob(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], { type: 'image/svg+xml' }), 'xss.svg');
+    const svgRes = await request('PUT', '/api/profile', { body: svgForm, isFormData: true });
+    assert.equal(svgRes.status, 400, `SVG upload must be rejected with 400, got ${svgRes.status}`);
+
+    // 3. Reject disguised HTML/script pretending to be image/jpeg
+    const fakeImgForm = new FormData();
+    fakeImgForm.append('avatar', new Blob(['<html><body><script>alert(1)</script></body></html>'], { type: 'image/jpeg' }), 'fake.jpg');
+    const fakeImgRes = await request('PUT', '/api/profile', { body: fakeImgForm, isFormData: true });
+    assert.equal(fakeImgRes.status, 400, `Disguised HTML upload must be rejected with 400, got ${fakeImgRes.status}`);
+
+    // 4. Public WO & RSVP endpoints must emit X-Robots-Tag: noindex, nofollow & Cache-Control: no-store
+    const woRes = await request('GET', '/api/public/wo/invalid_token_123456');
+    assert.equal(woRes.status, 404);
+    assert.match(woRes.headers.get('x-robots-tag') || '', /noindex/i);
+    assert.match(woRes.headers.get('cache-control') || '', /no-store/i);
+
+    const rsvpRes = await request('GET', '/api/public/rsvp/invalid_token_123456');
+    assert.equal(rsvpRes.status, 404);
+    assert.match(rsvpRes.headers.get('x-robots-tag') || '', /noindex/i);
+    assert.match(rsvpRes.headers.get('cache-control') || '', /no-store/i);
+
+    // 5. Changing password must revoke any previously issued refresh_token
+    const oldRefreshToken = cookies.refresh_token;
+    assert.ok(oldRefreshToken, 'Should have active refresh_token before password change');
+
+    const pwRes1 = await request('PUT', '/api/auth/password', {
+      body: { currentPassword: 'sayanglila', newPassword: 'sayanglila_new2027' }
+    });
+    assert.equal(pwRes1.status, 200);
+
+    // Attempting to reuse old refresh token must fail with 401
+    const staleRefreshRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { Cookie: `refresh_token=${oldRefreshToken}` }
+    });
+    assert.equal(staleRefreshRes.status, 401, 'Old refresh_token must be revoked after password change');
+
+    // Restore original password so test suite remains repeatable
+    const pwRes2 = await request('PUT', '/api/auth/password', {
+      body: { currentPassword: 'sayanglila_new2027', newPassword: 'sayanglila' }
+    });
+    assert.equal(pwRes2.status, 200);
+  });
+
+  await t.test('22. Logout', async () => {
     const logoutRes = await request('POST', '/api/auth/logout');
     assert.equal(logoutRes.status, 200);
 

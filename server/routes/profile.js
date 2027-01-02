@@ -504,6 +504,7 @@ router.put('/password',
       const newPasswordHash = await bcrypt.hash(req.body.newPassword, 10);
       
       await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [newPasswordHash, req.user.id]);
+      await db.query('DELETE FROM refresh_tokens WHERE user_id = $1', [req.user.id]);
 
       res.json({ message: 'Password updated successfully' });
     } catch (err) {

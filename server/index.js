@@ -21,6 +21,7 @@ app.use(compression());
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'same-origin' },
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  hsts: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
@@ -37,6 +38,13 @@ app.use(helmet({
     }
   }
 }));
+app.use((req, res, next) => {
+  res.setHeader(
+    'Permissions-Policy',
+    'camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), interest-cohort=()'
+  );
+  next();
+});
 
 // ── Strict CORS Allowlist ──
 const allowedOrigins = [

@@ -5,14 +5,28 @@
  * and Confirmed Guests + Seating Tables (ZERO angpao/gifts/private notes).
  */
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const { getDb } = require('../db/connection');
 const { publicRsvpLimiter } = require('../middleware/rateLimit');
 
 router.use(publicRsvpLimiter);
+router.use((req, res, next) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  next();
+});
 
 function isValidToken(t) {
   return typeof t === 'string' && /^[A-Za-z0-9_-]{12,64}$/.test(t);
+}
+
+function safeTokenEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 // GET /api/public/wo/:token
@@ -32,7 +46,7 @@ router.get('/:token', async (req, res) => {
     );
     const settings = settingsRows[0];
 
-    if (!settings || !settings.wo_share_enabled || settings.wo_share_token !== token) {
+    if (!settings || !settings.wo_share_enabled || !safeTokenEqual(settings.wo_share_token, token)) {
       return res.status(404).json({ error: 'This committee share link is disabled or invalid' });
     }
 

@@ -127,7 +127,7 @@ router.post('/login',
       });
     } catch (err) {
       console.error('Login error:', err);
-      res.status(500).json({ error: `Internal server error: ${err.message}` });
+      res.status(500).json({ error: 'Internal server error' });
     }
   }
 );
@@ -267,6 +267,21 @@ router.put('/password',
       const newPasswordHash = await bcrypt.hash(newPassword, 10);
       await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [newPasswordHash, req.user.id]);
 
+      // Revoke all previously issued refresh tokens and rotate a clean session for current device
+      await db.query('DELETE FROM refresh_tokens WHERE user_id = $1', [req.user.id]);
+      const freshAccessToken = generateAccessToken({
+        id: req.user.id,
+        username: req.user.username,
+        is_admin: req.user.is_admin
+      });
+      const freshRefreshToken = generateRefreshToken();
+      const expiresAt = new Date(Date.now() + REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      await db.query(
+        'INSERT INTO refresh_tokens (user_id, token, expires_at) VALUES ($1, $2, $3)',
+        [req.user.id, freshRefreshToken, expiresAt]
+      );
+      setCookies(res, freshAccessToken, freshRefreshToken);
+
       await db.query(
         'INSERT INTO activity_logs (user_id, action_type, description, metadata, created_at) VALUES ($1, $2, $3, $4, $5)',
         [req.user.id, 'PROFILE_UPDATED', `User changed their password`, '{}', new Date().toISOString()]
@@ -312,17 +327,18 @@ router.post('/forgot-password',
         });
       }
 
-      // Generate 6-digit OTP code
-      const code = String(crypto.randomInt(100000, 999999));
+      // Generate full 6-digit OTP code (100000..999999) and store SHA-256 hash only
+      const code = String(crypto.randomInt(100000, 1000000));
+      const codeHash = crypto.createHash('sha256').update(`${user.id}:${code}`).digest('hex');
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 minutes
 
       // Invalidate old codes for this user
       await db.query('DELETE FROM password_resets WHERE user_id = $1', [user.id]);
 
-      // Save new reset code
+      // Save hashed reset code
       await db.query(
         'INSERT INTO password_resets (user_id, code, expires_at) VALUES ($1, $2, $3)',
-        [user.id, code, expiresAt]
+        [user.id, codeHash, expiresAt]
       );
 
       try {
@@ -404,12 +420,18 @@ router.post('/reset-password',
       }
 
       const { rows: resets } = await db.query(
-        'SELECT * FROM password_resets WHERE user_id = $1 AND code = $2 AND used = FALSE ORDER BY created_at DESC LIMIT 1',
-        [user.id, code.trim()]
+        'SELECT * FROM password_resets WHERE user_id = $1 AND used = FALSE ORDER BY created_at DESC LIMIT 1',
+        [user.id]
       );
       const resetRecord = resets[0];
 
-      if (!resetRecord) {
+      const submittedHash = crypto.createHash('sha256').update(`${user.id}:${code.trim()}`).digest('hex');
+      const storedCode = String(resetRecord?.code || '');
+      const hashMatches =
+        storedCode.length === submittedHash.length &&
+        crypto.timingSafeEqual(Buffer.from(storedCode), Buffer.from(submittedHash));
+
+      if (!resetRecord || !hashMatches) {
         return res.status(400).json({ error: 'Kode verifikasi salah atau sudah tidak berlaku.' });
       }
 

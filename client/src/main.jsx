@@ -7,6 +7,8 @@ import { LanguageProvider, useT } from './i18n';
 import { UiProvider } from './components/UiProvider';
 import { CallProvider } from './hooks/useCall';
 import Layout from './components/Layout';
+import ErrorBoundary from './components/ErrorBoundary';
+import { PageSkeleton } from './components/ui/Skeleton';
 import './index.css';
 
 // Lazy load pages for fast initial page load and code splitting
@@ -22,15 +24,7 @@ const PublicRsvpPage = lazy(() => import('./pages/PublicRsvpPage'));
 const PublicWoPage = lazy(() => import('./pages/PublicWoPage'));
 
 function PageLoader() {
-  const t = useT();
-  return (
-    <div className="min-h-[50vh] flex items-center justify-center p-8">
-      <div className="text-center space-y-3">
-        <div className="spinner !w-8 !h-8 mx-auto" />
-        <p className="text-xs text-gray-400 font-medium">{t('common.loading')}</p>
-      </div>
-    </div>
-  );
+  return <PageSkeleton />;
 }
 
 function ProtectedRoute({ children }) {
@@ -111,19 +105,21 @@ function App() {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <LanguageProvider>
-          <ThemeProvider>
-            <UiProvider>
-              <CallProvider>
-                <App />
-              </CallProvider>
-            </UiProvider>
-          </ThemeProvider>
-        </LanguageProvider>
-      </AuthProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AuthProvider>
+          <LanguageProvider>
+            <ThemeProvider>
+              <UiProvider>
+                <CallProvider>
+                  <App />
+                </CallProvider>
+              </UiProvider>
+            </ThemeProvider>
+          </LanguageProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>
 );
 

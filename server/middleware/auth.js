@@ -1,8 +1,17 @@
 /**
  * Auth Middleware — JWT verification via httpOnly cookie
+ * Fail-closed if JWT_SECRET is missing or insecurely short in production.
  */
 
 const jwt = require('jsonwebtoken');
+
+function getJwtSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || (process.env.NODE_ENV === 'production' && secret.length < 16)) {
+    throw new Error('Server JWT_SECRET is not securely configured');
+  }
+  return secret;
+}
 
 function authenticateToken(req, res, next) {
   const token = req.cookies?.access_token;
@@ -11,9 +20,17 @@ function authenticateToken(req, res, next) {
     return res.status(401).json({ error: 'Authentication required' });
   }
 
+  let secret;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = { id: decoded.id, username: decoded.username, is_admin: decoded.is_admin };
+    secret = getJwtSecret();
+  } catch (cfgErr) {
+    console.error('[Auth] Configuration error:', cfgErr.message);
+    return res.status(500).json({ error: 'Authentication service misconfigured' });
+  }
+
+  try {
+    const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] });
+    req.user = { id: decoded.id, username: decoded.username, is_admin: Boolean(decoded.is_admin) };
     next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
@@ -23,4 +40,4 @@ function authenticateToken(req, res, next) {
   }
 }
 
-module.exports = { authenticateToken, requireAuth: authenticateToken };
+module.exports = { authenticateToken, requireAuth: authenticateToken, getJwtSecret };

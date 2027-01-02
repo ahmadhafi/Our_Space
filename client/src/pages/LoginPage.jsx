@@ -127,8 +127,8 @@ export default function LoginPage() {
           style={{ background: 'radial-gradient(circle, #f472b6 0%, transparent 70%)' }}
         />
         <div
-          className="absolute -bottom-32 -right-24 w-96 h-96 rounded-full opacity-20 blur-3xl"
-          style={{ background: 'radial-gradient(circle, #a78bfa 0%, transparent 70%)' }}
+          className="absolute -bottom-32 -right-24 w-96 h-96 rounded-full opacity-15 blur-3xl"
+          style={{ background: 'radial-gradient(circle, #fbbf24 0%, transparent 70%)' }}
         />
       </div>
 
@@ -137,12 +137,12 @@ export default function LoginPage() {
         {/* Brand */}
         <div className="text-center mb-8 animate-slide-up">
           <img
-            src="/app-icon.jpg"
-            alt="Our Space"
+            src="/icon-192.png"
+            alt="Ours"
             className="w-16 h-16 rounded-2xl mx-auto mb-4 object-cover border border-white/10 shadow-2xl"
           />
           <h1 className="text-3xl font-bold tracking-tight text-zinc-100">
-            Our Space
+            Ours
           </h1>
           <p className="text-zinc-400 mt-1 text-sm">{tr('A private space for two', 'Ruang pribadi untuk berdua')}</p>
         </div>

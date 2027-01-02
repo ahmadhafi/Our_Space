@@ -9,6 +9,9 @@ import StoryViewer from '../components/StoryViewer';
 import CreateStory from '../components/CreateStory';
 import WeddingBanner from '../components/WeddingBanner';
 import CoupleMoodBar from '../components/CoupleMoodBar';
+import { FeedPostSkeleton } from '../components/ui/Skeleton';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Button } from '../components/ui/Button';
 
 export default function FeedPage() {
   const { mutate } = useSWRConfig();
@@ -124,15 +127,16 @@ export default function FeedPage() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12">
-          <div className="spinner !w-8 !h-8" />
+        <div className="space-y-4">
+          <FeedPostSkeleton />
+          <FeedPostSkeleton />
         </div>
       ) : posts.length === 0 ? (
-        <div className="app-card p-12 text-center">
-          <div className="text-4xl mb-3">✨</div>
-          <h3 className="font-semibold text-lg mb-1 text-zinc-100">{t('feed.noPosts')}</h3>
-          <p className="text-zinc-500 text-sm">{t('feed.shareFirst')}</p>
-        </div>
+        <EmptyState
+          icon="✨"
+          title={t('feed.noPosts')}
+          description={t('feed.shareFirst')}
+        />
       ) : (
         <div className="space-y-4">
           {posts.map(post => (
@@ -146,18 +150,15 @@ export default function FeedPage() {
 
           {hasMore && (
             <div className="text-center py-4 mb-4">
-              <button
+              <Button
+                variant="secondary"
+                size="lg"
+                loading={loadingMore}
                 onClick={handleLoadMore}
-                disabled={loadingMore}
-                className="btn-secondary px-8 py-3 rounded-full font-bold bg-[#2A2A2A] text-white disabled:opacity-50 hover:bg-[#3A3A3A] transition-colors border-none"
+                className="rounded-full px-8"
               >
-                {loadingMore ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <span className="spinner !w-4 !h-4" />
-                    {t('common.loading')}
-                  </span>
-                ) : t('common.loadMore')}
-              </button>
+                {loadingMore ? t('common.loading') : t('common.loadMore')}
+              </Button>
             </div>
           )}
         </div>

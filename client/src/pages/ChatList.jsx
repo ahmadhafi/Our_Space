@@ -4,6 +4,8 @@ import { getMediaUrl } from '../utils/media';
 import { useLanguage } from '../i18n';
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
+import { Skeleton } from '../components/ui/Skeleton';
+import { EmptyState } from '../components/ui/EmptyState';
 
 function isOnline(lastSeen) {
   if (!lastSeen) return false;
@@ -44,23 +46,33 @@ export default function ChatList() {
       </h1>
 
       {loading ? (
-        <div className="flex justify-center py-12">
-          <div className="spinner !w-8 !h-8" />
+        <div className="app-card p-4 space-y-4">
+          {[1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-4">
+              <Skeleton className="w-12 h-12 rounded-full shrink-0" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-32 rounded-md" />
+                <Skeleton className="h-3 w-48 rounded-md" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : chats.length === 0 ? (
-        <div className="app-card p-12 text-center">
-          <div className="text-4xl mb-3">💬</div>
-          <h3 className="font-semibold text-lg mb-1 text-white">{tr('No chats yet', 'Belum ada obrolan')}</h3>
-        </div>
+        <EmptyState
+          icon="💬"
+          title={tr('No chats yet', 'Belum ada obrolan')}
+          description={tr('Start a private conversation with your partner.', 'Mulai obrolan pribadi dengan pasanganmu.')}
+        />
       ) : (
         <div className="app-card overflow-hidden divide-y divide-white/[0.07]">
           {chats.map((chat) => {
             const latest = chat.latest_message;
             const online = isOnline(chat.last_seen);
             return (
-              <div
+              <button
                 key={chat.id}
-                className="flex items-center gap-4 p-4 hover:bg-white/[0.04] cursor-pointer transition-colors"
+                type="button"
+                className="w-full text-left flex items-center gap-4 p-4 hover:bg-white/[0.04] active:bg-white/[0.06] cursor-pointer transition-colors"
                 onClick={() => navigate(`/chat/${chat.id}`)}
               >
                 {/* Avatar + Online Dot */}
@@ -88,7 +100,7 @@ export default function ChatList() {
                     <h3 className="font-bold text-zinc-100 truncate">
                       {chat.display_name || chat.username}
                     </h3>
-                    <span className="text-xs text-zinc-500 flex-shrink-0 ml-2">
+                    <span className="text-xs text-zinc-500 flex-shrink-0 ml-2 tabular-nums">
                       {latest ? formatTime(latest.created_at) : ''}
                     </span>
                   </div>
@@ -113,6 +125,9 @@ export default function ChatList() {
                               {latest.media_type === 'image' && tr('📷 Photo', '📷 Foto')}
                               {latest.media_type === 'video' && tr('🎥 Video', '🎥 Video')}
                               {latest.media_type === 'audio' && tr('🎤 Voice Message', '🎤 Pesan Suara')}
+                              {!latest.media_type && latest.msg_kind === 'sticker' && tr('✨ Sticker', '✨ Stiker')}
+                              {!latest.media_type && latest.msg_kind === 'location' && tr('📍 Location', '📍 Lokasi')}
+                              {!latest.media_type && latest.msg_kind === 'event' && tr('📅 Event', '📅 Acara')}
                             </span>
                           )
                         ) : (
@@ -123,7 +138,7 @@ export default function ChatList() {
 
                     {chat.unread_count > 0 && (
                       <div
-                        className="min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center flex-shrink-0 ml-2"
+                        className="min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center flex-shrink-0 ml-2 tabular-nums"
                         style={{ background: 'var(--color-accent)' }}
                       >
                         <span className="text-[#09090b] text-[10px] font-bold">{chat.unread_count}</span>
@@ -131,7 +146,7 @@ export default function ChatList() {
                     )}
                   </div>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>

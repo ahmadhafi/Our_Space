@@ -279,17 +279,16 @@ class MainActivity : AppCompatActivity() {
         with(webView.settings) {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             cacheMode = WebSettings.LOAD_DEFAULT
             mediaPlaybackRequiresUserGesture = false
-            allowFileAccess = true
+            allowFileAccess = false
             allowContentAccess = true
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = "$userAgentString OursAndroid/${BuildConfig.VERSION_NAME}"
         }
 
@@ -830,8 +829,25 @@ class MainActivity : AppCompatActivity() {
 
     // ── JavaScript Bridge exposed to WebView as window.OursAndroid ──
     inner class OursAndroidBridge {
+        private fun isTrustedOrigin(): Boolean {
+            var trusted = false
+            val latch = java.util.concurrent.CountDownLatch(1)
+            mainHandler.post {
+                val host = webView.url?.let { Uri.parse(it).host?.lowercase() }
+                trusted = host != null && ALLOWED_IN_APP_HOSTS.contains(host)
+                latch.countDown()
+            }
+            try {
+                latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                return false
+            }
+            return trusted
+        }
+
         @JavascriptInterface
         fun showNotification(title: String, body: String, url: String) {
+            if (!isTrustedOrigin()) return
             mainHandler.post {
                 showNativeNotification(title, body, url)
             }
@@ -839,11 +855,13 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun hasNotificationPermission(): Boolean {
+            if (!isTrustedOrigin()) return false
             return hasPostNotificationsPermission()
         }
 
         @JavascriptInterface
         fun requestNotificationPermission() {
+            if (!isTrustedOrigin()) return
             mainHandler.post {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     if (!hasPostNotificationsPermission()) {
@@ -865,6 +883,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getAppVersion(): String {
+            if (!isTrustedOrigin()) return "{}"
             return JSONObject().apply {
                 put("versionCode", BuildConfig.VERSION_CODE)
                 put("versionName", BuildConfig.VERSION_NAME)
@@ -874,6 +893,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun checkForUpdate() {
+            if (!isTrustedOrigin()) return
             checkAppUpdates(manual = true)
         }
     }
